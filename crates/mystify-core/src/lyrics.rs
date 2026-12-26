@@ -21,6 +21,8 @@ pub struct LyricLine {
     pub end_ms: Option<u64>,
     pub words: String,
     pub syllables: Vec<Syllable>,
+    #[serde(default)]
+    pub translation: Option<String>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -213,6 +215,7 @@ pub fn parse_lyrics(v: &Value) -> Option<Lyrics> {
                 end_ms,
                 syllables: parse_syllables(line, &words, start_ms, end_ms).unwrap_or_default(),
                 words,
+                translation: None,
             });
         }
     }
@@ -319,8 +322,9 @@ pub fn parse_lrc(timed: bool, bytes: &[u8]) -> Option<Lyrics> {
             plain.push(LyricLine { words, ..Default::default() });
         }
     }
-    let synced = !lines.is_empty();
-    if synced {
+    let all_zero = lines.len() >= 2 && lines.iter().all(|l| l.start_ms == 0);
+    let synced = !lines.is_empty() && !all_zero;
+    if !lines.is_empty() {
         // A positive offset makes the lyrics come sooner.
         let shift = |ms: &mut u64| *ms = ms.saturating_add_signed(-i64::from(offset));
         for line in &mut lines {
@@ -331,12 +335,39 @@ pub fn parse_lrc(timed: bool, bytes: &[u8]) -> Option<Lyrics> {
                 cue.end_ms = cue.end_ms.filter(|t| *t > cue.start_ms);
             }
         }
-        lines.sort_by_key(|l| l.start_ms)
+        lines.sort_by_key(|l| l.start_ms);
+        lines = pair_translations(lines, all_zero);
     } else {
         lines = plain
     }
     let sync_type = if synced { "LINE_SYNCED" } else { "UNSYNCED" }.into();
     (!lines.is_empty()).then(|| Lyrics { sync_type, lines, ..Default::default() })
+}
+
+/// Pairs consecutive original/translation lines sharing the same timestamp
+/// (or alternating lines in all-`[00:00.00]` bilingual LRC files).
+fn pair_translations(lines: Vec<LyricLine>, all_zero: bool) -> Vec<LyricLine> {
+    if all_zero && (lines.len() < 4 || lines.len() % 2 != 0) {
+        return lines;
+    }
+    let mut out: Vec<LyricLine> = Vec::with_capacity(lines.len());
+    for line in lines {
+        let can_pair = out.last().is_some_and(|prev| {
+            prev.translation.is_none()
+                && !prev.words.trim().is_empty()
+                && !line.words.trim().is_empty()
+                && prev.words.trim() != line.words.trim()
+                && (all_zero || prev.start_ms == line.start_ms)
+        });
+        if can_pair {
+            if let Some(prev) = out.last_mut() {
+                prev.translation = Some(line.words);
+            }
+        } else {
+            out.push(line);
+        }
+    }
+    out
 }
 
 /// A YAML string on one line.
@@ -408,7 +439,7 @@ fn parse_lyricsfile(file: &str) -> Option<Vec<LyricLine>> {
         .into_iter()
         .map(|(line, words)| {
             let text = line.words.trim();
-            LyricLine { start_ms: line.start_ms, end_ms: line.end_ms.filter(|t| *t > line.start_ms), syllables: cues(text, &words).unwrap_or_default(), words: text.to_owned() }
+            LyricLine { start_ms: line.start_ms, end_ms: line.end_ms.filter(|t| *t > line.start_ms), syllables: cues(text, &words).unwrap_or_default(), words: text.to_owned(), translation: None }
         })
         .collect();
     (!lines.is_empty() && lines.is_sorted_by_key(|l| l.start_ms)).then_some(lines)
@@ -490,6 +521,42 @@ async fn load_spotify(api: &ApiClient, track_uri: &str) -> Result<Lyrics, Spotif
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn pairs_same_timestamp_translations_in_lrc() {
+        let lrc = b"\
+[00:20.70] Ah, I couldn't bear the pain
+[00:20.70] Ah, no pude soportar el dolor
+[00:20.70] I long to be released
+[00:20.70] Anhelo liberarme
+[00:30.28] Hold on...
+[00:30.28] Resiste...
+";
+        let l = parse_lrc(true, lrc).unwrap();
+        assert_eq!(l.sync_type, "LINE_SYNCED");
+        assert_eq!(l.lines.len(), 3);
+        assert_eq!(l.lines[0].words, "Ah, I couldn't bear the pain");
+        assert_eq!(l.lines[0].translation.as_deref(), Some("Ah, no pude soportar el dolor"));
+        assert_eq!(l.lines[1].words, "I long to be released");
+        assert_eq!(l.lines[1].translation.as_deref(), Some("Anhelo liberarme"));
+        assert_eq!(l.lines[2].words, "Hold on...");
+        assert_eq!(l.lines[2].translation.as_deref(), Some("Resiste..."));
+    }
+
+    #[test]
+    fn treats_all_zero_bilingual_lrc_as_unsynced_pairs() {
+        let lrc = b"\
+[00:00.00] First line
+[00:00.00] Primera linea
+[00:00.00] Second line
+[00:00.00] Segunda linea
+";
+        let l = parse_lrc(true, lrc).unwrap();
+        assert_eq!(l.sync_type, "UNSYNCED");
+        assert_eq!(l.lines.len(), 2);
+        assert_eq!(l.lines[0].translation.as_deref(), Some("Primera linea"));
+        assert_eq!(l.lines[1].translation.as_deref(), Some("Segunda linea"));
+    }
 
     #[test]
     fn parses_synced_lyrics() {

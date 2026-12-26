@@ -150,11 +150,94 @@ pub async fn remove_from_library(
 }
 
 pub async fn like_tracks(api: &ApiClient, uris: &[String]) -> Result<(), SpotifyError> {
-    add_to_library(api, uris, None).await
+    let (episode_uris, track_uris): (Vec<String>, Vec<String>) = uris
+        .iter()
+        .cloned()
+        .partition(|u| u.starts_with("spotify:episode:"));
+    if !track_uris.is_empty() {
+        add_to_library(api, &track_uris, None).await?;
+    }
+    if !episode_uris.is_empty() {
+        add_to_playlist(
+            api,
+            crate::catalog::LIKED_SONGS_URI,
+            &episode_uris,
+            PlaylistPosition::Top,
+            None,
+        )
+        .await?;
+    }
+    Ok(())
 }
 
 pub async fn unlike_tracks(api: &ApiClient, uris: &[String]) -> Result<(), SpotifyError> {
-    remove_from_library(api, uris).await
+    let (episode_uris, track_uris): (Vec<String>, Vec<String>) = uris
+        .iter()
+        .cloned()
+        .partition(|u| u.starts_with("spotify:episode:"));
+    if !track_uris.is_empty() {
+        remove_from_library(api, &track_uris).await?;
+    }
+    if !episode_uris.is_empty() {
+        let pf = crate::Pathfinder::new(api.clone());
+        let resp = pf
+            .web(
+                "fetchPlaylist",
+                json!({
+                    "uri": crate::catalog::LIKED_SONGS_URI,
+                    "offset": 0,
+                    "limit": 100,
+                    "enableWatchFeedEntrypoint": false
+                }),
+            )
+            .await?;
+        let mut uids: Vec<String> = Vec::new();
+        let collect_uids = |v: &Value, uids: &mut Vec<String>| {
+            if let Some(items) = v
+                .pointer("/data/playlistV2/content/items")
+                .and_then(|x| x.as_array())
+            {
+                for it in items {
+                    let uri = it
+                        .pointer("/itemV2/data/uri")
+                        .and_then(|u| u.as_str())
+                        .or_else(|| it.pointer("/itemV2/_uri").and_then(|u| u.as_str()));
+                    if let (Some(u), Some(uid)) =
+                        (uri, it.get("uid").and_then(|u| u.as_str()))
+                    {
+                        if episode_uris.iter().any(|e| e == u) && !uid.is_empty() {
+                            uids.push(uid.to_string());
+                        }
+                    }
+                }
+            }
+        };
+        collect_uids(&resp, &mut uids);
+        let total = resp
+            .pointer("/data/playlistV2/content/totalCount")
+            .and_then(|x| x.as_u64())
+            .unwrap_or(0);
+        let mut offset = 100u64;
+        while uids.is_empty() && offset < total {
+            let page = pf
+                .web(
+                    "fetchPlaylist",
+                    json!({
+                        "uri": crate::catalog::LIKED_SONGS_URI,
+                        "offset": offset,
+                        "limit": 100,
+                        "enableWatchFeedEntrypoint": false
+                    }),
+                )
+                .await?;
+            collect_uids(&page, &mut uids);
+            offset += 100;
+        }
+        if !uids.is_empty() {
+            remove_from_playlist(api, crate::catalog::LIKED_SONGS_URI, &uids).await?;
+        }
+    }
+    Ok(())
 }
 
 pub async fn pin_library_item(api: &ApiClient, uri: &str) -> Result<(), SpotifyError> {

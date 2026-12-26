@@ -189,7 +189,12 @@ impl Desk {
                 add = add.divider();
             }
             list.push(add);
-            if t.uri.starts_with("spotify:track:") {
+            if t.uri.starts_with("spotify:track:")
+                || (t.uri.starts_with("spotify:episode:")
+                    && (self.likes.contains(&t.uri)
+                        || t.album.is_some()
+                        || self.route == Route::item(LIKED)))
+            {
                 let saved = self.saved(&t.uri);
                 list.push(Entry::new(
                     Icon::Heart,

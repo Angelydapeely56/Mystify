@@ -513,7 +513,18 @@ impl Desk {
         }
     }
     pub fn like(&mut self, ctx: &mut Context, t: &Track) {
-        if t.uri.starts_with("spotify:episode:") {
+        let is_liked_episode = t.uri.starts_with("spotify:episode:")
+            && (self.likes.contains(&t.uri)
+                || t.album.is_some()
+                || self.route == Route::item(LIKED));
+        if t.uri.starts_with("spotify:track:") || is_liked_episode {
+            if !self.pages.contains_key(&Route::item(LIKED)) {
+                self.reload(Route::item(LIKED));
+                ctx.toast(Some(Icon::Clock), tr("Refreshing Liked Songs"));
+                return;
+            }
+            self.change(ctx, Like(t.clone(), !self.saved(&t.uri)))
+        } else if t.uri.starts_with("spotify:episode:") {
             self.change(
                 ctx,
                 Save(
@@ -526,13 +537,6 @@ impl Desk {
                     !self.saved(&t.uri),
                 ),
             )
-        } else if t.uri.starts_with("spotify:track:") {
-            if !self.pages.contains_key(&Route::item(LIKED)) {
-                self.reload(Route::item(LIKED));
-                ctx.toast(Some(Icon::Clock), tr("Refreshing Liked Songs"));
-                return;
-            }
-            self.change(ctx, Like(t.clone(), !self.saved(&t.uri)))
         }
     }
 }

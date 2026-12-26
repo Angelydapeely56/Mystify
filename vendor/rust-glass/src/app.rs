@@ -372,6 +372,93 @@ fn zoom_leaves_room_for_the_smallest_window() {
     assert_eq!(ppp(400, 300, 1.0, 0.5), 0.5);
 }
 
+fn numpad_digit(physical: PhysicalKey) -> Option<char> {
+    match physical {
+        PhysicalKey::Code(KeyCode::Numpad0) => Some('0'),
+        PhysicalKey::Code(KeyCode::Numpad1) => Some('1'),
+        PhysicalKey::Code(KeyCode::Numpad2) => Some('2'),
+        PhysicalKey::Code(KeyCode::Numpad3) => Some('3'),
+        PhysicalKey::Code(KeyCode::Numpad4) => Some('4'),
+        PhysicalKey::Code(KeyCode::Numpad5) => Some('5'),
+        PhysicalKey::Code(KeyCode::Numpad6) => Some('6'),
+        PhysicalKey::Code(KeyCode::Numpad7) => Some('7'),
+        PhysicalKey::Code(KeyCode::Numpad8) => Some('8'),
+        PhysicalKey::Code(KeyCode::Numpad9) => Some('9'),
+        _ => None,
+    }
+}
+
+/// Decodes Windows Alt+Numpad codes: leading `0` uses ANSI CP1252, otherwise OEM CP850.
+fn decode_alt_code(digits: &str) -> Option<char> {
+    const CP1252_80_9F: [char; 32] = [
+        '\u{20AC}', '\0', '\u{201A}', '\u{0192}', '\u{201E}', '\u{2026}', '\u{2020}', '\u{2021}',
+        '\u{02C6}', '\u{2030}', '\u{0160}', '\u{2039}', '\u{0152}', '\0', '\u{017D}', '\0',
+        '\0', '\u{2018}', '\u{2019}', '\u{201C}', '\u{201D}', '\u{2022}', '\u{2013}', '\u{2014}',
+        '\u{02DC}', '\u{2122}', '\u{0161}', '\u{203A}', '\u{0153}', '\0', '\u{017E}', '\u{0178}',
+    ];
+    const CP850_80_FF: [char; 128] = [
+        '\u{00C7}', '\u{00FC}', '\u{00E9}', '\u{00E2}', '\u{00E4}', '\u{00E0}', '\u{00E5}', '\u{00E7}',
+        '\u{00EA}', '\u{00EB}', '\u{00E8}', '\u{00EF}', '\u{00EE}', '\u{00EC}', '\u{00C4}', '\u{00C5}',
+        '\u{00C9}', '\u{00E6}', '\u{00C6}', '\u{00F4}', '\u{00F6}', '\u{00F2}', '\u{00FB}', '\u{00F9}',
+        '\u{00FF}', '\u{00D6}', '\u{00DC}', '\u{00F8}', '\u{00A3}', '\u{00D8}', '\u{00D7}', '\u{0192}',
+        '\u{00E1}', '\u{00ED}', '\u{00F3}', '\u{00FA}', '\u{00F1}', '\u{00D1}', '\u{00AA}', '\u{00BA}',
+        '\u{00BF}', '\u{00AE}', '\u{00AC}', '\u{00BD}', '\u{00BC}', '\u{00A1}', '\u{00AB}', '\u{00BB}',
+        '\u{2591}', '\u{2592}', '\u{2593}', '\u{2502}', '\u{2524}', '\u{00C1}', '\u{00C2}', '\u{00C0}',
+        '\u{00A9}', '\u{2563}', '\u{2551}', '\u{2557}', '\u{255D}', '\u{00A2}', '\u{00A5}', '\u{2510}',
+        '\u{2514}', '\u{2534}', '\u{252C}', '\u{251C}', '\u{2500}', '\u{253C}', '\u{00E3}', '\u{00C3}',
+        '\u{255A}', '\u{2554}', '\u{2569}', '\u{2566}', '\u{2560}', '\u{2550}', '\u{256C}', '\u{00A4}',
+        '\u{00F0}', '\u{00D0}', '\u{00CA}', '\u{00CB}', '\u{00C8}', '\u{0131}', '\u{00CD}', '\u{00CE}',
+        '\u{00CF}', '\u{2518}', '\u{250C}', '\u{2588}', '\u{2584}', '\u{00A6}', '\u{00CC}', '\u{2580}',
+        '\u{00D3}', '\u{00DF}', '\u{00D4}', '\u{00D2}', '\u{00F5}', '\u{00D5}', '\u{00B5}', '\u{00FE}',
+        '\u{00DE}', '\u{00DA}', '\u{00DB}', '\u{00D9}', '\u{00FD}', '\u{00DD}', '\u{00AF}', '\u{00B4}',
+        '\u{00AD}', '\u{00B1}', '\u{2017}', '\u{00BE}', '\u{00B6}', '\u{00A7}', '\u{00F7}', '\u{00B8}',
+        '\u{00B0}', '\u{00A8}', '\u{00B7}', '\u{00B9}', '\u{00B3}', '\u{00B2}', '\u{25A0}', '\u{00A0}',
+    ];
+    let n: u32 = digits.parse().ok()?;
+    if digits.is_empty() || n == 0 {
+        return None;
+    }
+    if digits.starts_with('0') {
+        match n {
+            32..=126 | 160..=255 => char::from_u32(n),
+            128..=159 => {
+                let c = CP1252_80_9F[(n - 128) as usize];
+                (c != '\0').then_some(c)
+            }
+            n if n > 255 => char::from_u32(n).filter(|c| !c.is_control()),
+            _ => None,
+        }
+    } else {
+        match n {
+            32..=126 => char::from_u32(n),
+            128..=255 => Some(CP850_80_FF[(n - 128) as usize]),
+            n if n > 255 => char::from_u32(n).filter(|c| !c.is_control()),
+            _ => None,
+        }
+    }
+}
+
+#[test]
+fn decodes_windows_alt_codes() {
+    assert_eq!(decode_alt_code("164"), Some('ñ'));
+    assert_eq!(decode_alt_code("165"), Some('Ñ'));
+    assert_eq!(decode_alt_code("160"), Some('á'));
+    assert_eq!(decode_alt_code("130"), Some('é'));
+    assert_eq!(decode_alt_code("161"), Some('í'));
+    assert_eq!(decode_alt_code("162"), Some('ó'));
+    assert_eq!(decode_alt_code("163"), Some('ú'));
+    assert_eq!(decode_alt_code("168"), Some('¿'));
+    assert_eq!(decode_alt_code("173"), Some('¡'));
+    assert_eq!(decode_alt_code("64"), Some('@'));
+    assert_eq!(decode_alt_code("0241"), Some('ñ'));
+    assert_eq!(decode_alt_code("0209"), Some('Ñ'));
+    assert_eq!(decode_alt_code("0128"), Some('€'));
+    assert_eq!(decode_alt_code(""), None);
+    assert_eq!(decode_alt_code("0"), None);
+    assert_eq!(numpad_digit(PhysicalKey::Code(KeyCode::Numpad1)), Some('1'));
+    assert_eq!(numpad_digit(PhysicalKey::Code(KeyCode::Digit1)), None);
+}
+
 struct Host<A: App> {
     app: A,
     ctx: Context,
@@ -397,6 +484,8 @@ struct Host<A: App> {
     /// The last frame reached the GPU surface, whose present mode paces the next.
     paced: bool,
     error: Option<String>,
+    /// Digits typed while holding Alt on Windows (e.g. Alt+164 -> `ñ`).
+    alt_code: String,
     /// When the app asked for a frame with `request_repaint_after`.
     wake_at: Option<Instant>,
     peaks: Peaks,
@@ -437,6 +526,7 @@ pub fn run(options: Options, app: impl App + 'static) -> Result<(), String> {
         was_animating: false,
         paced: false,
         error: None,
+        alt_code: String::new(),
         wake_at: None,
         peaks: Peaks::default(),
         trace: Trace::open(),
@@ -1087,6 +1177,16 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             }
             WindowEvent::ModifiersChanged(m) => {
                 let s = m.state();
+                if cfg!(target_os = "windows") {
+                    if s.control_key() || s.super_key() {
+                        self.alt_code.clear();
+                    } else if !s.alt_key() && !self.alt_code.is_empty() {
+                        let digits = std::mem::take(&mut self.alt_code);
+                        if let Some(ch) = decode_alt_code(&digits) {
+                            self.events.push(Event::Text(ch.to_string()));
+                        }
+                    }
+                }
                 self.events.push(Event::Modifiers(Modifiers {
                     shift: s.shift_key(),
                     ctrl: s.control_key(),
@@ -1101,6 +1201,16 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                     Event::Modifiers(m) => Some(*m),
                     _ => None,
                 }).unwrap_or(self.ctx.input.modifiers);
+                if cfg!(target_os = "windows") && m.alt && !m.ctrl && !m.command {
+                    if let Some(d) = numpad_digit(event.physical_key) {
+                        if self.alt_code.len() < 8 {
+                            self.alt_code.push(d);
+                        }
+                        return;
+                    } else if !matches!(event.physical_key, PhysicalKey::Code(KeyCode::AltLeft | KeyCode::AltRight)) {
+                        self.alt_code.clear();
+                    }
+                }
                 if let Some(k) = self.key(&event.logical_key, event.physical_key) {
                     if k == Key::Char('v') && m.command {
                         if self.clipboard.is_none() {
@@ -1120,6 +1230,17 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                     self.events.push(Event::Text(t.to_string()));
                 }
             }
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Released => {
+                if cfg!(target_os = "windows")
+                    && matches!(event.physical_key, PhysicalKey::Code(KeyCode::AltLeft | KeyCode::AltRight))
+                    && !self.alt_code.is_empty()
+                {
+                    let digits = std::mem::take(&mut self.alt_code);
+                    if let Some(ch) = decode_alt_code(&digits) {
+                        self.events.push(Event::Text(ch.to_string()));
+                    }
+                }
+            }
             WindowEvent::Ime(Ime::Commit(t)) => {
                 self.events.push(Event::Preedit(String::new(), None));
                 self.events.push(Event::Text(t));
@@ -1127,11 +1248,12 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             WindowEvent::Ime(Ime::Preedit(t, c)) => self.events.push(Event::Preedit(t, c)),
             WindowEvent::Ime(Ime::Disabled) => self.events.push(Event::Preedit(String::new(), None)),
             WindowEvent::Focused(f) => {
-                if !f
-                    && let Some(live) = &mut self.live
-                {
-                    live.cursor_hidden = false;
-                    live.window.set_cursor_visible(true);
+                if !f {
+                    self.alt_code.clear();
+                    if let Some(live) = &mut self.live {
+                        live.cursor_hidden = false;
+                        live.window.set_cursor_visible(true);
+                    }
                 }
                 self.events.push(Event::Focus(f));
             }

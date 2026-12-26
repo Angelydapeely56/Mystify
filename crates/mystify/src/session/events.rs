@@ -160,6 +160,9 @@ impl Desk {
         match page.as_ref() {
             Page::Artist(_) | Page::Album(_) | Page::Show(..) | Page::Episode(_) => self.check_saved(r.uri()),
             Page::List(l) => {
+                if is_refreshable_playlist(&r) {
+                    self.v.playlist_refreshed.insert(r.clone(), Instant::now());
+                }
                 if l.owner != "You" && l.uri != LIKED {
                     self.check_saved(&l.uri)
                 }

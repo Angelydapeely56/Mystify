@@ -158,6 +158,24 @@ fn connect_toast(message: &str) -> String {
     }
 }
 
+pub(crate) fn is_refreshable_playlist(r: &Route) -> bool {
+    matches!(
+        r,
+        Route::Item(u, _)
+            if u == LIKED || u == LIKED_SONGS_URI || u.starts_with("spotify:playlist:")
+    )
+}
+
+#[test]
+fn refreshable_playlist_matches_liked_and_playlists_only() {
+    assert!(is_refreshable_playlist(&Route::item(LIKED)));
+    assert!(is_refreshable_playlist(&Route::item(LIKED_SONGS_URI)));
+    assert!(is_refreshable_playlist(&Route::item("spotify:playlist:abc")));
+    assert!(!is_refreshable_playlist(&Route::item("spotify:album:abc")));
+    assert!(!is_refreshable_playlist(&Route::item("spotify:artist:abc")));
+    assert!(!is_refreshable_playlist(&Route::Home(String::new())));
+}
+
 impl Desk {
     pub fn playlist_sort_for(&self, uri: &str, liked: bool) -> PlaylistSortSetting {
         if css::spotify() && self.mixes(uri) {
@@ -668,11 +686,31 @@ impl Desk {
             self.extensions.scanned = None;
             return;
         }
+        if is_refreshable_playlist(&r) {
+            self.v.playlist_refreshed.insert(r.clone(), Instant::now());
+        }
         self.serial += 1;
         self.errors.remove(&r);
         self.loading.insert(r.clone(), self.serial);
         let known = !self.pages.contains_key(&r);
         self.jobs.load(r, self.serial, known)
+    }
+    pub fn refresh_playlist_if_stale(&mut self, r: &Route) {
+        if !is_refreshable_playlist(r)
+            || !self.pages.contains_key(r)
+            || self.loading.contains_key(r)
+            || self.errors.contains_key(r)
+        {
+            return;
+        }
+        let stale = self
+            .v
+            .playlist_refreshed
+            .get(r)
+            .is_none_or(|at| at.elapsed() >= Duration::from_secs(15));
+        if stale {
+            self.reload(r.clone());
+        }
     }
     pub fn ensure(&mut self, r: &Route) {
         if r.loads()
@@ -793,6 +831,10 @@ impl Desk {
         }
         self.ensure(&r);
         self.route = r;
+        if is_refreshable_playlist(&self.route) {
+            let playlist = self.route.clone();
+            self.refresh_playlist_if_stale(&playlist);
+        }
         if matches!(self.route, Route::Recents(_))
             && self.pages.contains_key(&self.route)
             && !self.loading.contains_key(&self.route)
@@ -1045,6 +1087,8 @@ impl Desk {
         }
         if u.starts_with("spotify:track:") {
             self.likes.contains(u)
+        } else if u.starts_with("spotify:episode:") && self.likes.contains(u) {
+            true
         } else {
             self.pages.iter().any(|(r, p)| {
                 matches!(r, Route::Library(_))
@@ -1827,6 +1871,16 @@ impl Desk {
         self.remember_played();
         self.dj_tick(ctx);
         self.sleep_poll(Some(ctx));
+        let focused = ctx.input.focused;
+        if focused && !self.v.was_focused {
+            let current = self.route.clone();
+            self.refresh_playlist_if_stale(&current);
+            let liked = Route::item(LIKED);
+            if current != liked {
+                self.refresh_playlist_if_stale(&liked);
+            }
+        }
+        self.v.was_focused = focused;
         self.extra.graphics.apply(ctx, self.extra.eco, self.extra.reduce);
         self.jobs.woken.store(false, std::sync::atomic::Ordering::Release);
         let drain_start = Instant::now();

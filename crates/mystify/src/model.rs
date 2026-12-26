@@ -958,6 +958,8 @@ pub struct View {
     pub playlist_find_scroll_top: bool,
     pub playlist_find_query: String,
     pub playlist_find_matches: Option<(usize, usize)>,
+    pub playlist_refreshed: HashMap<Route, Instant>,
+    pub was_focused: bool,
     /// The button that the menu of sort orders and views grows from.
     pub library_sort: Rect,
     /// The list that played last, and since when which ones did. Spotify learns that later.

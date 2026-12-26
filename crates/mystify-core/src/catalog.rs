@@ -2221,6 +2221,121 @@ fn parse_added_at(item: &Value) -> String {
         .to_string()
 }
 
+fn decode_local_uri_part(s: &str) -> String {
+    let bytes = s.replace('+', " ");
+    let raw = bytes.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%' && i + 2 < raw.len() {
+            if let (Some(h), Some(l)) = (
+                (raw[i + 1] as char).to_digit(16),
+                (raw[i + 2] as char).to_digit(16),
+            ) {
+                out.push(((h << 4) | l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(raw[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn parse_imported_local_episode(it: &Value, data: &Value) -> Option<Track> {
+    let local_uri = it
+        .get("attributes")
+        .and_then(|a| a.as_array())
+        .and_then(|arr| {
+            arr.iter().find_map(|attr| {
+                (attr.get("key").and_then(|k| k.as_str()) == Some("local_file_uri"))
+                    .then(|| attr.get("value").and_then(|v| v.as_str()))
+                    .flatten()
+            })
+        });
+    let show_name = data
+        .pointer("/podcastV2/data/name")
+        .and_then(|s| s.as_str())
+        .unwrap_or("");
+    if local_uri.is_none() && !show_name.eq_ignore_ascii_case("Local Files") {
+        return None;
+    }
+    let uri = data.get("uri").and_then(|u| u.as_str())?;
+    let title = data.get("name").and_then(|n| n.as_str()).unwrap_or("").to_string();
+    let duration_ms = data
+        .pointer("/episodeDuration/totalMilliseconds")
+        .and_then(|d| d.as_u64())
+        .unwrap_or(0);
+    let art = data
+        .get("coverArt")
+        .map(image_set_from_sources)
+        .unwrap_or_default();
+
+    let (local_artist, local_album) = local_uri
+        .and_then(|u| u.strip_prefix("spotify:local:"))
+        .map(|rest| {
+            let mut parts = rest.split(':');
+            let artist = parts.next().map(decode_local_uri_part).unwrap_or_default();
+            let album = parts.next().map(decode_local_uri_part).unwrap_or_default();
+            (artist, album)
+        })
+        .unwrap_or_default();
+
+    let publisher = data
+        .pointer("/podcastV2/data/publisher/name")
+        .and_then(|s| s.as_str())
+        .unwrap_or("")
+        .to_string();
+    let artist_name = if !publisher.is_empty() {
+        publisher
+    } else {
+        local_artist
+    };
+    let artist_names = if artist_name.is_empty() {
+        String::new()
+    } else {
+        artist_name.clone()
+    };
+    let artists = if artist_name.is_empty() {
+        Vec::new()
+    } else {
+        vec![ArtistRef {
+            uri: String::new(),
+            name: artist_name,
+        }]
+    };
+    let album = Some(AlbumRef {
+        uri: String::new(),
+        name: if local_album.is_empty() {
+            "Local Files".to_string()
+        } else {
+            local_album
+        },
+    });
+    let playable = data
+        .pointer("/playability/playable")
+        .and_then(|b| b.as_bool())
+        .unwrap_or(true);
+    Some(Track {
+        uri: uri.to_string(),
+        title,
+        artists,
+        artist_names,
+        album,
+        duration_ms,
+        art,
+        color: None,
+        playable,
+        explicit: false,
+        track_number: 0,
+        disc_number: 0,
+        playcount: None,
+        added_at: parse_added_at(it),
+        narration: None,
+    })
+}
+
 /// Appends tracks/uids from one `fetchPlaylist` page. Returns the raw item count
 /// (including non-track episodes) used to advance the offset.
 pub fn parse_graphql_playlist_page(pl: &Value, page: &mut PlaylistPage) -> usize {
@@ -2233,21 +2348,29 @@ pub fn parse_graphql_playlist_page(pl: &Value, page: &mut PlaylistPage) -> usize
         let Some(data) = it.pointer("/itemV2/data") else {
             continue;
         };
-        if data.get("__typename").and_then(|t| t.as_str()) != Some("Track") {
+        let typename = data.get("__typename").and_then(|t| t.as_str()).unwrap_or("");
+        let mut track = if typename == "Track" {
+            let fallback = data
+                .get("uri")
+                .and_then(|u| u.as_str())
+                .or_else(|| it.pointer("/itemV2/data/uri").and_then(|u| u.as_str()))
+                .unwrap_or("");
+            let mut t = parse_track(data, fallback);
+            if parse_playability(it) == Some(false)
+                || it.get("itemV2").and_then(parse_playability) == Some(false)
+            {
+                t.playable = false;
+            }
+            t.added_at = parse_added_at(it);
+            t
+        } else if typename == "Episode" {
+            let Some(t) = parse_imported_local_episode(it, data) else {
+                continue;
+            };
+            t
+        } else {
             continue;
-        }
-        let fallback = data
-            .get("uri")
-            .and_then(|u| u.as_str())
-            .or_else(|| it.pointer("/itemV2/data/uri").and_then(|u| u.as_str()))
-            .unwrap_or("");
-        let mut track = parse_track(data, fallback);
-        if parse_playability(it) == Some(false)
-            || it.get("itemV2").and_then(parse_playability) == Some(false)
-        {
-            track.playable = false;
-        }
-        track.added_at = parse_added_at(it);
+        };
         page.uids.push(
             it.get("uid")
                 .and_then(|u| u.as_str())
@@ -2419,6 +2542,71 @@ pub async fn load_playlist(
     load_playlist_for(sp, api, uri, None).await
 }
 
+/// Formats Unix epoch milliseconds as UTC ISO-8601 (`YYYY-MM-DDTHH:MM:SSZ`).
+fn iso_from_ms(ms: u64) -> String {
+    let secs = ms / 1000;
+    let days = (secs / 86_400) as i64;
+    let rem = secs % 86_400;
+    let h = rem / 3600;
+    let m = (rem % 3600) / 60;
+    let s = rem % 60;
+    // Howard Hinnant's civil-from-days algorithm.
+    let z = days + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let mo = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = y + i64::from(mo <= 2);
+    format!("{y:04}-{mo:02}-{d:02}T{h:02}:{m:02}:{s:02}Z")
+}
+
+/// Extracts `(uri, added_at_iso)` for `spotify:episode:` items in a `playlist_v2` response.
+fn extract_liked_episode_entries(v: &Value) -> Vec<(String, String)> {
+    v.pointer("/contents/items")
+        .and_then(|i| i.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|it| {
+                    let uri = it.get("uri").and_then(|u| u.as_str())?;
+                    if !uri.starts_with("spotify:episode:") {
+                        return None;
+                    }
+                    let ts_ms = it.pointer("/attributes/timestamp").and_then(|t| {
+                        t.as_u64()
+                            .or_else(|| t.as_str().and_then(|s| s.parse::<u64>().ok()))
+                    });
+                    let added_at = ts_ms.map(iso_from_ms).unwrap_or_default();
+                    Some((uri.to_string(), added_at))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn episode_to_liked_track(ep: &crate::podcast::Episode, added_at: String) -> Track {
+    let mut track = ep.as_track();
+    if ep.show_name.eq_ignore_ascii_case("Local Files") {
+        if !ep.publisher.is_empty() {
+            track.artists = vec![ArtistRef {
+                uri: String::new(),
+                name: ep.publisher.clone(),
+            }];
+            track.artist_names = ep.publisher.clone();
+        }
+        track.album = Some(AlbumRef {
+            uri: String::new(),
+            name: "Local Files".into(),
+        });
+    }
+    track.added_at = added_at;
+    track
+}
+
 /// Loads the signed-in user's Liked Songs (server-side collection) with full
 /// track metadata. The returned page keeps [`COLLECTION_TRACKS_URI`] as `uri`.
 pub async fn load_liked_songs_for(
@@ -2429,11 +2617,36 @@ pub async fn load_liked_songs_for(
     let pf = Pathfinder::new(api.clone());
     let meta_fut = async {
         let v = sp.playlist_v2_json(LIKED_SONGS_PLAYLIST_ID).await?;
-        Ok::<PlaylistPage, SpotifyError>(parse_playlist_page(&v, COLLECTION_TRACKS_URI))
+        Ok::<(PlaylistPage, Vec<(String, String)>), SpotifyError>((
+            parse_playlist_page(&v, COLLECTION_TRACKS_URI),
+            extract_liked_episode_entries(&v),
+        ))
     };
     let (tracks_res, meta_res) = tokio::join!(fetch_graphql_library_tracks(&pf), meta_fut);
-    if let (Ok(tracks), Ok(mut page)) = (tracks_res, meta_res) {
+    if let (Ok(tracks), Ok((mut page, ep_entries))) = (tracks_res, meta_res) {
         page.tracks = tracks;
+        if !ep_entries.is_empty() {
+            let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
+            let mut set = tokio::task::JoinSet::new();
+            for (uri, added_at) in ep_entries {
+                let pf = pf.clone();
+                let sem = sem.clone();
+                set.spawn(async move {
+                    let _permit = sem.acquire_owned().await.ok()?;
+                    let ep = crate::podcast::load_episode(&pf, &uri).await.ok()?;
+                    Some((ep, added_at))
+                });
+            }
+            while let Some(res) = set.join_next().await {
+                if let Ok(Some((ep, added_at))) = res {
+                    if !page.tracks.iter().any(|t| t.uri == ep.uri) {
+                        let track = episode_to_liked_track(&ep, added_at);
+                        let pos = page.tracks.partition_point(|t| t.added_at >= track.added_at);
+                        page.tracks.insert(pos, track);
+                    }
+                }
+            }
+        }
         page.total_ms = page.tracks.iter().map(|t| t.duration_ms).sum();
         page.total_tracks = page.total_tracks.max(page.tracks.len() as u64);
         if page.art.sources.is_empty() {
@@ -4053,5 +4266,36 @@ mod tests {
         assert_eq!(cards[0].kind, EntityKind::Artist);
         assert!(cards[0].round);
         assert_eq!(cards[0].art.sources[0].url, "https://i.scdn.co/image/abc");
+    }
+
+    #[test]
+    fn converts_iso_from_ms_and_liked_local_episodes() {
+        assert_eq!(iso_from_ms(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_from_ms(1_700_000_000_000), "2023-11-14T22:13:20Z");
+        let v = serde_json::json!({
+            "contents": {
+                "items": [
+                    { "uri": "spotify:track:abc", "attributes": { "timestamp": "1700000000000" } },
+                    { "uri": "spotify:episode:ep1", "attributes": { "timestamp": "1700000000000" } }
+                ]
+            }
+        });
+        let entries = extract_liked_episode_entries(&v);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "spotify:episode:ep1");
+        assert_eq!(entries[0].1, "2023-11-14T22:13:20Z");
+        let ep = crate::podcast::Episode {
+            uri: "spotify:episode:ep1".into(),
+            name: "Imported Song".into(),
+            show_name: "Local Files".into(),
+            publisher: "h0id_".into(),
+            duration_ms: 123_000,
+            playable: true,
+            ..Default::default()
+        };
+        let track = episode_to_liked_track(&ep, entries[0].1.clone());
+        assert_eq!(track.artist_names, "h0id_");
+        assert_eq!(track.album.as_ref().map(|a| a.name.as_str()), Some("Local Files"));
+        assert_eq!(track.added_at, "2023-11-14T22:13:20Z");
     }
 }
