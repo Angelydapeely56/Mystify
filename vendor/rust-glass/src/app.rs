@@ -321,26 +321,36 @@ fn a_press_does_not_outlive_its_window() {
 
 /// A window shows the same frame at most this long, should the system have lost it unnoticed.
 const SHOWN_FOR: Duration = Duration::from_secs(5);
-/// Shortest time between frames that the GPU surface does not pace.
+/// Shortest time between frames that nothing paces, neither the GPU surface nor a known display.
 const UNPACED_INTERVAL: Duration = Duration::from_micros(16666);
 
 /// Minimum time between frames. A frame that never reached the GPU surface
-/// (software rendering, or a surface with nothing to present to) returns at
-/// once, so an uncapped frame rate would spin the event loop. Explicit limits
+/// (software rendering, a frame like the last one, or a surface with nothing
+/// to present to) returns at once, so an uncapped frame rate would spin the
+/// event loop. It waits for one `refresh` of the display, so that motion which
+/// goes on after a frame was left out keeps the full rate. Explicit limits
 /// (60/90 fps or Energy saver) are honored even when the surface is unpaced.
-fn frame_interval(limit: Option<Duration>, paced: bool) -> Option<Duration> {
-    if paced { limit } else { limit.or(Some(UNPACED_INTERVAL)) }
+fn frame_interval(limit: Option<Duration>, paced: bool, refresh: Option<Duration>) -> Option<Duration> {
+    if paced { limit } else { limit.or(refresh).or(Some(UNPACED_INTERVAL)) }
+}
+
+/// Time between two refreshes of the display that `window` is on.
+fn refresh_interval(window: &Window) -> Option<Duration> {
+    let millihertz = window.current_monitor()?.refresh_rate_millihertz()?;
+    (millihertz >= 1000).then(|| Duration::from_secs_f64(1000.0 / f64::from(millihertz)))
 }
 
 #[test]
 fn frames_the_surface_does_not_pace_are_limited() {
     let eco = Duration::from_micros(33333);
     let fps90 = Duration::from_micros(11111);
-    assert_eq!(frame_interval(None, true), None);
-    assert_eq!(frame_interval(Some(eco), true), Some(eco));
-    assert_eq!(frame_interval(None, false), Some(UNPACED_INTERVAL));
-    assert_eq!(frame_interval(Some(eco), false), Some(eco));
-    assert_eq!(frame_interval(Some(fps90), false), Some(fps90));
+    let hz144 = Some(Duration::from_micros(6944));
+    assert_eq!(frame_interval(None, true, hz144), None);
+    assert_eq!(frame_interval(Some(eco), true, hz144), Some(eco));
+    assert_eq!(frame_interval(None, false, hz144), hz144, "a frame that was left out does not slow the next one");
+    assert_eq!(frame_interval(None, false, None), Some(UNPACED_INTERVAL));
+    assert_eq!(frame_interval(Some(eco), false, hz144), Some(eco));
+    assert_eq!(frame_interval(Some(fps90), false, None), Some(fps90));
 }
 
 /// Pixels per point of a window of `size` pixels, with the zoom of the app as far as it leaves
@@ -553,7 +563,9 @@ impl<A: App> Host<A> {
         let cpu = cfg!(windows) && self.ctx.paint.software;
         config.present_mode =
             if o.vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
-        config.desired_maximum_frame_latency = 1;
+        // With one frame, the processor and the graphics card take turns, and both have to be done
+        // within a single refresh. That is 8 ms at 120 Hz, and a miss halves the rate.
+        config.desired_maximum_frame_latency = 2;
         let corner = round_corners(&window, &caps, &mut config, self.app.corner_radius());
         if !cpu { surface.configure(&gpu.device, &config); }
         let renderer = (!cpu).then(|| Renderer::new(&gpu, format));
@@ -1244,7 +1256,9 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             self.redraw = true;
         }
         if self.redraw {
-            if let Some(dt) = frame_interval(self.app.frame_limit(), self.paced) {
+            // The software renderer is too slow for more than its fixed rate.
+            let refresh = (!self.paced && live.renderer.is_some()).then(|| refresh_interval(&live.window)).flatten();
+            if let Some(dt) = frame_interval(self.app.frame_limit(), self.paced, refresh) {
                 let ready = self.last + dt;
                 if now < ready {
                     el.set_control_flow(ControlFlow::WaitUntil(ready));
