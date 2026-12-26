@@ -269,6 +269,22 @@ impl Jobs {
                     .await
                     .unwrap_or_default(),
             ),
+            Route::Lyrics(u) if local_files::is_local_uri(u) => {
+                let uri = u.clone();
+                let found = tokio::task::spawn_blocking(move || local_files::load_local_lyrics(&uri))
+                    .await
+                    .ok()
+                    .flatten();
+                match found {
+                    Some(l) => Page::Lyrics(l),
+                    None => {
+                        return Err(SpotifyError::Status {
+                            status: 404,
+                            body: "no local lyrics".into(),
+                        });
+                    }
+                }
+            }
             Route::Lyrics(u) => Page::Lyrics(lyrics::load_lyrics(api, u).await?),
             Route::Cards(_) | Route::Listening | Route::Discover | Route::Extensions(_) => {
                 return Err(SpotifyError::Status {
@@ -282,6 +298,10 @@ impl Jobs {
     pub fn image(&self, url: String, avatar: bool, full: bool) {
         fn local_cover_bytes(url: &str) -> Option<Vec<u8>> {
             use std::path::Component;
+            if let Some(uri) = url.strip_prefix(local_files::LOCAL_ART_PREFIX) {
+                let path = local_files::path_for_uri(uri)?;
+                return local_files::cover_art_for_path(&path);
+            }
             let (raw, root) = if let Some(raw) = url.strip_prefix("mystify-cover:") {
                 (raw, mystify_core::user_data::data_dir().join("covers"))
             } else if let Some(raw) = url.strip_prefix("mystify-ext-asset:") {

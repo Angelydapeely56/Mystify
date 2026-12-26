@@ -42,10 +42,19 @@ struct Stack {
     /// First and last byte, where it goes, and the kana.
     ruby: Vec<(usize, usize, Vec2, Rc<TextLayout>)>,
     latin: Option<Rc<TextLayout>>,
+    /// Vertical offset and layout for an optional translated line.
+    translation: Option<(f32, Rc<TextLayout>)>,
     height: f32,
 }
 impl Stack {
-    fn new(ui: &mut Ui, words: &str, reading: Option<&LineReading>, show: [bool; 2], style: &TextStyle) -> Self {
+    fn new(
+        ui: &mut Ui,
+        words: &str,
+        translation_text: Option<&str>,
+        reading: Option<&LineReading>,
+        show: [bool; 2],
+        style: &TextStyle,
+    ) -> Self {
         let size = style.size;
         let kana = reading.map_or(&[][..], |r| if show[0] { &r.ruby } else { &[] });
         let main = ui.layout_text(words, &if kana.is_empty() { *style } else { style.leading(RUBY_LEADING) });
@@ -61,8 +70,16 @@ impl Stack {
         let latin = reading.filter(|r| show[1] && !r.roman.is_empty()).map(|r| ui.layout_text(&r.roman, &below));
         // The last line has no kana below it that need room.
         let base = main.size.y.max(size) - if ruby.is_empty() { 0. } else { size * 0.24 };
-        let height = base + latin.as_ref().map_or(0., |l| l.size.y);
-        Self { main, base, ruby, latin, height }
+        let after_latin = base + latin.as_ref().map_or(0., |l| l.size.y);
+        let tr_style = TextStyle { size: (size * 0.62).max(13.), weight: Weight::Medium, ..*style };
+        let translation = translation_text
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(|t| (after_latin + size * 0.14, ui.layout_text(t, &tr_style)));
+        let height = translation
+            .as_ref()
+            .map_or(after_latin, |(y, l)| *y + l.size.y);
+        Self { main, base, ruby, latin, translation, height }
     }
 }
 
@@ -97,12 +114,18 @@ fn lyric_position(start_ms: u64, offset: i64) -> u64 {
 
 /// Joins all non-empty lyric lines into clean plain text for copying, skipping instrumental markers.
 pub fn format_lyrics_text(l: &lyrics::Lyrics) -> String {
-    l.lines
-        .iter()
-        .map(|line| line.words.trim())
-        .filter(|w| !w.is_empty() && *w != "♪" && *w != "♫")
-        .collect::<Vec<_>>()
-        .join("\n")
+    let mut out = Vec::with_capacity(l.lines.len());
+    for line in &l.lines {
+        let w = line.words.trim();
+        if w.is_empty() || w == "♪" || w == "♫" {
+            continue;
+        }
+        out.push(w);
+        if let Some(tr) = line.translation.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            out.push(tr);
+        }
+    }
+    out.join("\n")
 }
 
 #[test]
@@ -251,7 +274,9 @@ impl Desk {
     }
     pub fn verse(&mut self, ui: &mut Ui, a: Rect, song: &Track, pos: u64, big: bool) {
         let key = Route::Lyrics(song.uri.clone());
-        if song.uri.starts_with("spotify:track:") {
+        let has_lyrics_source =
+            song.uri.starts_with("spotify:track:") || local_files::is_local_uri(&song.uri);
+        if has_lyrics_source {
             self.ensure(&key)
         }
         let page = self.pages.get(&key).cloned();
@@ -261,7 +286,7 @@ impl Desk {
                 return;
             }
             center(ui, a, tr("Lyrics unavailable"), 21., Weight::Bold, WHITE);
-            if song.uri.starts_with("spotify:track:")
+            if has_lyrics_source
                 && pill(
                     ui,
                     "retry",
@@ -312,7 +337,7 @@ impl Desk {
             // The rows and how high they are while they are shown.
             let laid: Rc<Vec<(Row, f32)>> = ui.ctx.try_get(id).unwrap_or_else(|| {
                 let height = |r: &Row| match r.line {
-                    Some(i) => Stack::new(ui, &l.lines[i].words, reading(i), show, &style).height,
+                    Some(i) => Stack::new(ui, &l.lines[i].words, l.lines[i].translation.as_deref(), reading(i), show, &style).height,
                     None => size * 1.28,
                 };
                 let heights: Vec<f32> = rows(l, song.duration_ms).iter().map(height).collect();
@@ -396,7 +421,8 @@ impl Desk {
                     } else if response.secondary_clicked {
                         self.popup(ui.ctx, menus::Menu::Lyric { line: words.clone(), full: format_lyrics_text(l) });
                     }
-                    let Stack { main, base, ruby, latin, height } = Stack::new(ui, words, reading(i), show, &style);
+                    let Stack { main, base, ruby, latin, translation, height } =
+                        Stack::new(ui, words, l.lines[i].translation.as_deref(), reading(i), show, &style);
                     let left = |x: &TextLayout| origin.x - x.size.x * if centered { 0.5 } else if l.is_rtl { 1. } else { 0. };
                     let at = vec2(left(&main), r.center().y - height * 0.5);
                     let scale = 1. + if self.extra.reduce { 0. } else { lit * if flat { 0.07 } else if big { 0.12 } else { 0.065 } };
@@ -434,6 +460,9 @@ impl Desk {
                     }
                     if let Some(l) = &latin {
                         ui.painter().text_scaled(vec2(left(l), at.y + base), l, dim.lerp(WHITE, lit).fade(0.72), scale, origin)
+                    }
+                    if let Some((tr_y, tr_layout)) = &translation {
+                        ui.painter().text_scaled(vec2(left(tr_layout), at.y + *tr_y), tr_layout, dim.lerp(WHITE, lit).fade(0.76), scale, origin)
                     }
                 }
                 ui.space(tail);

@@ -2,7 +2,7 @@
 //! conversion to playable [`Track`] values. Decoding itself lives in
 //! `mystify-audio::decode_file` (Symphonia: MP3/AAC/FLAC/Ogg/WAV).
 
-use crate::catalog::{AlbumRef, ArtistRef, Track};
+use crate::catalog::{AlbumRef, ArtistRef, ImageSet, ImageSource, Track};
 use crate::error::SpotifyError;
 use crate::user_data::data_dir;
 use serde::{Deserialize, Serialize};
@@ -11,8 +11,22 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::hash::{Hash, Hasher};
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
 
 const AUDIO_EXTS: &[&str] = &["mp3", "flac", "ogg", "oga", "wav", "m4a", "aac"];
+pub const LOCAL_ART_PREFIX: &str = "mystify-local-art:";
+const FOLDER_COVERS: &[&str] = &[
+    "cover.jpg",
+    "cover.jpeg",
+    "cover.png",
+    "folder.jpg",
+    "folder.jpeg",
+    "folder.png",
+    "front.jpg",
+    "front.png",
+    "album.jpg",
+    "album.png",
+];
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct LocalFile {
@@ -22,6 +36,10 @@ pub struct LocalFile {
     pub artist: String,
     pub album: String,
     pub duration_ms: u64,
+    #[serde(default)]
+    pub track_number: u32,
+    #[serde(default)]
+    pub disc_number: u32,
 }
 
 impl LocalFile {
@@ -52,12 +70,18 @@ impl LocalFile {
                 })
             },
             duration_ms: self.duration_ms,
-            art: Default::default(),
+            art: ImageSet {
+                sources: vec![ImageSource {
+                    url: format!("{LOCAL_ART_PREFIX}{}", self.uri),
+                    width: Some(512),
+                    height: Some(512),
+                }],
+            },
             color: None,
             playable: true,
             explicit: false,
-            track_number: 0,
-            disc_number: 0,
+            track_number: self.track_number,
+            disc_number: self.disc_number,
             playcount: None,
             added_at: String::new(),
             narration: None,
@@ -92,7 +116,20 @@ pub fn save_registry_to(path: &Path, files: &[LocalFile]) -> Result<(), SpotifyE
 }
 
 pub fn save_registry(files: &[LocalFile]) -> Result<(), SpotifyError> {
-    save_registry_to(&registry_path(), files)
+    save_registry_to(&registry_path(), files)?;
+    invalidate_uri_cache();
+    Ok(())
+}
+
+fn uri_cache() -> &'static Mutex<Option<HashMap<String, PathBuf>>> {
+    static CACHE: OnceLock<Mutex<Option<HashMap<String, PathBuf>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(None))
+}
+
+fn invalidate_uri_cache() {
+    if let Ok(mut guard) = uri_cache().lock() {
+        *guard = None;
+    }
 }
 
 fn enc_component(s: &str) -> String {
@@ -199,6 +236,8 @@ fn local_file_from_path(path: &Path, known: Option<&String>, existing: &HashSet<
         artist,
         album,
         duration_ms,
+        track_number: info.track_number,
+        disc_number: info.disc_number,
     }
 }
 
@@ -249,12 +288,24 @@ fn scan(mut existing: Vec<LocalFile>, folders: &[PathBuf]) -> Result<Vec<LocalFi
             .to_lowercase()
             .cmp(&b.artist.to_lowercase())
             .then_with(|| a.album.to_lowercase().cmp(&b.album.to_lowercase()))
+            .then_with(|| a.disc_number.cmp(&b.disc_number))
+            .then_with(|| a.track_number.cmp(&b.track_number))
             .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
     });
     Ok(existing)
 }
 
 pub fn path_for_uri(uri: &str) -> Option<PathBuf> {
+    if let Ok(mut guard) = uri_cache().lock() {
+        if guard.is_none() {
+            let map = load_registry()
+                .into_iter()
+                .map(|f| (f.uri, f.path))
+                .collect();
+            *guard = Some(map);
+        }
+        return guard.as_ref().and_then(|m| m.get(uri).cloned());
+    }
     load_registry()
         .into_iter()
         .find(|f| f.uri == uri)
@@ -268,6 +319,49 @@ pub fn all_tracks() -> Vec<Track> {
 /// Probe embedded artwork only on a caller-selected local path.
 pub fn embedded_cover(path: &Path) -> Option<Vec<u8>> {
     mystify_audio::local::probe_embedded_cover(path)
+}
+
+/// Returns embedded artwork for a local audio file, or falls back to a standard
+/// folder cover image (`cover.jpg`, `folder.jpg`, `front.jpg`, etc.).
+pub fn cover_art_for_path(path: &Path) -> Option<Vec<u8>> {
+    if let Some(bytes) = embedded_cover(path) {
+        return Some(bytes);
+    }
+    let dir = path.parent()?;
+    const MAX_COVER_BYTES: u64 = 16 * 1024 * 1024;
+    for name in FOLDER_COVERS {
+        let candidate = dir.join(name);
+        let Ok(meta) = fs::symlink_metadata(&candidate) else { continue };
+        if !meta.file_type().is_file() || meta.len() > MAX_COVER_BYTES {
+            continue;
+        }
+        if let Ok(bytes) = fs::read(&candidate) {
+            if !bytes.is_empty() {
+                return Some(bytes);
+            }
+        }
+    }
+    None
+}
+
+/// Loads local lyrics for a `spotify:local:` URI from a sibling `.lrc`/`.txt`
+/// file, falling back to embedded lyrics tags (`USLT` / `LYRICS`).
+pub fn load_local_lyrics(uri: &str) -> Option<crate::lyrics::Lyrics> {
+    let path = path_for_uri(uri)?;
+    let mut parsed = if let Some((timed, bytes)) = lyric_sidecar(&path) {
+        crate::lyrics::parse_lrc(timed, &bytes)
+    } else {
+        None
+    };
+    if parsed.is_none() {
+        let text = mystify_audio::local::probe_embedded_lyrics(&path)?;
+        let timed = text.contains('[') && text.contains(':');
+        parsed = crate::lyrics::parse_lrc(timed, text.as_bytes());
+    }
+    parsed.map(|mut l| {
+        l.provider_display_name = Some("Local file".into());
+        l
+    })
 }
 
 /// Read an optional bounded user-provided local lyric sidecar using the
@@ -397,11 +491,28 @@ mod tests {
             artist: "A".into(),
             album: "Alb".into(),
             duration_ms: 100,
+            track_number: 1,
+            disc_number: 1,
         }];
         save_registry_to(&path, &files).unwrap();
         let loaded = load_registry_from(&path);
         assert_eq!(loaded.len(), 1);
         assert_eq!(loaded[0].uri, "spotify:local:A:Alb:T:100");
+        assert_eq!(loaded[0].track_number, 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn folder_cover_fallback_reads_cover_jpg() {
+        let dir = std::env::temp_dir().join(format!("mystify-local-cover-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let audio = dir.join("song.mp3");
+        let cover = dir.join("cover.jpg");
+        fs::write(&audio, b"").unwrap();
+        fs::write(&cover, b"fake-jpeg-bytes").unwrap();
+        let found = cover_art_for_path(&audio);
+        assert_eq!(found.as_deref(), Some(b"fake-jpeg-bytes".as_slice()));
         let _ = fs::remove_dir_all(&dir);
     }
 }
