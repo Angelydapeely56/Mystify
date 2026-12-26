@@ -64,6 +64,10 @@ pub enum Event {
     Speakers(Vec<cast::Speaker>),
     /// Spotify runs on the Cast device with this id, or it does not.
     CastStarted(String, Result<(), cast::Problem>),
+    UpnpDevices(Vec<cast::upnp::soap::UpnpDevice>),
+    UpnpUpdate(upnp_cast::UpnpSnapshot),
+    UpnpError(String, String),
+    UpnpStopped(String),
     PictureShared(listening::picture::Shared),
     /// Songs for an extension: its run, its request, and what they are for.
     ExtensionTracks(u64, u64, Vec<Track>, extensions::TrackUse),
@@ -453,6 +457,21 @@ impl Jobs {
     pub fn find_speakers(&self, stop: Arc<AtomicBool>, before: Vec<cast::Speaker>) {
         let j = self.clone();
         std::thread::spawn(move || cast::search(&stop, before, |found| j.send(Event::Speakers(found))));
+    }
+    pub fn find_upnp_devices(&self, stop: Arc<AtomicBool>, before: Vec<cast::upnp::soap::UpnpDevice>) {
+        let j = self.clone();
+        std::thread::spawn(move || cast::upnp::discovery::search(&stop, before, |found| j.send(Event::UpnpDevices(found))));
+    }
+    pub fn start_upnp_session(
+        &self,
+        device: cast::upnp::soap::UpnpDevice,
+        cache: mystify_core::AudioCache,
+        rx: tokio::sync::mpsc::UnboundedReceiver<upnp_cast::UpnpCmd>,
+    ) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            upnp_cast::run_upnp_worker(j, device, cache, rx).await;
+        });
     }
     pub fn start_cast(&self, speaker: cast::Speaker) {
         let j = self.clone();

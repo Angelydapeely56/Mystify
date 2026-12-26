@@ -4,6 +4,8 @@
 //! Spotify's own list of devices does not have them. After [`start`] a device is an ordinary Spotify
 //! Connect device with the id of its [`Speaker`], and playback can move to it.
 mod sign_in;
+pub mod media_server;
+pub mod upnp;
 
 use crate::{ApiClient, SpClient, SpotifyError};
 use mdns_sd::{ServiceDaemon, ServiceEvent};
