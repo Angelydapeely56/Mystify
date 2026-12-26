@@ -439,7 +439,12 @@ impl Desk {
                 ui.space(tail);
             });
             if let Some(ms) = next.filter(|_| synced && playing) {
-                ui.ctx.request_repaint_after(Duration::from_millis(ms.max(if self.extra.eco { 33 } else { 8 })))
+                // The display paces what moves now. A timer would hold it below 120 Hz.
+                if ms <= 8 && !self.extra.eco {
+                    ui.ctx.request_repaint()
+                } else {
+                    ui.ctx.request_repaint_after(Duration::from_millis(ms.max(if self.extra.eco { 33 } else { 8 })))
+                }
             }
             if follow {
                 let y = (lead + (0..n).map(height).sum::<f32>() + (height(n) - b.height()) * 0.5).max(0.);
