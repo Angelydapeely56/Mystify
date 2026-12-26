@@ -28,10 +28,11 @@ Mystify puts your music, synced lyrics, queue, Friend Activity, and listening st
 >
 > [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-## What's new in 0.7.0
+## What's new in 0.7.1
 
 | Highlight | How it works |
 | --- | --- |
+| **Smoother on 120 Hz and faster screens** | With **Settings → Performance → Frame rate limit** on **Adaptive**, scrolling, animations and synced lyrics follow the refresh rate of your screen. |
 | **Google Cast** | Speakers, TVs and speaker groups with Google Cast show up under **Devices**. Pick one while something plays and the music moves there. |
 | **Resizable Fullscreen Cover & Lyrics** | Drag the divider between the cover and lyrics in fullscreen / expanded player mode to enlarge the cover and shrink lyrics (double-click to reset). When a track has no lyrics, the cover automatically centers and grows larger. |
 | **Detailed in-app What's New changelog** | The "Mystify updated" dialog now shows the full, structured release notes right inside the app. |
@@ -47,7 +48,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.7.0-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.7.1-Setup.exe'
    ```
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
