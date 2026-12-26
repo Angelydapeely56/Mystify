@@ -7,9 +7,11 @@ use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use cosmic_text::{
-    Align as CtAlign, Attrs, Buffer, CacheKey, CacheKeyFlags, Family, FontSystem, Metrics, Shaping,
+    Align as CtAlign, Attrs, AttrsList, Buffer, CacheKey, CacheKeyFlags, Family, FontSystem, Metrics, Shaping,
     SwashCache, SwashContent, Weight as CtWeight, Wrap, fontdb,
 };
+
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::geometry::{Vec2, vec2};
 use crate::icon::Icon;
@@ -287,6 +289,11 @@ pub struct TextEngine {
     pub sans: String,
     /// Family name of the display font for big titles (falls back to `sans`).
     pub title: String,
+    /// Family that draws the characters `sans` lacks, for fonts that keep some
+    /// scripts in a family of their own. Empty for none.
+    pub sans_companion: String,
+    /// The same for `title`.
+    pub title_companion: String,
     /// Family name of the monospace font.
     pub mono: String,
     frame: u64,
@@ -364,6 +371,8 @@ impl TextEngine {
             uploads: Vec::new(),
             title: sans.clone(),
             sans,
+            sans_companion: String::new(),
+            title_companion: String::new(),
             mono,
             frame: 0,
             full: false,
@@ -524,12 +533,12 @@ impl TextEngine {
             && st.size >= 19.0
             && matches!(st.weight, Weight::Bold | Weight::Black)
             && !self.title.is_empty();
-        let family = if st.mono {
-            self.mono.clone()
+        let (family, companion) = if st.mono {
+            (self.mono.clone(), String::new())
         } else if display {
-            self.title.clone()
+            (self.title.clone(), self.title_companion.clone())
         } else {
-            self.sans.clone()
+            (self.sans.clone(), self.sans_companion.clone())
         };
         let mut attrs = Attrs::new().family(Family::Name(&family)).weight(CtWeight(st.weight.value()));
         if display && st.weight == Weight::Black {
@@ -546,6 +555,9 @@ impl TextEngine {
         b.set_wrap(if st.wrap.is_some() { Wrap::WordOrGlyph } else { Wrap::None });
         b.set_size(st.wrap.map(|w| w * ppp), None);
         b.set_text(text, &attrs, Shaping::Advanced, align);
+        if !text.is_ascii() {
+            place_missing(b, &mut self.fonts, &attrs, &family, &companion);
+        }
         b.shape_until_scroll(&mut self.fonts, false);
 
         // Byte offset of each source line in the full text.
@@ -722,6 +734,42 @@ impl TextEngine {
     /// The atlas overflowed during this frame; it is rebuilt on the next one.
     pub(crate) fn needs_rebuild(&self) -> bool {
         self.full
+    }
+}
+
+/// Chooses the font of the characters that `family` lacks, before cosmic-text does. It only takes
+/// a font of exactly the weight asked for. Few have a medium one, so on Windows medium Cyrillic
+/// came from Yu Gothic, where each letter is as wide as a Japanese character.
+fn place_missing(b: &mut Buffer, fonts: &mut FontSystem, attrs: &Attrs, family: &str, companion: &str) {
+    let face = |fonts: &FontSystem, family: &str, weight: CtWeight| {
+        let families = &[Family::Name(family)];
+        let id = fonts.db().query(&fontdb::Query { families, weight, ..Default::default() })?;
+        Some((id, fonts.db().face(id)?.weight))
+    };
+    let Some((id, has)) = face(fonts, family, attrs.weight) else { return };
+    let weight = match attrs.weight {
+        w if w == has => w,
+        // A font without a medium weight draws it as regular.
+        CtWeight::MEDIUM => CtWeight::NORMAL,
+        // The system has fonts of the other weights that suit.
+        _ => return,
+    };
+    let Some(own) = fonts.get_font(id, weight) else { return };
+    let companion_font = face(fonts, companion, weight)
+        .filter(|(_, has)| *has == weight)
+        .and_then(|(id, _)| fonts.get_font(id, weight));
+    let system = attrs.clone().weight(weight);
+    let beside = system.clone().family(Family::Name(companion));
+    let has = |font: &cosmic_text::Font, c: char| font.as_swash().charmap().map(c) != 0;
+    for line in &mut b.lines {
+        let mut list = AttrsList::new(attrs);
+        // By grapheme, so that marks stay in the font of their letter.
+        for (at, g) in line.text().grapheme_indices(true) {
+            let Some(c) = g.chars().next().filter(|c| !c.is_ascii() && !has(&own, *c)) else { continue };
+            let by_companion = companion_font.as_ref().is_some_and(|f| has(f, c));
+            list.add_span(at..at + g.len(), if by_companion { &beside } else { &system });
+        }
+        line.set_attrs_list(list);
     }
 }
 

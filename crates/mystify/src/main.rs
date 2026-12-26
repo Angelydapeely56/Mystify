@@ -550,6 +550,8 @@ pub fn add_fonts(ctx: &mut Context) {
     ctx.text.set_locale(i18n::current().code());
     ctx.text.sans = themes::FONT.into();
     ctx.text.title = themes::TITLE_FONT.into();
+    ctx.text.sans_companion = themes::CYRILLIC_FONT.into();
+    ctx.text.title_companion = themes::CYRILLIC_TITLE_FONT.into();
 }
 
 impl App for Mystify {
