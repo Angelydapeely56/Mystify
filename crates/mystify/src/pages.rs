@@ -95,7 +95,12 @@ impl<'a> Head<'a> {
                 h.artists = &a.artists;
                 h.saves = Some(LibraryKind::Album);
                 h.rows.art = false;
-                h.facts = vec![a.year.clone(), count(a.tracks.len() as u64, "{count} song", "{count} songs"), long(a.total_ms)];
+                let released = if a.release_date.is_empty() {
+                    a.year.clone()
+                } else {
+                    i18n::release_date(&a.release_date, false)
+                };
+                h.facts = vec![released, count(a.tracks.len() as u64, "{count} song", "{count} songs"), long(a.total_ms)];
             }
             Page::Artist(a) => {
                 h.round = true;
@@ -503,12 +508,27 @@ impl Desk {
                 let art = h.rows.art && ui.available_width() >= TIGHT;
                 self.rows(ui, Rows { art, order: None, ..h.rows });
                 if let Page::Album(a) = p {
-                    if !a.copyright.is_empty() {
+                    let released = if a.release_date.is_empty() {
+                        a.year.clone()
+                    } else {
+                        i18n::release_date(&a.release_date, false)
+                    };
+                    if !released.is_empty() || !a.copyright.is_empty() {
                         ui.space(10.);
                         let w = ui.available_width().min(680.);
-                        let l = ui.layout_text(&a.copyright, &TextStyle::new(11.).wrap(w));
-                        let r = row(ui, l.size.y);
-                        ui.painter().text(r.min, &l, faint_color());
+                        if !released.is_empty() {
+                            let l = ui.layout_text(&released, &TextStyle::new(12.).wrap(w));
+                            let r = row(ui, l.size.y);
+                            ui.painter().text(r.min, &l, muted_color());
+                            if !a.copyright.is_empty() {
+                                ui.space(3.);
+                            }
+                        }
+                        if !a.copyright.is_empty() {
+                            let l = ui.layout_text(&a.copyright, &TextStyle::new(11.).wrap(w));
+                            let r = row(ui, l.size.y);
+                            ui.painter().text(r.min, &l, faint_color());
+                        }
                     }
                 }
             }
@@ -756,8 +776,8 @@ impl Desk {
                 self.go(Route::User(format!("spotify:user:{}", h.owner_id)))
             }
         }
-        let more = if x > 0. && !h.facts.is_empty() { ", " } else { "" };
-        text(ui, sub(b, x, y, w - x, 20.), &format!("{more}{}", h.facts.join(", ")), 14., Weight::Regular, MUTED);
+        let more = if x > 0. && !h.facts.is_empty() { " · " } else { "" };
+        text(ui, sub(b, x, y, w - x, 20.), &format!("{more}{}", h.facts.join(" · ")), 14., Weight::Regular, MUTED);
         self.actions(ui, sub(b, 0., z - 44., w, 44.), h, order)
     }
     /// The head of a page without songs: a cover and a name, in one of two `sizes`. Returns what is

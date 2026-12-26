@@ -115,7 +115,7 @@
  "By proceeding, you agree to give Spotify access to the image you choose to upload. Please make sure you have the right to upload the image.": "Devam ederek, yüklemeyi seçtiğin görsele Spotify’ın erişmesini kabul edersin. Görseli yükleme hakkına sahip olduğundan emin ol.",
  "By word": "Kelime kelime",
  "CSS file: {path}": "CSS dosyası: {path}",
- "Cache limit after restart": "Yeniden başlatınca önbellek sınırı",
+ "Cache limit": "Önbellek sınırı",
  "Can use the internet": "İnterneti kullanabilir",
  "Cancel": "İptal",
  "Cancel download": "İndirmeyi iptal et",

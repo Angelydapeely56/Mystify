@@ -121,8 +121,8 @@ pub fn save_registry(files: &[LocalFile]) -> Result<(), SpotifyError> {
     Ok(())
 }
 
-fn uri_cache() -> &'static Mutex<Option<HashMap<String, PathBuf>>> {
-    static CACHE: OnceLock<Mutex<Option<HashMap<String, PathBuf>>>> = OnceLock::new();
+fn uri_cache() -> &'static Mutex<Option<RegistryIndex>> {
+    static CACHE: OnceLock<Mutex<Option<RegistryIndex>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(None))
 }
 
@@ -130,6 +130,240 @@ fn invalidate_uri_cache() {
     if let Ok(mut guard) = uri_cache().lock() {
         *guard = None;
     }
+}
+
+struct RegistryIndex {
+    files: Vec<LocalFile>,
+    by_uri: HashMap<String, usize>,
+}
+
+fn norm_meta(s: &str) -> String {
+    s.trim().to_lowercase()
+}
+
+fn is_placeholder_artist(s: &str) -> bool {
+    matches!(norm_meta(s).as_str(), "" | "local files" | "unknown artist")
+}
+
+impl RegistryIndex {
+    fn from_files(files: Vec<LocalFile>) -> Self {
+        let mut by_uri = HashMap::with_capacity(files.len().saturating_mul(2));
+        for (idx, file) in files.iter().enumerate() {
+            by_uri.insert(file.uri.clone(), idx);
+        }
+        for (idx, file) in files.iter().enumerate() {
+            by_uri.entry(spotify_playlist_uri_for_file(file)).or_insert(idx);
+        }
+        Self { files, by_uri }
+    }
+
+    fn lookup(&self, uri: &str) -> Option<&LocalFile> {
+        if let Some(&idx) = self.by_uri.get(uri) {
+            return self.files.get(idx);
+        }
+        let parsed = parse_local_uri(uri)?;
+        let target_title = norm_meta(&parsed.title);
+        if target_title.is_empty() {
+            return None;
+        }
+        let target_artist = norm_meta(&parsed.artist);
+        let target_album = norm_meta(&parsed.album);
+        let target_artist_placeholder = is_placeholder_artist(&parsed.artist);
+        let mut best: Option<(i32, &LocalFile)> = None;
+        for file in &self.files {
+            if norm_meta(&file.title) != target_title {
+                continue;
+            }
+            let file_artist = norm_meta(&file.artist);
+            let mut score = 0i32;
+            if !target_artist.is_empty() && !file_artist.is_empty() && file_artist == target_artist {
+                score += 4;
+            } else if target_artist_placeholder || is_placeholder_artist(&file.artist) {
+                score += 1;
+            } else {
+                continue;
+            }
+            if !target_album.is_empty() && norm_meta(&file.album) == target_album {
+                score += 2;
+            }
+            if parsed.duration_raw > 0 && file.duration_ms > 0 {
+                let diff_ms = if parsed.extra_hash.is_some() || parsed.duration_raw > 86_400 {
+                    file.duration_ms.abs_diff(parsed.duration_raw)
+                } else {
+                    let file_secs = (file.duration_ms + 500) / 1000;
+                    file_secs.abs_diff(parsed.duration_raw).saturating_mul(1000)
+                };
+                if diff_ms > 5_000 {
+                    continue;
+                }
+                if diff_ms <= 3_000 {
+                    score += 3;
+                }
+            }
+            if best.is_none_or(|(best_score, _)| score > best_score) {
+                best = Some((score, file));
+            }
+        }
+        best.map(|(_, file)| file)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParsedLocalUri {
+    pub artist: String,
+    pub album: String,
+    pub title: String,
+    pub duration_raw: u64,
+    pub duration_ms: u64,
+    pub extra_hash: Option<String>,
+}
+
+pub fn decode_uri_component(s: &str) -> String {
+    let replaced = s.replace('+', " ");
+    let raw = replaced.as_bytes();
+    let mut out = Vec::with_capacity(raw.len());
+    let mut i = 0;
+    while i < raw.len() {
+        if raw[i] == b'%' && i + 2 < raw.len() {
+            if let (Some(h), Some(l)) = (
+                (raw[i + 1] as char).to_digit(16),
+                (raw[i + 2] as char).to_digit(16),
+            ) {
+                out.push(((h << 4) | l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(raw[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn enc_spotify_component(s: &str) -> String {
+    let mut out = String::new();
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else if b == b' ' {
+            out.push('+');
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+pub fn parse_local_uri(uri: &str) -> Option<ParsedLocalUri> {
+    let rest = uri.strip_prefix("spotify:local:")?;
+    let mut parts = rest.split(':');
+    let artist = decode_uri_component(parts.next()?);
+    let album = decode_uri_component(parts.next()?);
+    let title = decode_uri_component(parts.next()?);
+    let dur_str = parts.next()?;
+    let duration_raw = if dur_str.is_empty() {
+        0
+    } else {
+        dur_str.parse::<u64>().ok()?
+    };
+    let extra_hash = parts.next().filter(|s| !s.is_empty()).map(str::to_string);
+    let duration_ms = if extra_hash.is_some() || duration_raw > 86_400 {
+        duration_raw
+    } else {
+        duration_raw.saturating_mul(1000)
+    };
+    Some(ParsedLocalUri {
+        artist,
+        album,
+        title,
+        duration_raw,
+        duration_ms,
+        extra_hash,
+    })
+}
+
+pub fn spotify_playlist_uri_for_file(file: &LocalFile) -> String {
+    let secs = (file.duration_ms + 500) / 1000;
+    format!(
+        "spotify:local:{}:{}:{}:{}",
+        enc_spotify_component(&file.artist),
+        enc_spotify_component(&file.album),
+        enc_spotify_component(&file.title),
+        secs
+    )
+}
+
+fn is_already_spotify_playlist_uri(uri: &str, duration_ms: u64) -> bool {
+    let Some(rest) = uri.strip_prefix("spotify:local:") else {
+        return false;
+    };
+    let parts: Vec<&str> = rest.split(':').collect();
+    if parts.len() != 4 || rest.contains("%20") {
+        return false;
+    }
+    let Ok(dur) = parts[3].parse::<u64>() else {
+        return false;
+    };
+    !(duration_ms >= 1000 && dur == duration_ms)
+}
+
+pub fn spotify_playlist_uri(track: &Track) -> String {
+    if !is_local_uri(&track.uri) {
+        return track.uri.clone();
+    }
+    if let Some(file) = file_for_uri(&track.uri) {
+        if track.uri != file.uri && is_already_spotify_playlist_uri(&track.uri, file.duration_ms) {
+            return track.uri.clone();
+        }
+        return spotify_playlist_uri_for_file(&file);
+    }
+    if is_already_spotify_playlist_uri(&track.uri, track.duration_ms) {
+        return track.uri.clone();
+    }
+    let artist = if track.artist_names == "Unknown artist" {
+        ""
+    } else {
+        track.artist_names.as_str()
+    };
+    let album = track.album.as_ref().map_or("", |a| a.name.as_str());
+    let secs = (track.duration_ms + 500) / 1000;
+    format!(
+        "spotify:local:{}:{}:{}:{}",
+        enc_spotify_component(artist),
+        enc_spotify_component(album),
+        enc_spotify_component(&track.title),
+        secs
+    )
+}
+
+pub fn same_track_uri(existing_uri: &str, candidate: &Track) -> bool {
+    if existing_uri == candidate.uri {
+        return true;
+    }
+    if !is_local_uri(existing_uri) || !is_local_uri(&candidate.uri) {
+        return false;
+    }
+    let canon = spotify_playlist_uri(candidate);
+    if existing_uri == canon {
+        return true;
+    }
+    if let (Some(a), Some(b)) = (path_for_uri(existing_uri), path_for_uri(&candidate.uri)) {
+        if a == b {
+            return true;
+        }
+    }
+    if let (Some(a), Some(b)) = (parse_local_uri(existing_uri), parse_local_uri(&canon)) {
+        if norm_meta(&a.title) == norm_meta(&b.title)
+            && !a.title.trim().is_empty()
+            && norm_meta(&a.artist) == norm_meta(&b.artist)
+        {
+            if a.duration_ms == 0 || b.duration_ms == 0 {
+                return true;
+            }
+            return a.duration_ms.abs_diff(b.duration_ms) <= 3_000;
+        }
+    }
+    false
 }
 
 fn enc_component(s: &str) -> String {
@@ -295,21 +529,20 @@ fn scan(mut existing: Vec<LocalFile>, folders: &[PathBuf]) -> Result<Vec<LocalFi
     Ok(existing)
 }
 
-pub fn path_for_uri(uri: &str) -> Option<PathBuf> {
+pub fn file_for_uri(uri: &str) -> Option<LocalFile> {
     if let Ok(mut guard) = uri_cache().lock() {
         if guard.is_none() {
-            let map = load_registry()
-                .into_iter()
-                .map(|f| (f.uri, f.path))
-                .collect();
-            *guard = Some(map);
+            *guard = Some(RegistryIndex::from_files(load_registry()));
         }
-        return guard.as_ref().and_then(|m| m.get(uri).cloned());
+        return guard.as_ref().and_then(|idx| idx.lookup(uri).cloned());
     }
-    load_registry()
-        .into_iter()
-        .find(|f| f.uri == uri)
-        .map(|f| f.path)
+    RegistryIndex::from_files(load_registry())
+        .lookup(uri)
+        .cloned()
+}
+
+pub fn path_for_uri(uri: &str) -> Option<PathBuf> {
+    file_for_uri(uri).map(|f| f.path)
 }
 
 pub fn all_tracks() -> Vec<Track> {
@@ -514,5 +747,77 @@ mod tests {
         let found = cover_art_for_path(&audio);
         assert_eq!(found.as_deref(), Some(b"fake-jpeg-bytes".as_slice()));
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parses_converts_and_matches_spotify_local_uris() {
+        assert_eq!(decode_uri_component("Hello+World%3A+%C3%A9"), "Hello World: é");
+
+        let spotify = parse_local_uri("spotify:local:Daft+Punk:RAM:Instant+Crush:337").unwrap();
+        assert_eq!(spotify.artist, "Daft Punk");
+        assert_eq!(spotify.album, "RAM");
+        assert_eq!(spotify.title, "Instant Crush");
+        assert_eq!(spotify.duration_raw, 337);
+        assert_eq!(spotify.duration_ms, 337_000);
+        assert_eq!(spotify.extra_hash, None);
+
+        let mystify = parse_local_uri("spotify:local:Daft%20Punk:RAM:Instant%20Crush:337400:deadbeef").unwrap();
+        assert_eq!(mystify.duration_raw, 337_400);
+        assert_eq!(mystify.duration_ms, 337_400);
+        assert_eq!(mystify.extra_hash.as_deref(), Some("deadbeef"));
+
+        let file = LocalFile {
+            uri: "spotify:local:Daft%20Punk:RAM:Instant%20Crush:337400".into(),
+            path: PathBuf::from("C:/music/instant.mp3"),
+            title: "Instant Crush".into(),
+            artist: "Daft Punk".into(),
+            album: "RAM".into(),
+            duration_ms: 337_400,
+            track_number: 5,
+            disc_number: 1,
+        };
+        assert_eq!(
+            spotify_playlist_uri_for_file(&file),
+            "spotify:local:Daft+Punk:RAM:Instant+Crush:337"
+        );
+
+        let index = RegistryIndex::from_files(vec![file.clone()]);
+        assert_eq!(
+            index.lookup(&file.uri).map(|f| f.path.as_path()),
+            Some(file.path.as_path())
+        );
+        assert_eq!(
+            index.lookup("spotify:local:Daft+Punk:RAM:Instant+Crush:337").map(|f| f.path.as_path()),
+            Some(file.path.as_path())
+        );
+        // Spotify Desktop URI with empty album, different casing, and ±2s rounding.
+        assert_eq!(
+            index.lookup("spotify:local:daft+punk::instant+crush:339").map(|f| f.path.as_path()),
+            Some(file.path.as_path())
+        );
+        // Same title with a different artist or malformed duration must not match.
+        assert!(index.lookup("spotify:local:Someone+Else:RAM:Instant+Crush:337").is_none());
+        assert!(parse_local_uri("spotify:local:Daft+Punk:RAM:Instant+Crush:337x").is_none());
+        assert!(index.lookup("spotify:local:Daft+Punk:RAM:Instant+Crush:337x").is_none());
+
+        let track = file.as_track();
+        assert_eq!(
+            spotify_playlist_uri(&track),
+            "spotify:local:Daft+Punk:RAM:Instant+Crush:337"
+        );
+        let desktop_track = Track {
+            uri: "spotify:local:Daft+Punk::Instant+Crush:337".into(),
+            title: "Instant Crush".into(),
+            artist_names: "Daft Punk".into(),
+            duration_ms: 337_000,
+            ..Default::default()
+        };
+        assert_eq!(
+            spotify_playlist_uri(&desktop_track),
+            "spotify:local:Daft+Punk::Instant+Crush:337"
+        );
+        assert!(same_track_uri("spotify:local:Daft+Punk:RAM:Instant+Crush:337", &track));
+        assert!(same_track_uri("spotify:local:Daft+Punk:RAM:Instant+Crush:338", &track));
+        assert!(!same_track_uri("spotify:local:Other:RAM:Instant+Crush:337", &track));
     }
 }

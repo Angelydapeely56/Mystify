@@ -595,6 +595,7 @@ impl Desk {
         self.playlist_find_bar(ctx, list_find_rect, list_find, lang_alpha);
         self.recent_searches(ctx);
         self.library_menu(ctx);
+        self.rail_menu(ctx);
         self.more_menu(ctx, if expand > 0.5 { f32::MAX } else { bar_w })
     }
     /// Folds the library where the window has no room for it. `most` is what it may take while no
@@ -662,6 +663,7 @@ impl Desk {
         let force_open = self.v.library_search
             || self.v.library_typing
             || ctx.popup_open(Self::sort_id())
+            || ctx.popup_open(Self::rail_menu_id())
             || ctx.dragged::<library::DraggedSongs>().is_some()
             || ctx.dragged::<library::DraggedLibraryItem>().is_some();
         let hold_if_open = self.v.menu.is_some() || ctx.input.down;

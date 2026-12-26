@@ -1126,25 +1126,40 @@ impl Desk {
                 self.player.send(group.clear_command())
             }
         }
-        let b = if flat { Rect::default() } else { row(ui, 32.) };
+        let b = if flat { Rect::default() } else { row(ui, 28.) };
         if !flat && b.intersects(&ui.clip) {
+            let right_pad = 10.;
+            let clear = tr("Clear");
+            let clear_w = if can_edit {
+                ui.ctx.measure(clear, 12.5, Weight::Semibold).x + 1.
+            } else {
+                0.
+            };
             text(
                 ui,
-                sub(b, 4., 2., b.width() - 82., 26.),
+                sub(
+                    b,
+                    4.,
+                    0.,
+                    (b.width() - clear_w - right_pad - if can_edit { 14. } else { 4. }).max(10.),
+                    b.height(),
+                ),
                 label,
                 13.,
                 Weight::Semibold,
                 MUTED,
             );
             if can_edit
-                && pill(
+                && link_text_ex(
                     ui,
                     ("clear", id),
-                    sub(b, b.width() - 64., 0., 64., 28.),
-                    tr("Clear"),
-                    None,
-                    false,
+                    sub(b, b.width() - right_pad - clear_w, 0., clear_w, b.height()),
+                    clear,
+                    12.5,
+                    Weight::Semibold,
+                    MUTED,
                 )
+                .0
             {
                 self.player.send(group.clear_command())
             }

@@ -80,6 +80,7 @@ pub struct Jobs {
     pub limit: Arc<tokio::sync::Semaphore>,
     pub tracks: Arc<std::sync::Mutex<HashMap<String, Track>>>,
     pub show_sort: Arc<std::sync::Mutex<HashMap<String, EpisodeSort>>>,
+    pub cache: AudioCache,
 }
 impl Jobs {
     pub fn send(&self, event: Event) {
@@ -500,39 +501,39 @@ impl Jobs {
             j.send(Event::ExportDone(id, result));
         });
     }
+    pub fn apply_cache_limit(&self, limit_bytes: u64) {
+        let cover_budget = (limit_bytes / 8).min(cover_cache::DEFAULT_DISK_BUDGET);
+        let page_budget = (limit_bytes / 32).min(page_cache::DEFAULT_BUDGET);
+        cover_cache::set_budget(cover_budget);
+        page_cache::set_budget(page_budget);
+        self.cache.set_max_bytes(limit_bytes);
+        let j = self.clone();
+        tokio::task::spawn_blocking(move || {
+            cover_cache::prune_now();
+            page_cache::prune_now();
+            j.cache.prune();
+            let bytes = measure_cache_bytes(&j.cache);
+            j.send(Event::Cache(Some(bytes)));
+        });
+    }
     pub fn cache(&self, clear: bool) {
         let j = self.clone();
         tokio::task::spawn_blocking(move || {
-            let cache = AudioCache::default_dir();
-            let res = (|| -> std::io::Result<u64> {
-                let mut bytes = 0;
-                if cache.dir().is_dir() {
-                    for entry in std::fs::read_dir(cache.dir())? {
-                        let entry = entry?;
+            if clear {
+                if let Ok(read) = std::fs::read_dir(j.cache.dir()) {
+                    for entry in read.flatten() {
                         let p = entry.path();
-                        if !entry.file_type()?.is_file()
-                            || p.extension().and_then(|x| x.to_str()) != Some("ogg")
-                            || !p.with_extension("fmt").is_file()
-                        {
-                            continue;
-                        }
-                        if clear {
-                            std::fs::remove_file(&p)?;
-                            std::fs::remove_file(p.with_extension("fmt"))?
-                        } else {
-                            bytes += entry.metadata()?.len()
+                        let ext = p.extension().and_then(|x| x.to_str());
+                        if matches!(ext, Some("ogg" | "fmt" | "tmp")) {
+                            let _ = std::fs::remove_file(&p);
                         }
                     }
                 }
-                if clear {
-                    cover_cache::clear()?;
-                    page_cache::clear();
-                } else if let Ok(cover_bytes) = cover_cache::bytes() {
-                    bytes = bytes.saturating_add(cover_bytes).saturating_add(page_cache::bytes());
-                }
-                Ok(bytes)
-            })();
-            j.send(Event::Cache(res.ok()))
+                let _ = cover_cache::clear();
+                page_cache::clear();
+            }
+            let bytes = measure_cache_bytes(&j.cache);
+            j.send(Event::Cache(Some(bytes)));
         });
     }
     pub fn history(&self) {
@@ -964,6 +965,23 @@ fn download_error(e: &SpotifyError) -> String {
     } else {
         tr("Couldn't download this playlist. Check your connection and try again.").into()
     }
+}
+
+fn measure_cache_bytes(cache: &AudioCache) -> u64 {
+    let mut bytes = 0u64;
+    if let Ok(read) = std::fs::read_dir(cache.dir()) {
+        for entry in read.flatten() {
+            let p = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_file())
+                && p.extension().and_then(|x| x.to_str()) == Some("ogg")
+            {
+                bytes = bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+            }
+        }
+    }
+    bytes
+        .saturating_add(cover_cache::bytes().unwrap_or(0))
+        .saturating_add(page_cache::bytes())
 }
 
 // Only short public Canvas clips. No audio, network protocols or persistent files.

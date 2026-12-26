@@ -304,6 +304,9 @@ impl PreloadedDesk {
         let skin = extra.skin.unwrap_or_default();
         let account = s.username().unwrap_or_default();
         let (tx, rx) = mpsc::channel();
+        let cache_limit_bytes = prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024;
+        let cache = AudioCache::new(AudioCache::default_dir().dir(), cache_limit_bytes)
+            .with_sibling_dirs(vec![cover_cache::dir(), page_cache::root()]);
         let jobs = Jobs {
             api: ApiClient::from_session(&s),
             user: account.clone(),
@@ -312,11 +315,11 @@ impl PreloadedDesk {
             limit: Arc::new(tokio::sync::Semaphore::new(12)),
             tracks: Default::default(),
             show_sort: Arc::new(std::sync::Mutex::new(extra.show_sort.clone())),
+            cache: cache.clone(),
         };
-        let cache = AudioCache::new(
-            AudioCache::default_dir().dir(),
-            prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024,
-        );
+        if !cfg!(test) {
+            jobs.apply_cache_limit(cache_limit_bytes);
+        }
         let manifest = OfflineManifest::default_path();
         let downloads = match OfflineManifest::try_load(&manifest) {
             Ok(mut downloads) => {

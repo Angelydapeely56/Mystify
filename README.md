@@ -28,10 +28,15 @@ Mystify puts your music, synced lyrics, queue, Friend Activity, and listening st
 >
 > [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-## What's new in 0.7.2
+## What's new in 0.7.3
 
 | Highlight | How it works |
 | --- | --- |
+| **Local files in Spotify playlists** | Add PC local files to Spotify playlists via right-click **Add to playlist**, **Create playlist**, or drag-and-drop onto sidebar playlists, reorder or remove them, and play matched files added via Mystify or Spotify Desktop. |
+| **Richer local files & lyrics** | Reads track/disc tags, folder cover art (`cover.jpg`, `folder.jpg`, etc.), embedded/sidecar local lyrics, bilingual synced lyrics, and Spotify's imported Local Files. |
+| **Cleaner Queue & compact sidebar rail** | Streamlined Queue controls, replaced **Recents** with **History**, and trimmed the folded sidebar rail to Avatar, Home, and a `⋯` More menu so playlists get more space. |
+| **Exact release dates & live cache slider** | Albums, singles, EPs, and compilations show full localized release dates, and the cache limit applies immediately via a 7-step slider (`128 MB` to `10 GB`). |
+| **UI & reliability fixes** | Fixed the Update dialog button and corner styling in the Mystify flat theme (#47), fixed Windows `Alt+Numpad` typing, improved DJ panel opening, and added background playlist refresh. |
 | **Russian menus and settings fixed** | On Windows, the letters no longer sit far apart, so menu items aren't cut off. |
 | **Smoother on 120 Hz and faster screens** | With **Settings → Performance → Frame rate limit** on **Adaptive**, scrolling, animations and synced lyrics follow the refresh rate of your screen. |
 | **Google Cast** | Speakers, TVs and speaker groups with Google Cast show up under **Devices**. Pick one while something plays and the music moves there. |
@@ -49,7 +54,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.7.2-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.7.3-Setup.exe'
    ```
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
@@ -92,7 +97,6 @@ These controls work when playing on this computer and are supported in both layo
 | **Play one request** | Right-click a song and choose **Play once**. When it finishes, your previous song resumes where you left off. |
 | **Snooze a song** | Right-click it and choose **Snooze song** for 1, 7, or 30 days. Automatic playback skips it until you choose **Stop snoozing**. |
 | **Undo a mistake** | Press **Ctrl+Z** within 30 seconds of removing a song from a playlist or Liked Songs. |
-| **Resume an earlier session** | Press **Q** and choose **Resume a session** to restore any of up to five saved sessions (including position and queue). |
 | **Search & copy lyrics** | Press **L** to view synced lyrics, use **Find in lyrics**, click any synced line to seek, copy full lyrics with one click, or right-click a line to copy it. |
 
 Hover over **Next** to preview the upcoming track or over the progress bar to scrub with a timestamp preview. Click the track duration on the right to toggle remaining time, scroll over the player bar to adjust volume, and click song titles or album art in **Details** to jump straight to the album or single.

@@ -115,7 +115,7 @@
  "By proceeding, you agree to give Spotify access to the image you choose to upload. Please make sure you have the right to upload the image.": "आगे बढ़कर आप Spotify को चुने हुए चित्र तक पहुँच देने की सहमति देते हैं। कृपया पक्का करें कि आपके पास चित्र अपलोड करने का अधिकार है।",
  "By word": "शब्द के अनुसार",
  "CSS file: {path}": "CSS फ़ाइल: {path}",
- "Cache limit after restart": "रीस्टार्ट के बाद कैश की सीमा",
+ "Cache limit": "कैश की सीमा",
  "Can use the internet": "इंटरनेट इस्तेमाल कर सकता है",
  "Cancel": "रद्द करें",
  "Cancel download": "डाउनलोड रद्द करें",

@@ -115,7 +115,7 @@
  "By proceeding, you agree to give Spotify access to the image you choose to upload. Please make sure you have the right to upload the image.": "続けると、アップロードする画像へのSpotifyのアクセスに同意したことになります。画像をアップロードする権利があることを確認してください。",
  "By word": "単語ごと",
  "CSS file: {path}": "CSSファイル：{path}",
- "Cache limit after restart": "再起動後のキャッシュ上限",
+ "Cache limit": "キャッシュ上限",
  "Can use the internet": "インターネットを使用できます",
  "Cancel": "キャンセル",
  "Cancel download": "ダウンロードをキャンセル",

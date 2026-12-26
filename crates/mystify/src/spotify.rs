@@ -364,7 +364,7 @@ impl Desk {
             for (i, label, route, on) in [
                 (Icon::Layers, "Extensions", Route::extensions(), matches!(self.route, Route::Extensions(_))),
                 (Icon::Folder, "Local files", Route::Files, self.route == Route::Files),
-                (Icon::Clock, "Recents", Route::Recents(0), matches!(self.route, Route::Recents(_))),
+                (Icon::Clock, "History", Route::Listening, self.route == Route::Listening),
             ] {
                 x -= 40.;
                 if icon(ui, label, sub(a, x, 14., 36., 36.), i, tr(label), on) {

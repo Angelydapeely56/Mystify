@@ -115,7 +115,7 @@
  "By proceeding, you agree to give Spotify access to the image you choose to upload. Please make sure you have the right to upload the image.": "继续即表示你同意让 Spotify 访问你选择上传的图片。请确保你有权上传该图片。",
  "By word": "按词",
  "CSS file: {path}": "CSS 文件：{path}",
- "Cache limit after restart": "重启后的缓存上限",
+ "Cache limit": "缓存上限",
  "Can use the internet": "可以使用网络",
  "Cancel": "取消",
  "Cancel download": "取消下载",
