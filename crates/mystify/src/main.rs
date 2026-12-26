@@ -2,6 +2,7 @@
 mod artist_modal;
 #[cfg(windows)]
 mod autostart;
+mod casting;
 mod chrome;
 mod connect;
 mod cover_cache;

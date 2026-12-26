@@ -1,6 +1,7 @@
 //! Network and blocking work live outside the render loop. Each signed-in
 //! session owns a separate channel, so a late reply cannot reach a new account.
 use super::*;
+use mystify_core::cast;
 use native::decode_canvas;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -59,6 +60,10 @@ pub enum Event {
     PickedExtension(Option<String>),
     PickedBackground(Option<String>),
     PickedTheme(Option<String>),
+    /// The Google Cast devices on the network.
+    Speakers(Vec<cast::Speaker>),
+    /// Spotify runs on the Cast device with this id, or it does not.
+    CastStarted(String, Result<(), cast::Problem>),
     PictureShared(listening::picture::Shared),
     /// Songs for an extension: its run, its request, and what they are for.
     ExtensionTracks(u64, u64, Vec<Track>, extensions::TrackUse),
@@ -443,6 +448,19 @@ impl Jobs {
     pub fn pick_theme(&self) {
         let j = self.clone();
         tokio::task::spawn_blocking(move || j.send(Event::PickedTheme(native::pick_theme())));
+    }
+    /// Looks for Google Cast devices until `stop`.
+    pub fn find_speakers(&self, stop: Arc<AtomicBool>, before: Vec<cast::Speaker>) {
+        let j = self.clone();
+        std::thread::spawn(move || cast::search(&stop, before, |found| j.send(Event::Speakers(found))));
+    }
+    pub fn start_cast(&self, speaker: cast::Speaker) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let id = speaker.id.clone();
+            let result = cast::start(&j.api, speaker).await;
+            j.send(Event::CastStarted(id, result))
+        });
     }
     pub fn pick_background(&self) {
         let j = self.clone();

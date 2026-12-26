@@ -1,21 +1,19 @@
-# Mystify 0.6.11
+# Mystify 0.7.0
 
 ## What's new
 
-- **Resizable Cover & Lyrics in Fullscreen:**
-  - Drag the vertical divider between the album cover and lyrics in fullscreen or expanded player mode to make the cover larger and the lyrics smaller (double-click the divider to reset). Your chosen split is remembered across restarts.
-  - Lyrics text scales down smoothly as you narrow the lyrics column.
-- **Centered & enlarged Cover when no lyrics are available:**
-  - When Lyrics mode is enabled and the current track has no lyrics, the album cover automatically moves to the center and grows larger (up to 720 px in fullscreen) while keeping Lyrics mode armed for the next track that has lyrics.
-- **Detailed in-app What's New changelog:**
-  - The "Mystify updated" modal now displays the full nested details from the release notes cleanly without PR reference clutter.
+- **Google Cast:** speakers, TVs and speaker groups with Google Cast now show up under **Devices**. Pick one and your music moves there.
+- **Nothing to set up:** Mystify starts Spotify on the device and signs you in. It first checks that the device is a genuine Google Cast device.
+- **Only when you look:** Mystify searches your network for speakers while **Devices** is open, and stops when you close it.
+- Your computer and the speaker have to be in the same network. If Windows Firewall asks, allow Mystify on private networks.
+- DLNA and UPnP speakers are not supported yet, because Spotify can't run on them.
 
 ## Downloads
 
 | File | Use it to |
 | --- | --- |
-| `Mystify-0.6.11-Setup.exe` | Install Mystify on Windows 10 or 11 |
-| `Mystify-0.6.11-Portable.exe` | Run Mystify without installing |
+| `Mystify-0.7.0-Setup.exe` | Install Mystify on Windows 10 or 11 |
+| `Mystify-0.7.0-Portable.exe` | Run Mystify without installing |
 | `SHA256SUMS.txt` | Check the SHA-256 hash of each download |
 
 The Windows builds are unsigned. Compare the SHA-256 hash of your download with its entry in `SHA256SUMS.txt` before running it.
