@@ -1114,6 +1114,7 @@ pub struct View {
     pub connect_prefetched: String,
     pub connect_pending: Option<(String, f64)>,
     pub connect_volume: Option<RemoteVolume>,
+    pub casting: casting::Casting,
     pub connect_active: Option<connect::DeviceView>,
     pub connect_prev_active: Option<connect::DeviceView>,
     pub connect_switch_at: f64,

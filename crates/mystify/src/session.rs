@@ -1249,17 +1249,26 @@ impl Desk {
             self.player.add_to_queue(track.clone());
         }
     }
-    pub fn connect_transfer(&mut self, ctx: &mut Context, from: &str, to: &str, paused: bool) {
+    /// Moves what plays on the active device to `to`.
+    pub fn connect_transfer(&mut self, ctx: &mut Context, to: &str) {
         if !self.v.connect.connected {
             ctx.toast(Some(Icon::Warning), tr("Spotify Connect is offline."));
             return;
         }
+        let Some(cluster) = &self.v.connect.cluster else { return };
+        let from = cluster.active_device_id.clone();
         if from.is_empty() || to.is_empty() || from == to {
             return;
         }
+        let paused = if from == self.v.connect.local_id {
+            self.local.paused || !self.local.is_playing()
+        } else {
+            cluster.player.is_paused || !cluster.player.is_active_playing()
+        };
+        self.v.casting.cancel();
         self.v.remote_ab.clear();
         self.v.connect_pending = Some((to.into(), ctx.time));
-        self.connect.transfer(from, to, paused);
+        self.connect.transfer(&from, to, paused);
         ctx.request_repaint();
     }
     fn build_remote_state(
@@ -1408,6 +1417,7 @@ impl Desk {
                 self.v.connect_volume = None;
             }
         }
+        self.sync_casting(ctx);
         if let Some((target, at)) = self.v.connect_pending.clone() {
             let active = self
                 .v
