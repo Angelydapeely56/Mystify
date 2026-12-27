@@ -770,7 +770,8 @@ impl<A: App> Host<A> {
 
     fn frame(&mut self) {
         let Some(live) = &mut self.live else { return };
-        if live.window.is_minimized() == Some(true) || live.window.is_visible() == Some(false) {
+        // The first frame is drawn before the window shows, so that it never appears empty.
+        if live.window.is_minimized() == Some(true) || (self.was_idle && live.window.is_visible() == Some(false)) {
             return;
         }
         let PhysicalSize { width, height } = live.window.inner_size();
