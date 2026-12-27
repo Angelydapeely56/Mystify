@@ -22,9 +22,22 @@ const PLAYED: usize = 50;
 /// How long the plays of the account stay as they are while they are shown.
 const PLAYED_FRESH: Duration = Duration::from_secs(60);
 
+/// As much of a song as a list of played ones knows.
+pub fn song(i: &RecentItem) -> Track {
+    Track {
+        uri: i.uri.clone(),
+        title: i.title.clone(),
+        artist_names: i.subtitle.clone(),
+        art: i.art.clone(),
+        color: i.color,
+        playable: true,
+        ..Default::default()
+    }
+}
+
 /// The songs played here and by the account elsewhere, the latest first and each of them once.
 /// The account only knows the day, so what was played here comes first on that day.
-fn merge_played(here: &[RecentItem], account: &[RecentItem]) -> Vec<RecentItem> {
+pub fn merge_played(here: &[RecentItem], account: &[RecentItem]) -> Vec<RecentItem> {
     let mut seen = HashSet::new();
     let songs = account.iter().filter(|i| i.kind == EntityKind::Track);
     let mut items: Vec<_> = here.iter().chain(songs).filter(|i| seen.insert(i.uri.as_str())).cloned().collect();
@@ -280,15 +293,7 @@ impl Desk {
                 let (r, h) = hit(ui, ("played", n), b, item_title(&i.uri, &i.title));
                 if i.uri.starts_with("spotify:track:") {
                     self.maybe_start_song_drag(ui.ctx, r.id, || {
-                        vec![Track {
-                            uri: i.uri.clone(),
-                            title: i.title.clone(),
-                            artist_names: i.subtitle.clone(),
-                            art: i.art.clone(),
-                            color: i.color,
-                            playable: true,
-                            ..Default::default()
-                        }]
+                        vec![song(i)]
                     });
                 }
                 let on = self.audio.now_playing.as_ref().is_some_and(|t| t.uri == i.uri);

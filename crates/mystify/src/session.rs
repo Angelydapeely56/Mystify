@@ -1804,6 +1804,8 @@ impl Desk {
                 if let Some(idx) = ts.iter().position(|t| t.uri == self.prefs.last_track_uri) {
                     let position_ms = self.prefs.last_position_ms.min(ts[idx].duration_ms);
                     let (label, uri, ts) = data.expect("checked above");
+                    let here = if self.extra.no_local_history { Vec::new() } else { self.extra.played.clone() };
+                    self.jobs.earlier(here.clone());
                     self.player.send(PlayerCommand::Restore {
                         label,
                         uri,
@@ -1811,6 +1813,7 @@ impl Desk {
                         index: idx,
                         position_ms,
                         volume: self.prefs.volume,
+                        played: Some(here.iter().filter(|i| i.uri.starts_with("spotify:track:")).map(sidebar::song).collect()),
                     });
                     return;
                 }
