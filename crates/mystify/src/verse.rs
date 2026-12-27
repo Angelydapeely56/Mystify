@@ -227,7 +227,9 @@ impl Desk {
         let song_offset = self.extra.track_offset(&song.uri);
         let global_offset = self.extra.offset;
         let screen = ui.ctx.screen.shrink(12.);
-        let pw = 280f32.min(screen.width());
+        let button = |ctx: &mut Context, label: &str| (ctx.measure(label, 13., Weight::Semibold).x + 28.).max(68.);
+        let (apply_w, reset_w) = (button(ui.ctx, tr("Apply")), button(ui.ctx, tr("Reset")));
+        let pw = (apply_w + reset_w + 144.).max(316.).min(screen.width());
         let ph = if global_offset != 0 { 166. } else { 146. };
         let px = offset_btn.left().clamp(screen.left(), (screen.right() - pw).max(screen.left()));
         let py = (offset_btn.top() - ph - 8.).clamp(screen.top(), (screen.bottom() - ph).max(screen.top()));
@@ -283,8 +285,6 @@ impl Desk {
                     }
                 }
                 y += 40.;
-                let reset_w = 68.;
-                let apply_w = 68.;
                 let input_w = (w - reset_w - apply_w - 12.).max(60.);
                 let r = ui.in_rect("offset-input", sub(inner, 0., y, input_w, 34.), |ui| {
                     ui.add(TextEdit::new(&mut self.v.collection_tools.lyrics.offset_input).hint("0.00").width(input_w))
@@ -315,9 +315,6 @@ impl Desk {
         if ui.ctx.input.pressed
             && ui.ctx.input.pointer.is_some_and(|p| !popup_rect.contains(p) && !offset_btn.contains(p))
         {
-            close_popup = true;
-        }
-        if ui.ctx.input.take_key(Key::Escape) {
             close_popup = true;
         }
         if close_popup {

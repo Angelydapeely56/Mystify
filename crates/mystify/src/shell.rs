@@ -97,6 +97,9 @@ impl Desk {
         } else if self.dj.open {
             self.dj_escape(ctx);
         } else if ctx.close_popups() {
+        } else if self.v.collection_tools.lyrics.offset_open {
+            self.v.collection_tools.lyrics.offset_open = false;
+            ctx.set_focus(None)
         } else if self.v.search_history_open {
             self.v.search_history_open = false;
             ctx.set_focus(None)
