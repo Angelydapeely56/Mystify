@@ -1557,7 +1557,7 @@ impl Desk {
                 center(ui, index, &(i + 1).to_string(), if flat { 14.5 } else { 13. }, Weight::Regular, muted_color().fade(1. - play_hover));
             }
             if list.art {
-                let z = if flat { 40. } else { h - 10. };
+                let z = if flat { (h - 6.).min(40.) } else { h - 10. };
                 self.cover(ui, sub(b, if flat { 46. } else { 42. }, (b.height() - z) * 0.5, z, z), &t.art, false, Icon::Music);
             }
             let artists = !t.artist_names.is_empty();
