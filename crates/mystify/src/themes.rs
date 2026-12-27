@@ -4,7 +4,7 @@ use super::*;
 use css::{Base, CustomTheme};
 
 mod editor;
-mod files;
+pub mod files;
 mod gallery;
 pub use files::{folder, is_own, Library, PICTURE};
 
@@ -261,10 +261,12 @@ impl Desk {
             self.v.all_themes = !expanded;
             ui.ctx.request_repaint();
         }
-        let edit = sub(a, w + 8., 0., w, 38.);
-        self.v.settings_find.mark(ui, edit, tr("Custom theme"));
-        if pill(ui, "custom-theme", edit, tr("Custom theme"), Some(Icon::Pencil), custom) && !custom {
-            self.set_theme(ui.ctx, "custom");
+        if css::spotify() || custom {
+            let edit = sub(a, w + 8., 0., w, 38.);
+            self.v.settings_find.mark(ui, edit, tr("Custom theme"));
+            if pill(ui, "custom-theme", edit, tr("Custom theme"), Some(Icon::Pencil), custom) && !custom {
+                self.set_theme(ui.ctx, "custom");
+            }
         }
         if custom {
             let a = row(ui, 56.);
@@ -301,9 +303,12 @@ impl Desk {
     pub fn theme_gallery(&mut self, ui: &mut Ui) {
         let now = self.extra.skin.unwrap_or_default();
         let on = self.effective_theme();
-        let all: Vec<_> = (self.themes.list.iter().chain(gallery::all()))
+        // Liquid Glass has the themes of the app. One that somebody made for it before stays while it is chosen.
+        let own = self.themes.list.iter().filter(|t| css::spotify() || t.id == on);
+        let all: Vec<_> = own
+            .chain(gallery::all())
             .map(|t| {
-                let skin = t.layout.unwrap_or(now);
+                let skin = self.themes.layout(&t.id).unwrap_or(now);
                 Card { id: &t.id, name: &t.name, colors: Base::File(t.colors).colors(skin), skin }
             })
             .collect();
@@ -411,7 +416,7 @@ impl Desk {
     pub fn set_theme(&mut self, ctx: &mut Context, id: &str) {
         self.manual_theme();
         self.extra.theme = id.to_owned();
-        if let Some(skin) = self.themes.find(id).and_then(|t| t.layout).filter(|s| *s != self.extra.skin.unwrap_or_default()) {
+        if let Some(skin) = self.themes.layout(id).filter(|s| *s != self.extra.skin.unwrap_or_default()) {
             self.set_skin(ctx, skin);
         }
         css::set_base(self.theme_base());

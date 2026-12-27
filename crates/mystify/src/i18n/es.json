@@ -550,7 +550,6 @@
  "New playlist": "Nueva lista de reproducción",
  "New releases": "Novedades",
  "New theme": "Nuevo tema",
- "New theme starts with the look you have now. To share a theme, send its file. To add one, drop the file on this window.": "Un tema nuevo parte del aspecto actual. Para compartir un tema, envía su archivo. Para añadir uno, suelta el archivo en esta ventana.",
  "Newer": "Más recientes",
  "Newest first": "Más recientes primero",
  "Next": "Siguiente",
@@ -1112,5 +1111,13 @@
  "Letters of titles": "Letras de los títulos",
  "Cover in the player": "Portada en el reproductor",
  "Square": "Cuadrada",
- "Record": "Vinilo"
+ "Record": "Vinilo",
+ "Album in the player": "Álbum en el reproductor",
+ "Cover behind the app": "Portada detrás de la app",
+ "Moving": "En movimiento",
+ "The script of this theme can change what you set here.": "El script de este tema puede cambiar lo que ajustes aquí.",
+ "Edit code": "Editar código",
+ "Change without code": "Cambiar sin código",
+ "To make a theme of your own, switch to the Mystify layout.": "Para crear tu propio tema, cambia al diseño Mystify.",
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "«Nuevo tema» abre un archivo con el aspecto actual. La app cambia cada vez que lo guardas. Para añadir un tema de otra persona, suelta su archivo en esta ventana."
 }

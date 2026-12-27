@@ -550,7 +550,6 @@
  "New playlist": "新建歌单",
  "New releases": "最新发行",
  "New theme": "新建主题",
- "New theme starts with the look you have now. To share a theme, send its file. To add one, drop the file on this window.": "新主题以您当前的外观为起点。要分享主题，请发送其文件。要添加主题，请将文件拖到此窗口。",
  "Newer": "较新",
  "Newest first": "最新优先",
  "Next": "下一首",
@@ -1112,5 +1111,13 @@
  "Letters of titles": "标题字母",
  "Cover in the player": "播放器封面",
  "Square": "方形",
- "Record": "唱片"
+ "Record": "唱片",
+ "Album in the player": "播放器中的专辑",
+ "Cover behind the app": "应用背景中的封面",
+ "Moving": "动态",
+ "The script of this theme can change what you set here.": "此主题的脚本可能会更改你在这里的设置。",
+ "Edit code": "编辑代码",
+ "Change without code": "无需代码更改",
+ "To make a theme of your own, switch to the Mystify layout.": "要制作自己的主题，请切换到 Mystify 布局。",
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“新主题”会打开包含当前外观的文件。每次保存后应用都会随之改变。要添加他人的主题，请将其文件拖放到此窗口。"
 }

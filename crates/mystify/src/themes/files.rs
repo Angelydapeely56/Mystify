@@ -36,6 +36,8 @@ pub struct Theme {
     pub wallpaper: Option<String>,
     pub dim: u8,
     pub colors: CustomTheme,
+    /// JavaScript that changes the look while the app runs.
+    pub script: Option<String>,
     stamp: Option<(SystemTime, u64)>,
 }
 
@@ -62,14 +64,15 @@ impl Theme {
             title_font: value("--title-font"),
             wallpaper: value("--wallpaper").and_then(picture),
             dim: value("--wallpaper-dim").and_then(|v| css::parse_opacity(&v)).map_or(DIM, |v| (v * 100.).round() as u8),
-            colors: css::parse_css_with_stats(&source).0,
+            colors: style(&source),
+            script: script(&source).map(|at| source[at].trim().to_owned()).filter(|s| !s.is_empty()),
             stamp: None,
             source,
         }
     }
     /// Whether the file says anything that is understood here.
     fn is_empty(&self) -> bool {
-        self.colors == CustomTheme::default() && self.font.is_none() && self.wallpaper.is_none()
+        self.colors == CustomTheme::default() && self.script.is_none() && self.font.is_none() && self.wallpaper.is_none()
     }
     /// Sets a variable and leaves the rest of the file as it is.
     pub fn set(&mut self, name: &str, value: &str) {
@@ -79,7 +82,7 @@ impl Theme {
             source.replace_range(at, value);
         }
         // It is new, or something further down the file overrides it.
-        if variable(&source, name).is_none() || wanted.over(css::parse_css_with_stats(&source).0) != css::parse_css_with_stats(&source).0 {
+        if variable(&source, name).is_none() || wanted.over(style(&source)) != style(&source) {
             source.truncate(source.trim_end().len());
             source.push_str(&format!("\n\n:root {{\n  {name}: {value};\n}}\n"));
         }
@@ -87,9 +90,6 @@ impl Theme {
     }
     pub fn rename(&mut self, name: &str) {
         self.tell("name", name);
-    }
-    pub fn set_layout(&mut self, layout: Skin) {
-        self.tell("layout", layout_name(layout));
     }
     /// Sets one of the lines at the top.
     pub fn tell(&mut self, key: &str, value: &str) {
@@ -106,17 +106,43 @@ impl Theme {
     }
 }
 
+/// The script of a new theme, which does nothing until somebody changes it.
+const STARTER: &str = r#"
+<script>
+// This runs while the theme is chosen. README.md in this folder explains what you can use.
+const { theme, Player } = Mystify;
+
+function paint() {
+    const cover = Player.data?.item?.color;
+    // Take the slashes away and the buttons follow the cover:
+    // if (cover) theme.set({ accent: theme.shade(cover, 0.7) });
+}
+
+Player.addEventListener("colorchange", paint);
+paint();
+</script>
+"#;
+
+/// Where the code between `<script>` and `</script>` is.
+fn script(source: &str) -> Option<Range<usize>> {
+    let start = source.find("<script>")? + "<script>".len();
+    Some(start..start + source[start..].find("</script>")?)
+}
+/// `source` with spaces where the script is, so that nothing in there is taken for CSS.
+fn without_script(source: &str) -> String {
+    let Some(at) = script(source) else { return source.to_owned() };
+    let all = at.start - "<script>".len()..at.end + "</script>".len();
+    format!("{}{}{}", &source[..all.start], " ".repeat(all.len()), &source[all.end..])
+}
+fn style(source: &str) -> CustomTheme {
+    css::parse_css_with_stats(&without_script(source)).0
+}
+
 /// The theme in a text without the marks that chats put around code.
 fn pasted(text: &str) -> &str {
     let text = text.trim().trim_start_matches('\u{feff}');
     let Some(code) = text.strip_prefix("```").and_then(|t| t.strip_suffix("```")) else { return text };
     code.strip_prefix("css").unwrap_or(code).trim()
-}
-fn layout_name(skin: Skin) -> &'static str {
-    match skin {
-        Skin::Glass => "glass",
-        Skin::Spotify => "spotify",
-    }
 }
 /// A file name without a way out of the folder.
 fn plain_name(name: &str) -> bool {
@@ -144,6 +170,7 @@ fn about(source: &str, key: &str) -> Option<Range<usize>> {
 }
 /// Where the value of the last `--name: value` is, not looking into comments.
 fn variable(source: &str, name: &str) -> Option<Range<usize>> {
+    let source = &*without_script(source);
     let mut code = source.as_bytes().to_vec();
     let mut from = 0;
     while let Some(open) = source[from..].find("/*").map(|n| from + n) {
@@ -181,6 +208,10 @@ impl Library {
     /// One of the listener's, or one that comes with the app.
     pub fn find(&self, id: &str) -> Option<&Theme> {
         self.own(id).or_else(|| gallery::find(id))
+    }
+    /// The layout that comes with a theme. Those of the listener are for the Mystify layout.
+    pub fn layout(&self, id: &str) -> Option<Skin> {
+        if self.own(id).is_some() { Some(Skin::Spotify) } else { self.find(id)?.layout }
     }
     pub fn own(&self, id: &str) -> Option<&Theme> {
         self.list.iter().find(|t| t.id == id)
@@ -234,8 +265,8 @@ impl Library {
         self.scan(dir);
     }
     /// Makes a theme file and returns its id.
-    fn create(&mut self, dir: &std::path::Path, title: &str, layout: Skin, colors: &CustomTheme) -> std::io::Result<String> {
-        let source = format!("/*\n * @name {title}\n * @layout {}\n */\n\n:root {{\n{}}}\n", layout_name(layout), editor::written(colors));
+    fn create(&mut self, dir: &std::path::Path, title: &str, colors: &CustomTheme) -> std::io::Result<String> {
+        let source = format!("/*\n * @name {title}\n * @layout spotify\n */\n\n:root {{\n{}}}\n{STARTER}", editor::written(colors));
         self.create_from(dir, title, source)
     }
     /// The same with everything that is in `source`.
@@ -293,6 +324,9 @@ impl Desk {
         if std::mem::replace(&mut self.v.theme_shape, shape) != shape {
             self.look = Look::of(self.extra.skin.unwrap_or_default()).themed(&theme);
         }
+        if std::mem::replace(&mut self.v.backdrop, css::backdrop()) != css::backdrop() {
+            self.art.clear(ctx);
+        }
         let own = self.themes.find(self.effective_theme());
         let font = own.and_then(|t| t.font.as_deref());
         let title = own.and_then(|t| t.title_font.as_deref()).or(font).unwrap_or(TITLE_FONT);
@@ -314,7 +348,11 @@ impl Desk {
         Some((ImageSet { sources: vec![source] }, theme.dim))
     }
     pub fn has_background(&self) -> bool {
-        self.extra.desktop.on || self.background_picture().is_some()
+        self.extra.desktop.on || self.background_picture().is_some() || self.cover_backdrop()
+    }
+    /// Whether the theme puts the cover behind the panels, and the listener allows such things.
+    pub fn cover_backdrop(&self) -> bool {
+        css::backdrop() && self.extra.graphics != Graphics::Off && !self.extra.plain
     }
     pub fn install_theme(&mut self, ctx: &mut Context, path: &std::path::Path) {
         match self.themes.add(path, &folder()) {
@@ -341,7 +379,7 @@ impl Desk {
     /// Makes a theme that starts with the look of now.
     pub fn new_theme(&mut self, ctx: &mut Context) {
         let title = tr("My theme");
-        let made = self.themes.create(&folder(), title, self.extra.skin.unwrap_or_default(), &css::active());
+        let made = self.themes.create(&folder(), title, &css::active());
         self.edit_new(ctx, made);
     }
     /// Copies a theme that comes with the app, so that it can be changed.
@@ -349,6 +387,7 @@ impl Desk {
         let Some(theme) = self.themes.find(id).cloned() else { return };
         let mut mine = theme.clone();
         mine.tell("author", "");
+        mine.tell("layout", "spotify");
         let title = tf("My {name}", &[("name", &theme.name)]);
         let made = self.themes.create_from(&folder(), &title, mine.source);
         self.edit_new(ctx, made);
@@ -357,7 +396,6 @@ impl Desk {
         match made {
             Ok(id) => {
                 self.set_theme(ctx, &id);
-                self.v.unfolded.insert(editor::COLORS);
             }
             Err(_) => ctx.toast(Some(Icon::Warning), tr("Couldn’t save the theme. Check disk space and permissions.")),
         }
@@ -416,6 +454,18 @@ mod tests {
         assert_eq!(t.source.matches("--text").count(), 2);
     }
     #[test]
+    fn a_script_is_kept_apart_from_the_colors() {
+        let source = "/* @name Live */\n:root { --accent: #111111; }\n\n<script>\nconst x = { '--accent': 1 }; // --accent: #222222; }\n</script>\n";
+        let mut t = Theme::parse("a.css", source.into());
+        assert_eq!((t.colors.accent, t.script.as_deref()), (Some(Color::hex(0x111111)), Some("const x = { '--accent': 1 }; // --accent: #222222; }")));
+        let script = t.script.clone();
+        t.set("--accent", "#abcdef");
+        t.set("--gap", "6px");
+        assert_eq!((t.colors.accent, t.colors.gap, t.script.clone()), (Some(Color::hex(0xabcdef)), Some(6.), script));
+        assert_eq!(Theme::parse("a.css", "<script>\n</script>".into()).script, None);
+        assert_eq!(Theme::parse("a.css", ":root { --gap: 5px } <script> never closed".into()).script, None);
+    }
+    #[test]
     fn a_theme_is_found_in_what_was_pasted() {
         let theme = "/*\n * @name Sea\n */\n:root { --accent: #00aaff }";
         for text in [theme.to_owned(), format!("  {theme}\n"), format!("```css\n{theme}\n```"), format!("```\n{theme}\n```\n")] {
@@ -427,11 +477,12 @@ mod tests {
     fn themes_come_change_and_go_with_their_files() {
         let (dir, elsewhere) = (temp("own"), temp("from"));
         let mut all = Library::default();
-        let id = all.create(&dir, "My theme", Skin::Glass, &CustomTheme { accent: Some(Color::hex(0xff8800)), gap: Some(6.), ..Default::default() }).unwrap();
-        let second = all.create(&dir, "My theme", Skin::Spotify, &CustomTheme::default()).unwrap();
+        let id = all.create(&dir, "My theme", &CustomTheme { accent: Some(Color::hex(0xff8800)), gap: Some(6.), ..Default::default() }).unwrap();
+        let second = all.create(&dir, "My theme", &CustomTheme::default()).unwrap();
         assert_eq!((all.find(&id).unwrap().name.as_str(), all.find(&second).unwrap().name.as_str()), ("My theme", "My theme 2"));
         assert!(all.base(&id, Palette::default()) != Base::Plain);
-        assert_eq!([&id, &second].map(|id| all.find(id).unwrap().layout), [Some(Skin::Glass), Some(Skin::Spotify)]);
+        assert_eq!([&id, &second].map(|id| all.find(id).unwrap().layout), [Some(Skin::Spotify); 2]);
+        assert!(all.find(&id).unwrap().script.as_ref().is_some_and(|s| s.contains("colorchange")), "it starts with a script to change");
         assert_eq!((all.find(&id).unwrap().colors.accent, all.find(&id).unwrap().colors.gap), (Some(Color::hex(0xff8800)), Some(6.)));
 
         all.change(&id, |t| t.set("--accent", "#00ff00"));

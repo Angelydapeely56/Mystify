@@ -23,6 +23,19 @@ struct ExtSnapshot {
 }
 
 impl Desk {
+    /// What the script of the chosen theme lets listeners change, and why it stopped if it did.
+    pub fn theme_script(&mut self, ui: &mut Ui) {
+        let Some(run) = self.extensions.runs.iter().find(|r| r.theme) else { return };
+        let (id, file, name, fields, error) = (run.id, run.file.clone(), run.name.clone(), run.settings.clone(), run.error.clone());
+        let mut acts = Vec::new();
+        self.render_extension_settings_fields(ui, &file, id, &fields, &[], &mut acts);
+        if let Some(error) = error {
+            note(ui, &error, PINK)
+        }
+        for act in acts {
+            self.carry_out(ui.ctx, &file, &name, act);
+        }
+    }
     fn snapshot_extension(&self, f: &Found, with_code: bool) -> ExtSnapshot {
         let granted = self.extra.extensions.iter().find(|e| e.file == f.file);
         let enabled = granted.is_some();

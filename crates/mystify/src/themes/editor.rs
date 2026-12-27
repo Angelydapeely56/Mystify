@@ -3,10 +3,7 @@ use super::*;
 use files::Theme;
 
 const GUIDE: &str = include_str!("../../../../docs/themes.md");
-pub const COLORS: &str = "theme-colors";
 type Hue = (&'static str, &'static str, fn(&CustomTheme) -> Option<Color>, Color);
-/// Only the Mystify layout draws it.
-const OUTLINE: &str = "Line around panels";
 /// Label, variable, field, and what is there without a theme.
 const HUES: [Hue; 14] = [
     ("Background, top", "--bg-top", |t| t.bg_top, Color::hex(0x211c38)),
@@ -15,7 +12,7 @@ const HUES: [Hue; 14] = [
     ("Main text", "--text", |t| t.text, WHITE),
     ("Secondary text", "--muted", |t| t.muted, MUTED),
     ("Panels", "--panel", |t| t.panel, Color::hex(0x121212)),
-    (OUTLINE, "--panel-border", |t| t.panel_border, Color::hex(0x2a2a2a)),
+    ("Line around panels", "--panel-border", |t| t.panel_border, Color::hex(0x2a2a2a)),
     ("Cards on panels", "--raised", |t| t.raised, Color::hex(0x1f1f1f)),
     ("Cards under the pointer", "--hover", |t| t.hover, Color::hex(0x2a2a2a)),
     ("Menus and dialogs", "--popup", |t| t.popup, Color::hex(0x282828)),
@@ -51,8 +48,9 @@ const PARTS: [(&str, &[&str]); css::PARTS.len()] = [
     ("Song lists", &["Plain", "Lines", "Stripes"]),
     ("Letters of titles", &["Normal", "AA", "aa"]),
     ("Cover in the player", &["Square", "Record"]),
+    ("Album in the player", &["Off", "On"]),
+    ("Cover behind the app", &["Off", "On", "Moving"]),
 ];
-const ONLY_FLAT: [&str; 3] = [PARTS[0].0, PARTS[1].0, PARTS[2].0];
 
 fn css_color(c: Color) -> String {
     let alpha = (c.a.clamp(0., 1.) * 255.).round() as u8;
@@ -68,42 +66,76 @@ pub fn written(theme: &CustomTheme) -> String {
     hues.chain(glow).chain(sizes).chain(tint).chain(parts).map(|(variable, value)| format!("  {variable}: {value};\n")).collect()
 }
 
+/// The guide goes next to the themes. Returns where it is.
+fn write_guide() -> PathBuf {
+    let guide = folder().join("README.md");
+    let _ = std::fs::create_dir_all(folder()).and_then(|()| std::fs::write(&guide, GUIDE));
+    guide
+}
+fn about(ui: &mut Ui, a: Rect, theme: &Theme) {
+    text(ui, sub(a, 0., 0., a.width(), 22.), &theme.name, 15., Weight::Semibold, WHITE);
+    text(ui, sub(a, 0., 21., a.width(), 20.), &theme.about, 13., Weight::Regular, MUTED);
+}
+
 impl Desk {
-    /// Makes, adds and changes the listener's own themes.
+    /// Makes, adds and changes the listener's own themes. That is for the Mystify layout only.
     pub(super) fn own_themes(&mut self, ui: &mut Ui) {
         ui.space(2.);
+        let on = self.effective_theme().to_owned();
+        if !css::spotify() {
+            if let Some(theme) = self.themes.find(&on).cloned() {
+                let a = row(ui, 42.);
+                about(ui, a, &theme);
+                self.theme_script(ui);
+            }
+            return settings::setting_hint(ui, tr("To make a theme of your own, switch to the Mystify layout."));
+        }
         let a = row(ui, 38.);
         let w = ((a.width() - 16.) / 3.).min(172.);
         let slot = |n: f32| sub(a, n * (w + 8.), 0., w, 38.);
         self.v.settings_find.mark(ui, slot(0.), tr("New theme"));
         if pill(ui, "new-theme", slot(0.), tr("New theme"), Some(Icon::Plus), false) {
             self.new_theme(ui.ctx);
+            if let Some(theme) = self.themes.own(self.effective_theme()) {
+                write_guide();
+                css::open_file(&folder().join(&theme.file));
+            }
         }
         if pill(ui, "add-theme", slot(1.), tr("Add theme…"), Some(Icon::Download), false) {
             self.jobs.pick_theme();
         }
         if pill(ui, "themes-folder", slot(2.), tr("Themes folder"), Some(Icon::Folder), false) {
-            let guide = folder().join("README.md");
-            let _ = std::fs::create_dir_all(folder()).and_then(|()| std::fs::write(&guide, GUIDE));
-            css::open_folder(&guide);
+            css::open_folder(&write_guide());
         }
-        settings::setting_hint(ui, tr("New theme starts with the look you have now. To share a theme, send its file. To add one, drop the file on this window."));
-        let on = self.effective_theme();
-        if let Some(theme) = self.themes.own(on).cloned() {
+        settings::setting_hint(ui, tr("New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window."));
+        if let Some(theme) = self.themes.own(&on).cloned() {
             self.edit_theme(ui, theme);
-        } else if let Some(theme) = self.themes.find(on).cloned() {
+        } else if let Some(theme) = self.themes.find(&on).cloned() {
             let a = row(ui, 42.);
             let label = tr("Change a copy");
             let w = button_width(ui, label, 14., 40., 150.);
-            text(ui, sub(a, 0., 0., a.width() - w - 12., 22.), &theme.name, 15., Weight::Semibold, WHITE);
-            text(ui, sub(a, 0., 21., a.width() - w - 12., 20.), &theme.about, 13., Weight::Regular, MUTED);
+            about(ui, sub(a, 0., 0., a.width() - w - 12., 42.), &theme);
             if pill(ui, "copy-theme", sub(a, a.width() - w, 2., w, 38.), label, Some(Icon::Pencil), false) {
                 self.copy_theme(ui.ctx, &theme.id);
             }
+            self.theme_script(ui);
         }
     }
     fn edit_theme(&mut self, ui: &mut Ui, theme: Theme) {
         let mut next = theme.clone();
+        let a = row(ui, 38.);
+        let w = ((a.width() - 16.) / 3.).min(172.);
+        let slot = |n: f32| sub(a, n * (w + 8.), 0., w, 38.);
+        if pill(ui, "share-theme", slot(1.), tr("Copy theme"), Some(Icon::Copy), false) {
+            ui.ctx.copy_text(theme.source.clone());
+            ui.ctx.toast(Some(Icon::Check), tr("Theme copied. Others paste it into Mystify with Ctrl+V."));
+        }
+        if pill(ui, "theme-file", slot(0.), tr("Edit code"), Some(Icon::Pencil), true) {
+            css::open_file(&folder().join(&theme.file));
+        }
+        if pill(ui, "remove-theme", slot(2.), tr("Remove theme"), Some(Icon::Trash), false) {
+            self.remove_theme(ui.ctx, &theme.id);
+        }
         let mut name = theme.name.clone();
         let b = self.setting(ui, tr("Theme name"));
         let r = ui.in_rect("theme-name", b, |ui| ui.add(TextEdit::new(&mut name).width(b.width())));
@@ -115,16 +147,24 @@ impl Desk {
         if !theme.author.is_empty() {
             settings::setting_hint(ui, &tf("Made by {name}", &[("name", &theme.author)]));
         }
-        let b = self.setting(ui, tr("Layout"));
-        let mut layout = Skin::ALL.iter().position(|s| s.0 == self.extra.skin.unwrap_or_default()).unwrap_or(0);
-        if ui.in_rect("theme-layout", b, |ui| ui.add(Segmented::new(&mut layout, &Skin::ALL.map(|s| s.1)).width(b.width()))).changed() {
-            next.set_layout(Skin::ALL[layout].0);
-            self.set_skin(ui.ctx, Skin::ALL[layout].0);
+        self.theme_script(ui);
+        if self.fold(ui, "theme-pickers", tr("Change without code"), "") {
+            self.theme_pickers(ui, &theme, &mut next);
         }
-        let now = Base::File(theme.colors).colors(self.extra.skin.unwrap_or_default());
-        if self.fold(ui, COLORS, tr("Colors"), "") {
+        if next != theme {
+            self.themes.change(&theme.id, |t| *t = next);
+            ui.ctx.request_repaint();
+        }
+    }
+    /// The colors, sizes and parts of a theme for those who don't write code.
+    fn theme_pickers(&mut self, ui: &mut Ui, theme: &Theme, next: &mut Theme) {
+        if theme.script.is_some() {
+            settings::setting_hint(ui, tr("The script of this theme can change what you set here."));
+        }
+        let now = Base::File(theme.colors).colors(Skin::Spotify);
+        if self.fold(ui, "theme-colors", tr("Colors"), "") {
             self.fold_body(ui, |this, ui| {
-                for (label, variable, field, usual) in HUES.into_iter().filter(|h| h.0 != OUTLINE || css::spotify()) {
+                for (label, variable, field, usual) in HUES.into_iter() {
                     let label = tr(label);
                     let b = this.setting_with(ui, label, 140.);
                     let mut color = field(&now).unwrap_or(usual);
@@ -138,9 +178,9 @@ impl Desk {
             });
         }
         if self.fold(ui, "theme-sizes", tr("Shapes and sizes"), "") {
-            let look = Look::of(self.extra.skin.unwrap_or_default());
+            let look = Look::of(Skin::Spotify);
             self.fold_body(ui, |this, ui| {
-                for s in SIZES.iter().filter(|s| s.variable != "--blur" || !css::spotify()) {
+                for s in SIZES.iter().filter(|s| s.variable != "--blur") {
                     let label = tr(s.label);
                     let b = this.setting_with(ui, label, 230.);
                     let mut value = (s.field)(&now).unwrap_or_else(|| (s.usual)(&look));
@@ -158,7 +198,7 @@ impl Desk {
         }
         if self.fold(ui, "theme-parts", tr("Arrangement"), "") {
             self.fold_body(ui, |this, ui| {
-                for (n, (label, choices)) in PARTS.iter().enumerate().filter(|p| css::spotify() || !ONLY_FLAT.contains(&p.1.0)) {
+                for (n, (label, choices)) in PARTS.iter().enumerate() {
                     let b = this.setting(ui, tr(label));
                     let mut on = now.parts.at(n);
                     let labels: Vec<_> = choices.iter().map(|c| tr(c)).collect();
@@ -180,22 +220,5 @@ impl Desk {
             next.set("--font", &format!("\"{font}\""));
         }
         settings::setting_hint(ui, tr("The name of a font installed on this computer. Leave it empty for the usual one."));
-        if next != theme {
-            self.themes.change(&theme.id, |t| *t = next);
-            ui.ctx.request_repaint();
-        }
-        let a = row(ui, 38.);
-        let w = ((a.width() - 16.) / 3.).min(172.);
-        let slot = |n: f32| sub(a, n * (w + 8.), 0., w, 38.);
-        if pill(ui, "share-theme", slot(0.), tr("Copy theme"), Some(Icon::Copy), false) {
-            ui.ctx.copy_text(theme.source.clone());
-            ui.ctx.toast(Some(Icon::Check), tr("Theme copied. Others paste it into Mystify with Ctrl+V."));
-        }
-        if pill(ui, "theme-file", slot(1.), tr("Open file"), Some(Icon::Pencil), false) {
-            css::open_file(&folder().join(&theme.file));
-        }
-        if pill(ui, "remove-theme", slot(2.), tr("Remove theme"), Some(Icon::Trash), false) {
-            self.remove_theme(ui.ctx, &theme.id);
-        }
     }
 }

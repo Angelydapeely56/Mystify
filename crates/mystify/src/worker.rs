@@ -335,7 +335,7 @@ impl Jobs {
             std::fs::read(&path).ok()
         }
         let j = self.clone();
-        let flat = css::spotify();
+        let flat = css::spotify() && !css::backdrop();
         tokio::spawn(async move {
             let decode = move |data: Vec<u8>, store_url: Option<&str>| {
                 if let Some(store_url) = store_url {

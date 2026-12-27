@@ -1041,6 +1041,8 @@ pub struct View {
     pub settings_find: settings::Find,
     pub settings_tab: settings::SettingsTab,
     pub all_themes: bool,
+    /// Whether covers were read with their blurred copies, for a theme that shows them.
+    pub backdrop: bool,
     /// Whole themes are shown in Settings while none of them is chosen.
     pub gallery: bool,
     pub color_dirty: bool,

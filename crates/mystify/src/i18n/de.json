@@ -550,7 +550,6 @@
  "New playlist": "Neue Wiedergabeliste",
  "New releases": "Neuerscheinungen",
  "New theme": "Neues Design",
- "New theme starts with the look you have now. To share a theme, send its file. To add one, drop the file on this window.": "Ein neues Design beginnt mit dem jetzigen Aussehen. Zum Teilen die Datei des Designs verschicken. Zum Hinzufügen die Datei auf dieses Fenster ziehen.",
  "Newer": "Neuer",
  "Newest first": "Neueste zuerst",
  "Next": "Weiter",
@@ -1112,5 +1111,13 @@
  "Letters of titles": "Schreibweise der Titel",
  "Cover in the player": "Cover im Player",
  "Square": "Eckig",
- "Record": "Schallplatte"
+ "Record": "Schallplatte",
+ "Album in the player": "Album im Player",
+ "Cover behind the app": "Cover hinter der App",
+ "Moving": "Bewegt",
+ "The script of this theme can change what you set here.": "Das Skript dieses Designs kann ändern, was du hier einstellst.",
+ "Edit code": "Code bearbeiten",
+ "Change without code": "Ohne Code ändern",
+ "To make a theme of your own, switch to the Mystify layout.": "Für ein eigenes Design zum Mystify-Layout wechseln.",
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "„Neues Design“ öffnet eine Datei mit dem jetzigen Aussehen. Bei jedem Speichern zieht die App nach. Um ein Design von anderen hinzuzufügen, die Datei auf dieses Fenster ziehen."
 }

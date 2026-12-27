@@ -28,14 +28,20 @@ pub enum Part {
     Lists,
     TitleCase,
     PlayerCover,
+    /// The name of the album under the artists in the player.
+    PlayerAlbum,
+    /// The blurred cover behind the panels of the Mystify layout.
+    Backdrop,
 }
-pub const PARTS: [(&str, &[&str]); 6] = [
+pub const PARTS: [(&str, &[&str]); 8] = [
     ("--player", &["bottom", "top"]),
     ("--player-frame", &["off", "on"]),
     ("--panel-titles", &["off", "on"]),
     ("--lists", &["plain", "lines", "stripes"]),
     ("--title-case", &["normal", "upper", "lower"]),
     ("--player-cover", &["square", "record"]),
+    ("--player-album", &["off", "on"]),
+    ("--backdrop", &["none", "cover", "moving"]),
 ];
 /// Which value of [`PARTS`] is set, for each of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -191,7 +197,7 @@ impl CustomTheme {
         }
     }
     /// A theme that names only a few colors gets the others from them.
-    fn completed(self, skin: Skin) -> Self {
+    pub fn completed(self, skin: Skin) -> Self {
         let ink = self.ink.or(self.bg_bottom);
         let shared = Self { ink, play_bg: self.accent, play_color: ink, ..Default::default() };
         let rest = match skin {
@@ -207,6 +213,20 @@ impl CustomTheme {
             },
         };
         self.over(rest)
+    }
+    /// This theme with its colors a part of the way to those of `to`. `t` is 1 at the end.
+    pub fn toward(self, to: Self, t: f32) -> Self {
+        let ease = |from: Option<Color>, to: Option<Color>| {
+            let (Some(a), Some(b)) = (from, to) else { return to };
+            let far = [a.r - b.r, a.g - b.g, a.b - b.b, a.a - b.a].into_iter().map(f32::abs).fold(0., f32::max);
+            Some(if far < 0.004 { b } else { a.lerp(b, t) })
+        };
+        macro_rules! hues {
+            ($($field:ident)*) => { Self { $($field: ease(self.$field, to.$field),)* ..to } };
+        }
+        hues!(bg_top bg_bottom bg_glow accent text muted faint ink button_bg button_bg_bottom button_hover_bg button_color
+            button_border button_active_bg button_active_bg_bottom button_active_color play_bg play_bg_bottom play_color
+            icon_color icon_hover_bg surface_bg surface_bg_bottom surface_border panel panel_border raised hover popup)
     }
     /// These colors, and those of `base` where there are none.
     pub fn over(self, base: Self) -> Self {
@@ -255,6 +275,11 @@ pub fn light() -> bool {
 /// Whether the Spotify version of the interface is drawn.
 pub fn spotify() -> bool {
     SKIN.get() == Skin::Spotify
+}
+
+/// Whether the blurred cover is behind the panels of the Mystify layout.
+pub fn backdrop() -> bool {
+    spotify() && active().parts.get(Part::Backdrop) > 0
 }
 
 pub fn set_skin(skin: Skin) {

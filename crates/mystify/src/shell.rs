@@ -384,13 +384,14 @@ impl Desk {
                 Some(Page::User(p)) if !p.image.sources.is_empty() => Some(&p.image),
                 _ => None,
             });
+        let moving = if css::spotify() { css::active().parts.get(css::Part::Backdrop) == 2 } else { self.extra.moving_background };
         self.art.wallpaper(
             ctx,
             wall.filter(|_| !self.extra.plain),
             g,
             hint.or(color).unwrap_or(0x9a60ac),
             self.look.light,
-            self.extra.moving_background.then(|| self.audio.is_playing()),
+            moving.then(|| self.audio.is_playing()),
         );
     }
     pub fn shell(&mut self, ctx: &mut Context, g: ImageId) {
@@ -411,6 +412,8 @@ impl Desk {
                 ctx.background().fill(all, 0., css::active().bg_top.unwrap_or(Color::BLACK));
                 if let Some((art, dim)) = self.background_picture() {
                     self.art.custom_wallpaper(ctx, &self.jobs, &art, dim);
+                } else if self.cover_backdrop() {
+                    self.backdrop(ctx, g);
                 }
             }
             self.spotify_layout(ctx)

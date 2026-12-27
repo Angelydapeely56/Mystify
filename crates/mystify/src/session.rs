@@ -1945,7 +1945,7 @@ impl Desk {
         self.sync_tray();
         if ctx.time > 0.25 {
             self.extensions_step(Some(ctx));
-        } else if !self.v.hotkeys_tried || !self.v.media_tried || !self.extra.extensions.is_empty() {
+        } else if !self.v.hotkeys_tried || !self.v.media_tried || !self.extra.extensions.is_empty() || self.themes.find(self.effective_theme()).is_some_and(|t| t.script.is_some()) {
             ctx.request_repaint_after(Duration::from_millis(260));
         }
         if ctx.time > 0.5 {

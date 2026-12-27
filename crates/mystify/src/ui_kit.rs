@@ -1332,8 +1332,8 @@ impl Art {
                 return ctx.request_repaint();
             }
         };
-        // Spotify skin never draws blurred backdrops, so skip allocating a GPU texture for them.
-        let flat = css::spotify() || backdrop.len() <= 4;
+        // Without a theme that asks for them the Spotify skin never draws blurred backdrops, so skip allocating a GPU texture for them.
+        let flat = (css::spotify() && !css::backdrop()) || backdrop.len() <= 4;
         let size = bytes.len() + if flat { 0 } else { backdrop.len() };
         self.failed.remove(&u);
         if let Some(e) = self.images.get_mut(&u) {
@@ -1457,7 +1457,7 @@ impl Art {
             && theme.bg_bottom.map_or(true, |c| c.a >= 0.99);
         let wall_alpha = match theme.wallpaper_opacity {
             Some(op) => op.clamp(0., 1.),
-            None if solid_custom_bg => 0.,
+            None if solid_custom_bg && !css::backdrop() => 0.,
             None => 1.,
         };
         if theme.has_custom_bg()
@@ -1497,6 +1497,11 @@ impl Art {
         if wall_alpha > 0.001 {
             if self.wall.is_some() || self.previous.is_some() {
                 let ov = theme.bg_overlay_opacity.unwrap_or(1.);
+                // Dark text needs a light veil.
+                if let Some(paper) = theme.bg_top.filter(|_| css::backdrop() && css::light()) {
+                    p.fill(s, 0., paper.fade(0.62 * wall_alpha * ov));
+                    return;
+                }
                 p.gradient(
                     s,
                     0.,

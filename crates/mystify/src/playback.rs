@@ -600,6 +600,12 @@ impl Desk {
             && self.audio.now_playing.as_ref().is_some_and(|n| n.uri == t.uri))
         .then(|| player_quality_line(self.audio.stream_format, &self.audio.format_label))
         .flatten();
+        let album = t.album.as_ref().map(|a| a.name.as_str()).filter(|a| !a.is_empty() && css::active().parts.get(css::Part::PlayerAlbum) == 1);
+        let format_line = match (album, format_line) {
+            (Some(album), Some(quality)) => Some(format!("{album} · {quality}")),
+            (Some(album), None) => Some(album.to_owned()),
+            (None, quality) => quality,
+        };
         let three = format_line.is_some() && a.height() >= size * 3.05;
         fn name(t: &Track) -> &str {
             if t.title.is_empty() {

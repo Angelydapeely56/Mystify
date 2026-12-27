@@ -148,8 +148,8 @@ impl Desk {
         if prev_h > 0. {
             let r = rect(start.x, start.y, w, prev_h);
             let mut p = ui.painter();
-            p.fill(r, 16., Color::white(0.028));
-            p.stroke(r, 16., 1., Color::white(0.09));
+            p.fill(r, 16., tone(0.028));
+            p.stroke(r, 16., 1., tone(0.09));
         }
         ui.padded(vec2(14., 12.), |ui| {
             let old = ui.spacing;
@@ -218,7 +218,7 @@ impl Desk {
         }
         ui.space(8.);
         let sep = row(ui, 1.);
-        ui.painter().fill(sep, 0., Color::white(0.08));
+        ui.painter().fill(sep, 0., tone(0.08));
     }
 
     pub fn settings(&mut self, ui: &mut Ui) {
@@ -285,10 +285,10 @@ impl Desk {
         });
         if open {
             let mut p = ui.painter();
-            p.fill(a, 12., Color::white(0.03 + 0.04 * h));
+            p.fill(a, 12., tone(0.03 + 0.04 * h));
             p.stroke(a, 12., 1., accent_color().fade(0.35));
         } else if h > 0.01 {
-            ui.painter().fill(a, 12., Color::white(0.05 * h));
+            ui.painter().fill(a, 12., tone(0.05 * h));
         }
         right(ui, sub(b, 0., 0., b.width() - 30., 34.), state, 13.5, Weight::Medium, if open { accent_color().lerp(WHITE, 0.45) } else { MUTED });
         ui.painter().icon(
@@ -1145,8 +1145,8 @@ impl Desk {
         let w = ui.available_width();
         let a = row(ui, 98.);
         let mut p = ui.painter();
-        p.fill(a, 12., Color::white(0.052));
-        p.stroke(a, 12., 1., Color::white(0.07));
+        p.fill(a, 12., tone(0.052));
+        p.stroke(a, 12., 1., tone(0.07));
         self.v.settings_find.mark(ui, a, tr("Zoom level"));
         text(ui, sub(a, 15., 12., w - 158., 28.), tr("Zoom level"), 15., Weight::Medium, WHITE);
         let b = sub(a, 14., 48., w - 28., 34.);
