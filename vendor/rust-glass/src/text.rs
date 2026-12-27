@@ -394,10 +394,13 @@ impl TextEngine {
     }
 
     /// Starts immediately without blocking on scanning system fonts; loads them
-    /// on a background thread and calls `on_ready` when fallback fonts arrive.
+    /// on a background thread after the first frame settles and calls `on_ready`
+    /// when fallback fonts arrive.
     pub(crate) fn new_deferred(on_ready: impl FnOnce() + Send + 'static) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
+            // Let frame 1 and initial page caches win disk/CPU I/O before scanning system fonts.
+            std::thread::sleep(std::time::Duration::from_millis(250));
             let loaded = Self::load_system_db();
             if tx.send(loaded).is_ok() {
                 on_ready();
@@ -456,6 +459,16 @@ impl TextEngine {
         }
         self.fonts.db_mut().load_font_data(bytes);
         self.layouts.clear();
+    }
+
+    /// Queues a companion font to be loaded alongside the deferred system font database
+    /// instead of parsing it synchronously before frame 1.
+    pub fn add_font_deferred(&mut self, bytes: Vec<u8>) {
+        if self.pending_system.is_some() {
+            self.added_fonts.push(bytes);
+        } else {
+            self.add_font(bytes);
+        }
     }
 
     /// Keeps layouts that are not drawn for at least `keep`. A layout is

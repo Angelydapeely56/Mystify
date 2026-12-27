@@ -641,14 +641,23 @@ pub fn add_fonts(ctx: &mut Context) {
     for font in [
         include_bytes!("../../../assets/fonts/SpotifyMixUI-Regular.ttf").as_slice(),
         include_bytes!("../../../assets/fonts/SpotifyMixUI-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Bold.ttf").as_slice(),
         include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Bold.ttf").as_slice(),
         include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Extrabold.ttf").as_slice(),
+    ] {
+        ctx.text.add_font(font.to_vec());
+    }
+    let cyrillic_now = i18n::current() == i18n::Language::Russian;
+    for font in [
+        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Regular.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Bold.ttf").as_slice(),
         include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Bold.ttf").as_slice(),
         include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Extrabold.ttf").as_slice(),
     ] {
-        ctx.text.add_font(font.to_vec());
+        if cyrillic_now {
+            ctx.text.add_font(font.to_vec());
+        } else {
+            ctx.text.add_font_deferred(font.to_vec());
+        }
     }
     ctx.text.set_locale(i18n::current().code());
     ctx.text.sans = themes::FONT.into();
@@ -790,7 +799,9 @@ impl App for Mystify {
         }
     }
     fn update(&mut self, ctx: &mut Context, info: &FrameInfo) {
-        let poll_ms = if self.task.is_some()
+        let poll_ms = if self.desk.is_none() && self.task.is_some() {
+            25
+        } else if self.task.is_some()
             || self.desk.is_none()
             || self.desk.as_ref().is_some_and(|d| d.extra.custom_css)
         {
@@ -880,7 +891,7 @@ impl App for Mystify {
                     }
                 }
             }
-            d.windows(self.window.as_deref());
+            d.windows(self.window.as_deref(), ctx.time);
             d.copy_debug_info(ctx, self.window.as_deref(), info);
             if d.v.logout {
                 if std::fs::write(signed_out(), b"").is_ok() && login::logout().is_ok() {
@@ -1005,7 +1016,15 @@ fn run_app() -> Result<(), String> {
     };
     // Setup can be cancelled. Move the profile only when the player owns the lock.
     user_data::adopt_old_folder();
-    let _ = i18n::init_for_launch();
+    let stored = std::fs::read(user_data::data_dir().join("interface.json"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<model::Extras>(&b).ok());
+    i18n::set(
+        stored
+            .as_ref()
+            .and_then(|e| e.language)
+            .unwrap_or_else(i18n::Language::detect),
+    );
     let rt = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .max_blocking_threads(8)
@@ -1014,9 +1033,6 @@ fn run_app() -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let entered = rt.enter();
     tokio::task::spawn_blocking(user_data::remove_old_logs);
-    let stored = std::fs::read(user_data::data_dir().join("interface.json"))
-        .ok()
-        .and_then(|b| serde_json::from_slice::<model::Extras>(&b).ok());
     let stored_window = stored
         .as_ref()
         .and_then(|e| e.window_bounds)
@@ -1029,7 +1045,10 @@ fn run_app() -> Result<(), String> {
     let stored_graphics = stored.as_ref().map_or(Graphics::default(), |e| e.graphics);
     let stored_reduce = stored.as_ref().is_some_and(|e| e.reduce);
     let stored_skin = stored.as_ref().and_then(|e| e.skin);
-    let stored_theme = stored.as_ref().map(|e| themes::Library::read().base(&e.theme, e.custom_colors)).unwrap_or_default();
+    let stored_theme = stored
+        .as_ref()
+        .map(|e| themes::Library::default().base(&e.theme, e.custom_colors))
+        .unwrap_or_default();
     // Build Desk (including HTTP client, cached pages, and API fetches) on a background
     // thread concurrently with Win32 window creation and DX12 GPU/shader initialization.
     let (auth, rx, task) = if !signed_out().exists() {
