@@ -80,7 +80,7 @@ impl Desk {
                 self.friends_loaded_at = Some(Instant::now());
                 match result {
                     Ok(list) => {
-                        self.friends = list;
+                        self.friends = Arc::new(list);
                         self.friends_error = None;
                     }
                     Err(err) => {

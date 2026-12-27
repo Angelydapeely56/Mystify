@@ -1194,7 +1194,7 @@ struct Desk {
     setup_child: Option<std::process::Child>,
     dj: dj::PanelState,
     dj_access: Option<bool>,
-    friends: Vec<mystify_core::friends::FriendActivity>,
+    friends: Arc<Vec<mystify_core::friends::FriendActivity>>,
     friends_loading: bool,
     friends_error: Option<String>,
     friends_loaded_at: Option<Instant>,

@@ -462,7 +462,7 @@ impl Desk {
             setup_child: None,
             dj: Default::default(),
             dj_access: if cfg!(test) { Some(true) } else { p.cached_access },
-            friends: Vec::new(),
+            friends: Arc::new(Vec::new()),
             friends_loading: false,
             friends_error: None,
             friends_loaded_at: None,
