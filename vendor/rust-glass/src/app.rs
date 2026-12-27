@@ -102,6 +102,10 @@ pub trait App {
     fn zoom(&self) -> f32 { 1.0 }
     /// Opt in to servicing background work without drawing a minimized window.
     fn minimized_interval(&self) -> Option<Duration> { None }
+    /// The interface shows what is behind the window, so frames must not wait in a queue
+    /// while it moves. During a drag Windows runs a loop of its own that leaves no room for
+    /// scheduled frames; then a [`Waker`] draws at once.
+    fn follows_window(&self) -> bool { false }
     /// Service non-visual work at the interval requested above.
     fn minimized_update(&mut self) {}
     /// Retain the host window when native integration needs a live window handle.
@@ -260,6 +264,8 @@ struct Live {
     raster: Option<crate::raster::Raster>,
     /// Radius of the window corners in points, 0 for a surface without alpha.
     corner: f32,
+    /// Whether a new frame can replace the one that waits for the display.
+    mailbox: bool,
     cursor: Cursor,
     cursor_hidden: bool,
     access: accesskit_winit::Adapter,
@@ -280,6 +286,10 @@ struct Parked {
     gpu: Gpu,
     config: wgpu::SurfaceConfiguration,
     renderer: Option<Renderer>,
+}
+
+fn present_mode(vsync: bool) -> wgpu::PresentMode {
+    if vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync }
 }
 
 fn round_corners(window: &Window, caps: &wgpu::SurfaceCapabilities, config: &mut wgpu::SurfaceConfiguration, radius: f32) -> f32 {
@@ -321,6 +331,8 @@ fn a_press_does_not_outlive_its_window() {
 
 /// A window shows the same frame at most this long, should the system have lost it unnoticed.
 const SHOWN_FOR: Duration = Duration::from_secs(5);
+/// Frames that may wait for the display.
+const FRAME_QUEUE: u32 = 2;
 /// Shortest time between frames that nothing paces, neither the GPU surface nor a known display.
 const UNPACED_INTERVAL: Duration = Duration::from_micros(16666);
 
@@ -651,11 +663,10 @@ impl<A: App> Host<A> {
             .ok_or("the surface is not supported by the adapter")?;
         config.format = format;
         let cpu = cfg!(windows) && self.ctx.paint.software;
-        config.present_mode =
-            if o.vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
+        config.present_mode = present_mode(o.vsync);
         // With one frame, the processor and the graphics card take turns, and both have to be done
         // within a single refresh. That is 8 ms at 120 Hz, and a miss halves the rate.
-        config.desired_maximum_frame_latency = 2;
+        config.desired_maximum_frame_latency = FRAME_QUEUE;
         let corner = round_corners(&window, &caps, &mut config, self.app.corner_radius());
         if !cpu { surface.configure(&gpu.device, &config); }
         let renderer = (!cpu).then(|| Renderer::new(&gpu, format));
@@ -665,7 +676,8 @@ impl<A: App> Host<A> {
         let settled_scale = window.scale_factor().max(0.25);
         let settled_monitor = monitor_key(&window);
         let settled_size = window.inner_size();
-        Ok(Live { window, gpu, surface, config, renderer, raster, corner, cursor: Cursor::Default, cursor_hidden: false, access, ime: None, settled_scale, settled_monitor, settled_size, pending_monitor: None })
+        let mailbox = caps.present_modes.contains(&wgpu::PresentMode::Mailbox);
+        Ok(Live { window, gpu, surface, config, renderer, raster, corner, mailbox, cursor: Cursor::Default, cursor_hidden: false, access, ime: None, settled_scale, settled_monitor, settled_size, pending_monitor: None })
     }
 
     fn hide(&mut self, el: &ActiveEventLoop) {
@@ -709,7 +721,8 @@ impl<A: App> Host<A> {
                 let settled_scale = window.scale_factor().max(0.25);
                 let settled_monitor = monitor_key(&window);
                 let settled_size = window.inner_size();
-                self.live = Some(Live { window, gpu, surface, config, renderer, raster: None, corner, cursor: Cursor::Default, cursor_hidden: false, access, ime: None, settled_scale, settled_monitor, settled_size, pending_monitor: None });
+                let mailbox = surface.get_capabilities(&gpu.adapter).present_modes.contains(&wgpu::PresentMode::Mailbox);
+                self.live = Some(Live { window, gpu, surface, config, renderer, raster: None, corner, mailbox, cursor: Cursor::Default, cursor_hidden: false, access, ime: None, settled_scale, settled_monitor, settled_size, pending_monitor: None });
             }
             Err(e) => {
                 log::error!("the window stays hidden: {e}");
@@ -724,7 +737,16 @@ impl<A: App> Host<A> {
         if width == 0 || height == 0 {
             return;
         }
-        if (width, height) != (live.config.width, live.config.height) {
+        // A window that waits for the display with every step of a move lags behind the pointer.
+        // A new frame takes the place of the one that waits instead.
+        let (mode, queue) = if self.app.follows_window() && live.mailbox {
+            (wgpu::PresentMode::Mailbox, FRAME_QUEUE + 1)
+        } else {
+            (present_mode(self.options.vsync), FRAME_QUEUE)
+        };
+        if (width, height) != (live.config.width, live.config.height) || live.config.present_mode != mode {
+            live.config.present_mode = mode;
+            live.config.desired_maximum_frame_latency = queue;
             live.config.width = width;
             live.config.height = height;
             self.present = true;
@@ -847,7 +869,7 @@ impl<A: App> Host<A> {
             self.info.gpu = renderer.frame_stats;
             live.window.pre_present_notify();
             live.gpu.queue.present(frame);
-            self.paced = true;
+            self.paced = live.config.present_mode != wgpu::PresentMode::Mailbox;
             self.present = false;
             self.shown = now;
         } else {
@@ -1049,6 +1071,10 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             HostEvent::Wake => {
                 self.redraw = true;
                 self.app.woken(&mut self.ctx);
+                // Steps of the move itself draw their own frames.
+                if self.app.follows_window() && pointer_drag_active() && self.last.elapsed() > UNPACED_INTERVAL {
+                    self.frame();
+                }
                 self.run_commands(el);
                 return;
             }

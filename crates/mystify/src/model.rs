@@ -717,6 +717,9 @@ pub struct Extras {
     /// Readability dim overlay strength (0..=85%) applied over the custom background image.
     #[serde(default = "default_bg_dim")]
     pub custom_background_dim: u8,
+    /// The window is glass over the desktop.
+    #[serde(default)]
+    pub desktop: desktop::Preferences,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_bounds: Option<WindowBounds>,
     /// Version the listener dismissed from the sidebar update banner.

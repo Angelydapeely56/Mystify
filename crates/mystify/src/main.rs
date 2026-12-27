@@ -13,6 +13,7 @@ mod everyday;
 mod device_profiles;
 mod listening;
 mod debug_info;
+mod desktop;
 mod discover;
 mod display;
 mod dj;
@@ -577,6 +578,9 @@ impl App for Mystify {
             14.
         }
     }
+    fn follows_window(&self) -> bool {
+        cfg!(windows) && self.desk.as_ref().is_some_and(|d| d.extra.desktop.on)
+    }
     fn minimized_interval(&self) -> Option<Duration> {
         let ms = if self.desk.as_ref().is_some_and(Desk::remote_ab_active) {
             125
@@ -1085,6 +1089,7 @@ struct Desk {
     pending: Option<changes::Undo>,
     art: Art,
     movie: playback::Movie,
+    desktop: desktop::Desktop,
     mixer: mixer::Mixer,
     updater: updater::Updater,
     news: Option<updater::News>,
