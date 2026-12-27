@@ -1317,7 +1317,7 @@ impl Art {
                 break;
             };
             let e = self.images.remove(&key).unwrap();
-            self.bytes -= e.bytes;
+            self.bytes = self.bytes.saturating_sub(e.bytes);
             ctx.remove_image(e.id);
             if let Some(blur) = e.blur {
                 ctx.remove_image(blur);
