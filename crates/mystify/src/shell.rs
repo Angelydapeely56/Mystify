@@ -359,12 +359,21 @@ impl Desk {
             .as_ref()
             .and_then(|t| t.color.or_else(|| self.art.color(&t.art)));
         let hint = p.as_deref().and_then(Page::color);
-        let wall = self
+        let album = self
             .audio
             .now_playing
             .as_ref()
             .map(|t| &t.art)
-            .filter(|a| !a.sources.is_empty())
+            .filter(|a| !a.sources.is_empty());
+        let animate = self.extra.animate_album_background && album.is_some() && !self.extra.plain && !self.has_background();
+        let motion = if !animate {
+            WallpaperMotion::Off
+        } else if self.audio.is_playing() {
+            WallpaperMotion::Playing
+        } else {
+            WallpaperMotion::Paused
+        };
+        let wall = album
             .or_else(|| match p.as_deref() {
                 Some(Page::Home(h)) => h
                     .sections
@@ -384,6 +393,7 @@ impl Desk {
             g,
             hint.or(color).unwrap_or(0x9a60ac),
             self.look.light,
+            motion,
         );
     }
     pub fn shell(&mut self, ctx: &mut Context, g: ImageId) {

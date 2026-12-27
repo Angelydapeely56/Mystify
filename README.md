@@ -72,6 +72,8 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
 Open **Settings → Appearance → New theme** to customize colors, fonts, spacing, and corners with a live preview, or drop a shared theme file directly onto the window. Both layouts support custom backgrounds, on Windows **Desktop behind the glass** turns the window into glass over your desktop, and **Automatic themes** lets you schedule day/night presets or follow Windows.
 
+In **Liquid Glass**, turn on **Settings → Appearance → Animate album background** to let the blurred cover drift slowly as music plays. The switch appears when your theme shows album artwork and **Settings → Performance → Blurred artwork** is on. Motion pauses when you pause playback, switch away from Mystify, or enable **Reduce motion** or **Energy saver**.
+
 <p align="center">
   <img src="docs/images/spotify.webp" alt="Album view in the flat Mystify layout">
 </p>

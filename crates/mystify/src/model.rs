@@ -733,6 +733,7 @@ pub struct Extras {
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub dismissed_update: String,
     pub plain: bool,
+    pub animate_album_background: bool,
     pub output: Option<String>,
     pub audio_quality: AudioQuality,
     pub download_quality: AudioQuality,

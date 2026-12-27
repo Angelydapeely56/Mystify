@@ -100,6 +100,13 @@ impl CustomTheme {
     pub fn has_custom_bg(&self) -> bool {
         self.bg_top.is_some() || self.bg_bottom.is_some()
     }
+    /// Opaque theme colors cover the album unless CSS explicitly blends it in.
+    pub fn artwork_opacity(&self) -> f32 {
+        let solid = self.has_custom_bg()
+            && self.bg_top.is_none_or(|c| c.a >= 0.99)
+            && self.bg_bottom.is_none_or(|c| c.a >= 0.99);
+        self.wallpaper_opacity.unwrap_or(if solid { 0. } else { 1. }).clamp(0., 1.)
+    }
     /// Colors of the Spotify desktop app.
     fn spotify() -> Self {
         let gray = |hex| Some(Color::hex(hex));
@@ -1512,6 +1519,16 @@ mod tests {
 
     fn approx(a: f32, b: f32) -> bool {
         (a - b).abs() < 0.02
+    }
+
+    #[test]
+    fn artwork_opacity_respects_solid_themes_and_css_overrides() {
+        let mut theme = CustomTheme::default();
+        assert_eq!(theme.artwork_opacity(), 1.);
+        theme.bg_top = Some(Color::BLACK);
+        assert_eq!(theme.artwork_opacity(), 0.);
+        theme.wallpaper_opacity = Some(0.25);
+        assert_eq!(theme.artwork_opacity(), 0.25);
     }
 
     #[test]

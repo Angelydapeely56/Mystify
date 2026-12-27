@@ -624,6 +624,18 @@ impl Desk {
                 text(ui, a, tr("Theme"), 15., Weight::Semibold, WHITE);
                 right(ui, a, &this.theme_name(), 14., Weight::Medium, MUTED);
                 this.theme_settings(ui);
+                if !css::spotify()
+                    && this.extra.graphics != Graphics::Off
+                    && !this.extra.plain
+                    && !this.has_background()
+                    && css::active().artwork_opacity() > 0.001
+                {
+                    if this.setting_switch(ui, tr("Animate album background"), this.extra.animate_album_background) {
+                        this.extra.animate_album_background ^= true;
+                        this.save();
+                    }
+                    setting_hint(ui, tr("Requires Blurred artwork in Performance. May increase GPU usage during playback."));
+                }
                 ui.space(4.);
                 this.zoom_level(ui);
                 // The bar of the other version always reaches over the whole window.
@@ -1201,6 +1213,15 @@ fn cache_limit_index(mb: u64) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn album_animation_is_opt_in_and_persists() {
+        let mut extra: Extras = serde_json::from_str("{}").unwrap();
+        assert!(!extra.animate_album_background);
+        extra.animate_album_background = true;
+        let saved = serde_json::to_vec(&extra).unwrap();
+        assert!(serde_json::from_slice::<Extras>(&saved).unwrap().animate_album_background);
+    }
 
     #[test]
     fn settings_tabs_have_unique_labels_and_default_to_general() {
