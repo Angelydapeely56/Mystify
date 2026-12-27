@@ -328,8 +328,8 @@ impl Desk {
                     .tracking()
                     .scale(0.52)
                     .width(b.width())
-                    .tint(WHITE)
-                    .track_color(Color::white(0.18)),
+                    .tint(text_color())
+                    .track_color(tone(0.18)),
             )
         });
         ui.ctx.access_label(r.id, tr("Seek"));
@@ -482,8 +482,8 @@ impl Desk {
                         Slider::new(&mut v, 0.0..=1.0)
                             .scale(0.59)
                             .width(b.width())
-                            .tint(WHITE)
-                            .track_color(Color::white(0.18)),
+                            .tint(text_color())
+                            .track_color(tone(0.18)),
                     )
                 });
                 ui.ctx.access_label(r.id, tr("Volume"));
@@ -694,7 +694,7 @@ impl Desk {
         }
         self.v.right_targets.push((a, Menu::track(t.clone(), None)));
         let (r, h) = hit(ui, "title", top, name(&t));
-        text(ui, top, name(&t), size, Weight::Semibold, WHITE.lerp(accent_color(), h));
+        text(ui, top, name(&t), size, Weight::Semibold, text_color().lerp(accent_color(), h));
         if r.clicked() && !self.open_song_release(&t) {
             self.expand_player()
         }
@@ -1258,7 +1258,7 @@ impl Desk {
                 }
                 return;
             }
-            ui.painter().fill(b, 12., Color::white(0.085 * h));
+            ui.painter().fill(b, 12., tone(0.085 * h));
             self.cover(ui, sub(b, 4., 5., 38., 38.), &t.art, false, Icon::Music);
             text(
                 ui,

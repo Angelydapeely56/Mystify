@@ -78,6 +78,10 @@ impl Look {
         ctx.theme.flat = css::spotify().then(|| css::active().popup.unwrap_or(Color::hex(0x282828)));
     }
 }
+/// What marks a surface on the panel: white, or black in a light theme.
+pub fn tone(alpha: f32) -> Color {
+    if css::light() { Color::black(alpha * 0.8) } else { Color::white(alpha) }
+}
 pub fn glow(ctx: &mut Context) -> ImageId {
     const N: usize = 128;
     let mut pixels = Vec::with_capacity(N * N * 4);
@@ -372,9 +376,9 @@ pub const EXPLICIT_BADGE_ADVANCE: f32 = 17.;
 /// horizontal offset for the following text.
 pub fn explicit_badge(ui: &mut Ui, a: Rect) -> f32 {
     let badge = rect(a.left(), a.center().y - 6.5, 13., 13.);
-    ui.painter().fill(badge, 3., Color::white(0.16));
+    ui.painter().fill(badge, 3., tone(0.16));
     let l = ui.layout_text("E", &TextStyle::new(8.5).weight(Weight::Bold));
-    ui.painter().text(badge.center() - l.size * 0.5 + vec2(0., 0.3), &l, Color::white(0.78));
+    ui.painter().text(badge.center() - l.size * 0.5 + vec2(0., 0.3), &l, tone(0.78));
     EXPLICIT_BADGE_ADVANCE
 }
 
@@ -636,16 +640,16 @@ pub fn surface(ui: &mut Ui, a: Rect, r: f32, t: f32) {
     let op = theme.surface_opacity.unwrap_or(1.0);
     let top = theme
         .surface_bg
-        .unwrap_or_else(|| Color::white(0.105 + t * 0.082))
+        .unwrap_or_else(|| tone(0.105 + t * 0.082))
         .fade(op);
     let bottom = theme
         .surface_bg_bottom
         .or(theme.surface_bg)
-        .unwrap_or_else(|| Color::white(0.05 + t * 0.07))
+        .unwrap_or_else(|| tone(0.05 + t * 0.07))
         .fade(op);
     let border = theme
         .surface_border
-        .unwrap_or_else(|| Color::white(0.105 + t * 0.10))
+        .unwrap_or_else(|| tone(0.105 + t * 0.10))
         .fade(op);
     let mut p = ui.painter();
     p.gradient(a, r, top, bottom, vec2(0.4, 1.));
@@ -726,7 +730,7 @@ pub fn icon_hover(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, on
     } else if let Some(hbg) = theme.icon_hover_bg {
         p.fill(b, Corner::Capsule, hbg.fade((h * 0.6 + t * 0.55).min(1.0)));
     } else {
-        p.fill(b, Corner::Capsule, Color::white(h * 0.115 + t * 0.065));
+        p.fill(b, Corner::Capsule, tone(h * 0.115 + t * 0.065));
     }
     let side = a.width().min(a.height());
     let size = match i {
@@ -820,17 +824,17 @@ pub fn pill(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, i: Option<Icon>, on: 
     let c = fg_normal.lerp(fg_active, t).fade(op);
     let base_top = theme
         .button_bg
-        .unwrap_or_else(|| Color::white(0.13 + h * 0.1));
+        .unwrap_or_else(|| tone(0.13 + h * 0.1));
     let base_bottom = theme
         .button_bg_bottom
         .or(theme.button_bg)
-        .unwrap_or_else(|| Color::white(0.065 + h * 0.08));
+        .unwrap_or_else(|| tone(0.065 + h * 0.08));
     let (norm_top, norm_bottom) = if let Some(hov) = theme.button_hover_bg {
         (base_top.lerp(hov, h), base_bottom.lerp(hov, h))
     } else if theme.button_bg.is_some() {
         (
-            base_top.lerp(Color::white(base_top.a), h * 0.18),
-            base_bottom.lerp(Color::white(base_bottom.a), h * 0.18),
+            base_top.lerp(tone(base_top.a), h * 0.18),
+            base_bottom.lerp(tone(base_bottom.a), h * 0.18),
         )
     } else {
         (base_top, base_bottom)
@@ -842,7 +846,7 @@ pub fn pill(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, i: Option<Icon>, on: 
         .unwrap_or(Color::hex(0xd8ceff));
     let border = theme
         .button_border
-        .unwrap_or_else(|| Color::white(0.13 + h * 0.09))
+        .unwrap_or_else(|| tone(0.13 + h * 0.09))
         .fade(op);
     let mut p = ui.painter();
     p.gradient(
@@ -989,7 +993,7 @@ pub fn chip(ui: &mut Ui, key: impl Hash, a: Rect, s: &str, size: f32, on: bool) 
     let (r, h) = hit(ui, key, a, s);
     let d = press(ui, &r);
     let t = ui.ctx.animate_bool(r.id.with("sel"), on, Tuning::SNAP);
-    ui.painter().fill(a.shrink(d), button_corner(), Color::white(0.09 + 0.07 * h).lerp(text_color(), t));
+    ui.painter().fill(a.shrink(d), button_corner(), tone(0.09 + 0.07 * h).lerp(text_color(), t));
     center(ui, a, s, size, Weight::Semibold, text_color().lerp(ink_color(), t));
     r.clicked()
 }
@@ -1022,7 +1026,7 @@ fn placeholder(fallback: Icon) -> (u32, u32) {
     }
 }
 pub fn folder_art(ui: &mut Ui, a: Rect) {
-    ui.painter().fill(a, cover_radius(a.width()), Color::white(0.1));
+    ui.painter().fill(a, cover_radius(a.width()), tone(0.1));
     ui.painter().icon(a.center(), a.width() * 0.44, Icon::Folder, accent_color())
 }
 pub fn spinner(ui: &mut Ui, mid: Vec2, alpha: f32) {
@@ -1035,7 +1039,7 @@ pub fn spinner(ui: &mut Ui, mid: Vec2, alpha: f32) {
             mid + d * 9.,
             mid + d * 16.,
             3.5,
-            Color::white(alpha * (1. - ((tick + 12 - i) % 12) as f32 * 0.073)),
+            tone(alpha * (1. - ((tick + 12 - i) % 12) as f32 * 0.073)),
         )
     }
     ui.ctx.request_repaint_after(Duration::from_millis(75));
@@ -1050,7 +1054,7 @@ pub fn sized_spinner(ui: &mut Ui, mid: Vec2, alpha: f32, radius: f32) {
             mid + d * (radius * 0.5625),
             mid + d * radius,
             3.5 * radius / 16.,
-            Color::white(alpha * (1. - ((tick + 12 - i) % 12) as f32 * 0.073)),
+            tone(alpha * (1. - ((tick + 12 - i) % 12) as f32 * 0.073)),
         )
     }
     ui.ctx.request_repaint_after(Duration::from_millis(75));

@@ -60,7 +60,7 @@ impl Desk {
                 let retry = row(ui, 36.);
                 let b = sub(retry, (retry.width() - 120.) * 0.5, 0., 120., 32.);
                 let (r, h) = hit(ui, "friends-retry", b, tr("Try again"));
-                ui.painter().fill(b, Corner::Capsule, Color::white(0.10 + 0.08 * h));
+                ui.painter().fill(b, Corner::Capsule, tone(0.10 + 0.08 * h));
                 center(ui, b, tr("Try again"), 12.5, Weight::Semibold, WHITE);
                 if r.clicked() {
                     self.refresh_friends(true);
@@ -93,7 +93,7 @@ impl Desk {
         let a = row(ui, 68.);
         let row_hovered = ui.ctx.input.pointer.is_some_and(|p| a.contains(p));
         if row_hovered {
-            ui.painter().fill(a, 10., Color::white(0.045));
+            ui.painter().fill(a, 10., tone(0.045));
         }
 
         // Circular avatar on the left (42x42) -> opens friend's profile.

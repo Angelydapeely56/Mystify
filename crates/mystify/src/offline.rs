@@ -423,7 +423,7 @@ impl Desk {
                 right(ui, inner, &count, 13., Weight::Semibold, WHITE);
             }
             let track = rect(inner.left(), a.top() + 38., inner.width(), 4.);
-            ui.painter().fill(track, Corner::Capsule, Color::white(0.11));
+            ui.painter().fill(track, Corner::Capsule, tone(0.11));
             let w = track.width() * bar;
             if w > 0.5 {
                 let fill = rect(track.left(), track.top(), w.max(4.), track.height());

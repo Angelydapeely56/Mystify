@@ -948,7 +948,7 @@ impl Desk {
         ui.painter().fill(
             b,
             if flat { 8. } else { 14. },
-            Color::white(if open { 0.11 } else { 0.06 } + 0.06 * h),
+            tone(if open { 0.11 } else { 0.06 } + 0.06 * h),
         );
         let pic = sub(b, 8., 8., 48., 48.);
         self.cover(ui, pic, &artist.art, true, Icon::User);
@@ -963,7 +963,7 @@ impl Desk {
             chev_c,
             16.,
             if open { Icon::ChevronDown } else { Icon::ChevronRight },
-            muted_color().lerp(WHITE, h),
+            muted_color().lerp(text_color(), h),
         );
         let active = self.audio.is_context_active(&ctx_uri) && self.audio.is_playing();
         let play_clicked = play(ui, ("artist-liked-play", &artist.uri), play_r, active, false);
@@ -1033,11 +1033,11 @@ impl Desk {
             let (r, _) = hit(ui, ("episode", &e.uri), b, &e.name);
             let on = self.current(&e.uri);
             let h = ui.ctx.animate_bool(r.id.with("inside"), r.hovered || self.over(ui, b), Tuning::SNAP);
-            ui.painter().fill(b, 14., Color::white(0.075 * h).lerp(accent_color().fade(0.13), on as u8 as f32));
+            ui.painter().fill(b, 14., tone(0.075 * h).lerp(accent_color().fade(0.13), on as u8 as f32));
             self.highlight_song(ui, t, i, b);
             self.cover(ui, sub(b, 8., 7., 52., 52.), &e.art, false, Icon::Mic);
             let w = b.width() - 76. - 64.;
-            text(ui, sub(b, 76., 12., w, 22.), &e.name, 15., Weight::Semibold, if on { accent_color() } else { WHITE });
+            text(ui, sub(b, 76., 12., w, 22.), &e.name, 15., Weight::Semibold, if on { accent_color() } else { text_color() });
             text(ui, sub(b, 76., 35., w, 20.), &self.episode_facts(e), 13., Weight::Regular, MUTED);
             let old = ui.opacity;
             if !on {
@@ -1448,7 +1448,7 @@ impl Desk {
                 text(ui, a, label, 12.5, Weight::Regular, WHITE);
                 if h > 0.01 {
                     let ly = a.center().y + 12.5 * 0.52 + 1.;
-                    ui.painter().line(vec2(x, ly), vec2(x + tw, ly), 1.2, WHITE.fade(h));
+                    ui.painter().line(vec2(x, ly), vec2(x + tw, ly), 1.2, text_color().fade(h));
                 }
                 if r.clicked() {
                     open_people = Some(match kind {
@@ -1776,7 +1776,7 @@ impl Desk {
         let z = if tall { b.height() - 96. } else { 96. };
         let art = sub(b, 16., 16., z, z);
         self.card(ui, "best", b, c, self.card_target(c), (art, c.round), |d, ui, r, h| {
-            ui.painter().fill(b, 20., Color::white(0.07 + 0.05 * h));
+            ui.painter().fill(b, 20., tone(0.07 + 0.05 * h));
             d.cover(ui, art, &c.art, c.round, fallback(c));
             let (x, y, w) = if tall { (16., z + 24., b.width() - 32. - 52. * h) } else { (132., 34., b.width() - 148. - 60. * h) };
             text(ui, sub(b, x, y, w, 30.), item_title(&c.uri, &c.title), 22., Weight::Bold, WHITE);
@@ -1818,7 +1818,7 @@ impl Desk {
         self.card(ui, key, b, c, menu, (art, c.round), |d, ui, r, h| {
             let (down, flat) = (press(ui, r), css::spotify());
             if flat {
-                ui.painter().fill(b.expand(12.), 6., Color::white(0.08 * h))
+                ui.painter().fill(b.expand(12.), 6., tone(0.08 * h))
             }
             let (size, weight, small) = if flat { (14.5, Weight::Regular, 12.5) } else { (14.5, Weight::Semibold, 13.) };
             d.cover(ui, art.shrink(down * 2.), &c.art, c.round, fallback(c));
@@ -1829,7 +1829,7 @@ impl Desk {
                 center(ui, badge, label, 11.5, Weight::Bold, Color::BLACK);
             }
             let on = d.audio.is_context_active(&c.uri);
-            text(ui, sub(b, 1., w + 7., w - 2., 21.), item_title(&c.uri, &c.title), size, weight, if on { accent_color() } else { WHITE });
+            text(ui, sub(b, 1., w + 7., w - 2., 21.), item_title(&c.uri, &c.title), size, weight, if on { accent_color() } else { text_color() });
             text(ui, sub(b, 1., w + 27., w - 2., 19.), &i18n::subtitle(&strip_html(&c.subtitle)), small, Weight::Regular, MUTED);
             let z = (w * 0.26).clamp(36., 48.);
             let shown = h.max(d.plays(c));
@@ -1844,7 +1844,7 @@ impl Desk {
         let flat = css::spotify();
         let art = if flat { sub(b, 0., 0., b.height(), b.height()) } else { sub(b, 4., 4., ENTRY - 8., ENTRY - 8.) };
         self.card(ui, ("entry", n, &c.uri), b, c, self.card_target(c), (art, false), |d, ui, r, h| {
-            ui.painter().fill(b, if flat { 4. } else { 10. }, Color::white(if flat { 0.1 + 0.1 * h } else { 0.07 + 0.06 * h }));
+            ui.painter().fill(b, if flat { 4. } else { 10. }, tone(if flat { 0.1 + 0.1 * h } else { 0.07 + 0.06 * h }));
             // Square for artists too, so a grid of these keeps one left edge.
             d.cover(ui, art, &c.art, false, fallback(c));
             let w = b.width() - 82. - 44. * h.max(on as u8 as f32);
@@ -1852,7 +1852,7 @@ impl Desk {
             let line = !flat || matches!(d.route, Route::Recents(_));
             let (x, y, weight) = (if flat { 76. } else { 72. }, if line { 10. } else { 21. }, if flat { Weight::Bold } else { Weight::Semibold });
             let w = w + 72. - x;
-            text(ui, sub(b, x, y, w, 22.), item_title(&c.uri, &c.title), if flat { 12.5 } else { 15. }, weight, if on { accent_color() } else { WHITE });
+            text(ui, sub(b, x, y, w, 22.), item_title(&c.uri, &c.title), if flat { 12.5 } else { 15. }, weight, if on { accent_color() } else { text_color() });
             if line {
                 text(ui, sub(b, x, 33., w, 19.), &i18n::subtitle(&strip_html(&c.subtitle)), if flat { 11.5 } else { 13. }, Weight::Regular, MUTED)
             }
@@ -2040,7 +2040,7 @@ impl Desk {
         let all_w = ui.ctx.measure(all_label, 12.5, Weight::Semibold).x + 12.;
         let all_rect = sub(head, head.width() - all_w, if subtitle.is_some() { 12. } else { 4. }, all_w, 28.);
         let (all_hit, all_hover) = hit(ui, ("strip-all", title), all_rect, all_label);
-        text(ui, all_rect, all_label, 12.5, Weight::Semibold, MUTED.lerp(WHITE, all_hover));
+        text(ui, all_rect, all_label, 12.5, Weight::Semibold, MUTED.lerp(text_color(), all_hover));
         let mut open_all = false;
         if all_hit.clicked() {
             open_all = true;
@@ -2125,7 +2125,7 @@ impl Desk {
             }
             return;
         }
-        let c = if on { PINK.fade(0.86 + 0.14 * h) } else { muted_color().lerp(WHITE, h).fade(shown.max(h)) };
+        let c = if on { PINK.fade(0.86 + 0.14 * h) } else { muted_color().lerp(text_color(), h).fade(shown.max(h)) };
         let d = press(ui, &r);
         ui.painter().icon(a.center(), 17. + h - d * 2., Icon::Heart, c);
         if r.clicked() {

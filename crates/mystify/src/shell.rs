@@ -724,7 +724,7 @@ impl Desk {
         let layer = ctx.layer(Id::new("library-peek"), Order::Bar);
         let mid_y = (top + bottom) * 0.5;
         let pill = Rect::from_center_size(vec2(5.5, mid_y), vec2(3., 56.));
-        ctx.painter(layer, ctx.screen).fill(pill, Corner::Capsule, Color::white(0.24 * hidden));
+        ctx.painter(layer, ctx.screen).fill(pill, Corner::Capsule, tone(0.24 * hidden));
     }
     /// The drag handle between the page and the right side panel.
     pub fn inspector_edge(&mut self, ctx: &mut Context, panel: Rect, r: Option<Response>, room: f32) {
@@ -736,7 +736,7 @@ impl Desk {
         let mut ui = Ui::new(ctx, layer, r.id, a);
         let t = ui.ctx.animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
         let line = Rect::from_center_size(vec2(panel.left() - gap * 0.5, a.center().y), vec2(3., (a.height() - 2. * self.look.radius).max(24.)));
-        ui.painter().fill(line, Corner::Capsule, Color::white(0.32 * t));
+        ui.painter().fill(line, Corner::Capsule, tone(0.32 * t));
         ui.focus_ring(r.id, line, 5.);
         if let Some(n) = ui.access(r.id, rust_glass::accessibility::Role::Slider, a) {
             let max = room.min(INSPECTOR_MAX).max(INSPECTOR_MIN);
@@ -803,7 +803,7 @@ impl Desk {
         let mut ui = Ui::new(ctx, layer, r.id, a);
         let t = ui.ctx.animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
         let line = Rect::from_center_size(vec2(shelf.right() + gap * 0.5, a.center().y), vec2(3., a.height() - 2. * self.look.radius));
-        ui.painter().fill(line, Corner::Capsule, Color::white(0.32 * t));
+        ui.painter().fill(line, Corner::Capsule, tone(0.32 * t));
         ui.focus_ring(r.id, line, 5.);
         if let Some(p) = r.pointer.filter(|_| r.hovered && self.v.rail) {
             beside(&mut ui, r.id, Rect::from_center_size(vec2(line.right(), p.y), Vec2::ZERO), tr("Open library"))
@@ -1213,7 +1213,7 @@ impl Desk {
                         let (r, _) = hit(ui, ("recent", &item.uri), b, title);
                         let inside = ui.ctx.input.pointer.is_some_and(|p| b.contains(p) && ui.clip.contains(p));
                         let h = ui.ctx.animate_bool(r.id.with("inside"), inside, Tuning::SNAP);
-                        ui.painter().fill(b, 12., Color::white(0.08 * h));
+                        ui.painter().fill(b, 12., tone(0.08 * h));
                         let person = item.uri.starts_with("spotify:user:");
                         let round = item.kind == EntityKind::Artist || person || item.uri.starts_with("spotify:author:");
                         let art = sub(b, 6., 6., 40., 40.);
@@ -1259,7 +1259,7 @@ impl Desk {
         for (i, ic, label, on) in [(0., Icon::ChevronLeft, "Back", !self.v.past.is_empty()), (1., Icon::ChevronRight, "Forward", !self.v.forward.is_empty())] {
             let b = sub(a, i * w, 0., w, a.height());
             if !on {
-                ui.painter().icon(b.center(), 19., ic, Color::white(0.26))
+                ui.painter().icon(b.center(), 19., ic, tone(0.26))
             } else if icon(ui, label, b, ic, tr(label), false) {
                 if i == 0. { self.history_back() } else { self.history_forward() }
             }
@@ -1274,7 +1274,7 @@ impl Desk {
         };
         self.cover(ui, a, &art, true, Icon::User);
         let on = self.route == Route::Settings;
-        ui.painter().stroke(a.expand(2.), Corner::Capsule, 1.5, Color::white(h * 0.8).lerp(accent_color(), on as u8 as f32));
+        ui.painter().stroke(a.expand(2.), Corner::Capsule, 1.5, tone(h * 0.8).lerp(accent_color(), on as u8 as f32));
         if r.hovered && self.v.rail {
             beside(ui, r.id, a, tr("Profile and settings"))
         } else if r.hovered {

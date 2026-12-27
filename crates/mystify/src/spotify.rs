@@ -30,10 +30,15 @@ pub fn head_cover(w: f32) -> f32 {
     // of the layout (the window supplies the larger interface points).
     if w < 600. { 115. } else if w < 860. { 162. } else { 208. }
 }
-fn slab(id: &str, a: Rect, radius: f32, has_bg: bool) -> Panel {
-    let tint = if has_bg { panel_color().fade(0.70) } else { panel_color() };
-    let plain = Material { tint: Some(tint), shadow: 0., ..Material::REGULAR };
-    Panel::new(id, a).padding(0.).corner(radius).material(plain)
+/// A panel that `face` paints, since flat glass is opaque and has small corners.
+fn slab(id: &str, a: Rect) -> Panel {
+    let clear = Material { tint: None, shadow: 0., glass_tint_response: 0., ..Material::REGULAR };
+    Panel::new(id, a).padding(0.).material(clear)
+}
+fn face(ui: &mut Ui, a: Rect, radius: f32, has_bg: bool) {
+    let mut p = ui.painter();
+    p.fill(a, radius, panel_color().fade(if has_bg { 0.7 } else { 1. }));
+    outline(&mut p, a, radius, 1.);
 }
 
 /// The line that a theme draws around panels.
@@ -157,9 +162,9 @@ impl Desk {
         if expand < 0.999 {
             self.top_bar(ctx, rect(0., strip, s.width(), TOP), 1. - expand);
             if !full_page && !auto_hide {
-                slab("library", shelf, t.radius, has_bg).presence(1. - expand).show(ctx, |ui| {
+                slab("library", shelf).presence(1. - expand).show(ctx, |ui| {
                     ui.clip = ui.clip.intersect(shelf);
-                    outline(&mut ui.painter(), shelf, t.radius, 1.);
+                    face(ui, shelf, t.radius, has_bg);
                     if fold > 0.5 { self.spotify_rail(ui) } else { self.spotify_shelf(ui) }
                 });
                 self.library_edge(ctx, shelf, edge, room);
@@ -216,15 +221,15 @@ impl Desk {
                 let r = ctx.interact(Id::new("mix-resize"), handle, s, layer, Sense::Drag);
                 if r.hovered || r.held {
                     ctx.cursor = rust_glass::context::Cursor::ResizeHorizontal;
-                    ctx.painter(layer, s).fill(handle.shrink2(vec2((gap - 3.) / 2., 8.)), 2., Color::white(0.38));
+                    ctx.painter(layer, s).fill(handle.shrink2(vec2((gap - 3.) / 2., 8.)), 2., tone(0.38));
                 }
                 if r.held && !r.pressed {
                     self.mixer.panel_width = Some((panel_w - r.delta.x).clamp(296., max_mix));
                 }
             }
-            slab("mix-panel", mix_rect, t.radius, has_bg).presence(mix_t).padding(0.).show(ctx, |ui| {
+            slab("mix-panel", mix_rect).presence(mix_t).padding(0.).show(ctx, |ui| {
                 ui.clip = ui.clip.intersect(mix_rect);
-                outline(&mut ui.painter(), mix_rect, t.radius, 1.);
+                face(ui, mix_rect, t.radius, has_bg);
                 self.spotify_mix_editor(ui);
             });
         }
@@ -233,7 +238,7 @@ impl Desk {
             region(ctx, "player", bar, |ui| {
                 ui.opacity = 1. - expand;
                 if has_bg {
-                    ui.painter().fill(bar, 0., Color::black(0.38));
+                    ui.painter().fill(bar, 0., css::active().bg_top.unwrap_or(Color::BLACK).fade(0.38));
                 }
                 if theme.parts.get(Part::PlayerFrame) == 1 {
                     let a = player_frame(bar, gap, player_top);
@@ -250,8 +255,8 @@ impl Desk {
             self.stage(ctx, Rect { min: vec2(SIDE, strip + 16.), max: vec2(right - SIDE, s.bottom() - 16.) }, expand)
         }
         if pane > 0.001 && !mix_editor {
-            slab("inspector", side, t.radius, has_bg).show(ctx, |ui| {
-                outline(&mut ui.painter(), side, t.radius, 1.);
+            slab("inspector", side).show(ctx, |ui| {
+                face(ui, side, t.radius, has_bg);
                 self.side_panel(ui)
             });
         }
@@ -362,7 +367,8 @@ impl Desk {
         };
         let mut channel = |n: u8, v: f32| ctx.animate(Id::new(("page-tint", n)), v, Tuning::SMOOTH);
         let tint = Color::rgb(channel(0, tint.r), channel(1, tint.g), channel(2, tint.b));
-        let kept = css::active().page_tint.unwrap_or(1.);
+        // Dark text needs a pale one.
+        let kept = css::active().page_tint.unwrap_or(1.) * if css::light() { 0.4 } else { 1. };
         let tint = panel_color().lerp(tint, kept);
         let scrolled = self.v.page_scroll;
         let panel_alpha = shown * if self.has_background() { 0.68 } else { 1. };
@@ -392,6 +398,8 @@ impl Desk {
                 let header = SIDE + 6. + head_cover(a.width() - 2. * SIDE) + 22.;
                 shade(0., header, hover_color().lerp(Color::WHITE, 0.207), hover_color());
                 shade(header, 230., raised_color(), panel_color());
+            } else if kept <= 0. {
+                // The panel is all there is.
             } else if head > 0. {
                 shade(0., head + 1., tint, half);
                 shade(head, 233., half, panel_color())
@@ -406,7 +414,9 @@ impl Desk {
         region(ctx, "top-bar", a, |ui| {
             ui.opacity = shown;
             if has_bg {
-                ui.painter().fill(a, 0., Color::black(0.32));
+                // Up to the edge of the window, whose buttons are above it.
+                let a = Rect { min: vec2(a.left(), ui.ctx.screen.top()), max: a.max };
+                ui.painter().fill(a, 0., css::active().bg_top.unwrap_or(Color::BLACK).fade(0.32));
             }
             let w = a.width();
             self.history_buttons(ui, sub(a, 12., 16., 72., 32.));

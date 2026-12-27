@@ -215,7 +215,7 @@ fn cards(ui: &mut Ui, on: &str, columns: usize, all: &[Card]) -> Option<String> 
         let b = sub(a, (n % columns) as f32 * (w + GAP), (n / columns) as f32 * (h + GAP), w, h);
         let (r, hover) = hit(ui, ("theme", id), b, name);
         let t = ui.ctx.animate_bool(r.id.with("on"), on == id, Tuning::SNAP);
-        ui.painter().fill(b, 12., Color::white(0.05 + 0.05 * hover));
+        ui.painter().fill(b, 12., tone(0.05 + 0.05 * hover));
         ui.painter().stroke(b, 12., 2., accent_color().fade(t.max(hover * 0.5)));
         let pic = sub(b, 8., 8., w - 16., (w - 16.) * 0.52);
         preview(ui, pic, colors, skin);
@@ -270,7 +270,7 @@ impl Desk {
             let a = row(ui, 56.);
             let theme = self.extra.custom_colors.theme(self.extra.skin.unwrap_or_default());
             ui.painter().gradient(a, 12., theme.bg_top.unwrap(), theme.bg_bottom.unwrap(), vec2(1., 0.));
-            ui.painter().stroke(a, 12., 1., Color::white(0.16));
+            ui.painter().stroke(a, 12., 1., tone(0.16));
             text(ui, a.shrink2(vec2(16., 0.)), tr("Gradient"), 15., Weight::Semibold, WHITE);
             let mut palette = self.extra.custom_colors;
             for (label, rgb) in [
@@ -354,8 +354,8 @@ impl Desk {
             let preview_row = row(ui, 68.);
             {
                 let mut p = ui.painter();
-                p.fill(preview_row, 12., Color::white(0.04));
-                p.stroke(preview_row, 12., 1., Color::white(0.09));
+                p.fill(preview_row, 12., tone(0.04));
+                p.stroke(preview_row, 12., 1., tone(0.09));
             }
             let thumb = sub(preview_row, 8., 8., 96., 52.);
             let art = custom_background_art(&path);

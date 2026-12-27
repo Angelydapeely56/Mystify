@@ -226,6 +226,7 @@ thread_local! {
     static ACTIVE_THEME: RefCell<CustomTheme> = RefCell::new(CustomTheme::default());
     /// What the listener's own file says, without the colors of the version below it.
     static OWN: Cell<CustomTheme> = Cell::new(CustomTheme::default());
+    static LIGHT: Cell<bool> = const { Cell::new(false) };
     static SKIN: Cell<Skin> = const { Cell::new(Skin::Glass) };
     static BASE: Cell<Base> = const { Cell::new(Base::Plain) };
     /// Colors set by extensions.
@@ -242,7 +243,13 @@ pub fn set_active(theme: CustomTheme) {
     if spotify() {
         theme = theme.over(CustomTheme::spotify())
     }
+    LIGHT.set(theme.bg_top.is_some_and(|c| c.luma() > 0.5));
     ACTIVE_THEME.with(|cell| *cell.borrow_mut() = theme);
+}
+
+/// Whether the theme has dark text on light surfaces.
+pub fn light() -> bool {
+    LIGHT.get()
 }
 
 /// Whether the Spotify version of the interface is drawn.
@@ -271,6 +278,7 @@ pub fn set_added(theme: CustomTheme) {
 pub fn apply_to_context(ctx: &mut Context, default_accent: Color) {
     let t = active();
     ctx.theme.accent = t.accent.unwrap_or(default_accent);
+    ctx.theme.dark = !light();
     if let Some(tint) = t.glass_tint.or(t.glass_opacity) {
         ctx.theme.glass_tint = tint.clamp(0.0, 1.0);
     }

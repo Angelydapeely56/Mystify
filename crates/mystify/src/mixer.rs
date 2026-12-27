@@ -301,15 +301,15 @@ fn mix_button(ui: &mut Ui, a: Rect, on: bool) -> bool {
     let (r, h) = hit(ui, "mix", a, tr("Mix"));
     let b = a.expand(0.7 * h - 1.7 * press(ui, &r));
     let mut p = ui.painter();
-    p.fill(b, Corner::Capsule, Color::white(0.1 + 0.08 * h));
+    p.fill(b, Corner::Capsule, tone(0.1 + 0.08 * h));
     if on {
-        p.stroke(b.expand(1.), Corner::Capsule, 3., Color::white(0.14));
-        p.stroke(b.shrink(2.), Corner::Capsule, 2., Color::white(0.68));
+        p.stroke(b.expand(1.), Corner::Capsule, 3., tone(0.14));
+        p.stroke(b.shrink(2.), Corner::Capsule, 2., tone(0.68));
     }
     for (dx, dy) in [(16., -2.), (21., 3.), (26., -4.)] {
         let x = b.left() + dx;
-        p.line(vec2(x, b.center().y - 7.), vec2(x, b.center().y + 7.), 1.2, WHITE);
-        p.fill(Rect::from_center_size(vec2(x, b.center().y + dy), vec2(4., 2.)), 0.5, WHITE);
+        p.line(vec2(x, b.center().y - 7.), vec2(x, b.center().y + 7.), 1.2, text_color());
+        p.fill(Rect::from_center_size(vec2(x, b.center().y + dy), vec2(4., 2.)), 0.5, text_color());
     }
     center(ui, sub(b, 23., 0., b.width() - 23., b.height()), tr("Mix"), 14., Weight::Semibold, WHITE);
     r.clicked()

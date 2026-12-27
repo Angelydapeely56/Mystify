@@ -389,8 +389,8 @@ impl Desk {
             let c = sub(b, n as f32 * (cell + 4.), 0., cell, 48.);
             let (r, h) = hit(ui, label, c, tr(label));
             let t = ui.ctx.animate_bool(r.id.with("on"), on, Tuning::SNAP);
-            let color = muted_color().lerp(WHITE, h.max(t));
-            ui.painter().fill(c, 14., Color::white(0.13 * t + 0.07 * h * (1. - t)));
+            let color = muted_color().lerp(text_color(), h.max(t));
+            ui.painter().fill(c, 14., tone(0.13 * t + 0.07 * h * (1. - t)));
             ui.painter().icon(vec2(c.center().x, c.top() + 17.), 18., i, color);
             center(ui, sub(c, 0., 27., cell, 16.), tr(label), 12., Weight::Medium, color);
             if r.clicked() {
@@ -450,9 +450,9 @@ impl Desk {
         p.stroke(card, 12., 1., accent_color().fade(0.32 + 0.18 * h));
         p.icon(vec2(card.left() + 18., card.center().y), 16., Icon::Download, accent_color());
         if ch > 0.01 {
-            p.fill(close_rect, 8., Color::white(0.12 * ch));
+            p.fill(close_rect, 8., tone(0.12 * ch));
         }
-        p.icon(close_rect.center(), 13., Icon::Close, muted_color().lerp(WHITE, ch));
+        p.icon(close_rect.center(), 13., Icon::Close, muted_color().lerp(text_color(), ch));
         drop(p);
         text(
             ui,
@@ -613,7 +613,7 @@ impl Desk {
             ui.painter().fill(
                 sub(sep, 10., 4., (sep.width() - 20.).max(1.), 1.),
                 0.5,
-                Color::white(0.10),
+                tone(0.10),
             );
             if !self.v.library_stuck
                 && ui
@@ -854,9 +854,9 @@ impl Desk {
             ui.painter().fill(c, radius, accent_color().fade(0.26));
             ui.painter().stroke(c, radius, 1.5, accent_color().fade(0.85));
         } else if dragging_songs {
-            ui.painter().fill(c, radius, accent_color().fade(0.08).lerp(Color::white(0.14), t));
+            ui.painter().fill(c, radius, accent_color().fade(0.08).lerp(tone(0.14), t));
         } else {
-            ui.painter().fill(c, radius, Color::white(0.14 * t + 0.07 * h * (1. - t)));
+            ui.painter().fill(c, radius, tone(0.14 * t + 0.07 * h * (1. - t)));
         }
         if drop_over_lib && !into_folder {
             let after = ui.ctx.input.pointer.is_some_and(|p| p.y >= c.center().y);
@@ -890,7 +890,7 @@ impl Desk {
                 }
             }
         }
-        let color = if plays { accent_color() } else { WHITE };
+        let color = if plays { accent_color() } else { text_color() };
         let line = item_line(i);
         match shape {
             Shape::Cover(z) => {
@@ -988,8 +988,8 @@ impl Desk {
         let home = sub(a, a.width() * 0.5 - 22., y, 44., 32.);
         let (r, h) = hit(ui, "Home", home, tr("Home"));
         let t = ui.ctx.animate_bool(r.id.with("on"), home_on, Tuning::SNAP);
-        ui.painter().fill(home, 12., Color::white(0.14 * t + 0.07 * h * (1. - t)));
-        ui.painter().icon(home.center(), 19., Icon::Home, muted_color().lerp(WHITE, h.max(t)));
+        ui.painter().fill(home, 12., tone(0.14 * t + 0.07 * h * (1. - t)));
+        ui.painter().icon(home.center(), 19., Icon::Home, muted_color().lerp(text_color(), h.max(t)));
         if r.hovered {
             beside(ui, r.id, home, tr("Home"))
         }
@@ -1008,12 +1008,12 @@ impl Desk {
             );
         let (mr, mh) = hit(ui, "rail-more-btn", more, tr("More"));
         let mt = ui.ctx.animate_bool(mr.id.with("on"), more_on, Tuning::SNAP);
-        ui.painter().fill(more, 12., Color::white(0.14 * mt + 0.07 * mh * (1. - mt)));
+        ui.painter().fill(more, 12., tone(0.14 * mt + 0.07 * mh * (1. - mt)));
         ui.painter().icon(
             more.center(),
             19.,
             Icon::Ellipsis,
-            muted_color().lerp(WHITE, mh.max(mt)),
+            muted_color().lerp(text_color(), mh.max(mt)),
         );
         if mr.hovered && !menu_open {
             beside(ui, mr.id, more, tr("More"))
@@ -1026,7 +1026,7 @@ impl Desk {
         ui.painter().fill(
             rect(a.center().x - 13., a.top() + y, 26., 1.),
             0.5,
-            Color::white(0.10),
+            tone(0.10),
         );
         y += 6.;
         self.dj_button(rect(-99., -99., 32., 32.));
@@ -1077,7 +1077,7 @@ impl Desk {
             let (r, h) = hit(ui, ("tile", &i.uri), b, title);
             self.v.right_targets.push((b, Menu::library_item(i)));
             folder_art(ui, sub(b, 0., 0., z, z));
-            text(ui, sub(b, 1., z + 7., z - 2., 21.), title, 14.5, Weight::Semibold, WHITE.lerp(accent_color(), h));
+            text(ui, sub(b, 1., z + 7., z - 2., 21.), title, 14.5, Weight::Semibold, text_color().lerp(accent_color(), h));
             text(ui, sub(b, 1., z + 27., z - 2., 19.), &item_line(i), 13., Weight::Regular, MUTED);
             if r.clicked() {
                 self.go(Route::Library(i.uri.clone()))
@@ -1338,7 +1338,7 @@ impl Desk {
 
     fn track_selection_bar(&mut self, ui: &mut Ui, list: &Rows) {
         let a = row(ui, 44.);
-        ui.painter().fill(a, 8., Color::white(0.06));
+        ui.painter().fill(a, 8., tone(0.06));
         let tracks = self.selected_tracks_in(list);
         let count = self.v.selected_tracks.len();
         let label = if count == 0 {
@@ -1434,7 +1434,7 @@ impl Desk {
             let a = sub(a, 0., 0., w, if flat { 32. } else { 26. });
             if flat {
                 center(ui, sub(a, 0., 0., 42., 26.), "#", size, Weight::Regular, MUTED);
-                ui.painter().fill(sub(a, 0., 31., w, 1.), 0., Color::white(0.1))
+                ui.painter().fill(sub(a, 0., 31., w, 1.), 0., tone(0.1))
             }
             text(ui, sub(a, if flat { 46. } else { text_x }, 0., cols.title_w.min(120.), 26.), tr("Title"), size, Weight::Medium, MUTED);
             if cols.tempo_w > 0. {
@@ -1529,10 +1529,10 @@ impl Desk {
                 _ => (),
             }
             if flat {
-                let base = Color::white(0.1 * play_hover);
+                let base = tone(0.1 * play_hover);
                 ui.painter().fill(b, 4., base.lerp(accent_color().fade(0.2), if picked { 1. } else { 0. }));
             } else {
-                let base = Color::white(0.075 * play_hover).lerp(accent_color().fade(0.13), if on { 1. } else { 0. });
+                let base = tone(0.075 * play_hover).lerp(accent_color().fade(0.13), if on { 1. } else { 0. });
                 ui.painter().fill(b, h * 0.24, base.lerp(accent_color().fade(0.16), if picked { 1. } else { 0. }));
             }
             self.highlight_song(ui, t, i, b);
@@ -1547,11 +1547,11 @@ impl Desk {
                     ui.painter().icon(c, 19., Icon::CheckCircle, accent_color());
                 } else {
                     let ring = Rect::from_center_size(c, Vec2::splat(18.));
-                    ui.painter().stroke(ring, Corner::Capsule, 1.6, WHITE.fade(0.4 + 0.35 * hover));
+                    ui.painter().stroke(ring, Corner::Capsule, 1.6, text_color().fade(0.4 + 0.35 * hover));
                 }
             } else if play_hover > 0.01 {
                 let glyph = if self.audio.is_playing() && self.is_here(list.uri, t, i) { Icon::Pause } else { Icon::Play };
-                ui.painter().icon(index.center(), 15., glyph, WHITE.fade(play_hover));
+                ui.painter().icon(index.center(), 15., glyph, text_color().fade(play_hover));
             }
             if on && play_hover < 0.99 && !(choosing && pickable) {
                 let old = ui.opacity;
@@ -1569,7 +1569,7 @@ impl Desk {
             let y = b.height() * 0.5;
             let title = sub(b, text_x, if artists { y - 20. } else { y - 11. }, cols.title_w, 22.);
             let (size, weight) = if flat { (14.5, Weight::Regular) } else { (14.5, Weight::Semibold) };
-            let title_color = if !available { MUTED } else if on { accent_color() } else { WHITE };
+            let title_color = if !available { MUTED } else if on { accent_color() } else { text_color() };
             text(ui, title, name, size, weight, title_color);
             let mut on_artist = false;
             if artists {
@@ -1683,9 +1683,9 @@ impl Desk {
         for (i, path) in folders.iter().enumerate() {
             let a = row(ui, 36.);
             let (_, h) = hit(ui, ("folder", i), a, path);
-            ui.painter().fill(a, 10., Color::white(0.05 * h));
+            ui.painter().fill(a, 10., tone(0.05 * h));
             ui.painter().icon(vec2(a.left() + 14., a.center().y), 17., Icon::Folder, muted_color());
-            text(ui, sub(a, 34., 0., a.width() - 76., 36.), path, 14., Weight::Regular, muted_color().lerp(WHITE, h));
+            text(ui, sub(a, 34., 0., a.width() - 76., 36.), path, 14., Weight::Regular, muted_color().lerp(text_color(), h));
             if !self.v.scanning && icon(ui, ("remove", i), sub(a, a.width() - 34., 1., 34., 34.), Icon::Close, tr("Remove folder"), false) {
                 self.forget_folder(path)
             }
@@ -1765,8 +1765,8 @@ impl Desk {
         let a = row(ui, (l.size.y + 24.).max(48.).round());
         let mut p = ui.painter();
         let theme = css::active();
-        let bg = theme.surface_bg.unwrap_or_else(|| Color::white(0.052));
-        let border = theme.surface_border.unwrap_or_else(|| Color::white(0.07));
+        let bg = theme.surface_bg.unwrap_or_else(|| tone(0.052));
+        let border = theme.surface_border.unwrap_or_else(|| tone(0.07));
         let fg = theme.text.unwrap_or(WHITE);
         let radius = theme.card_radius.unwrap_or(12.);
         p.fill(a, radius, bg.fade(theme.surface_opacity.unwrap_or(1.0)));
