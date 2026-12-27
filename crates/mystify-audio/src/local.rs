@@ -613,6 +613,8 @@ pub fn read_lyric_sidecar(audio: &Path) -> Option<(bool, Vec<u8>)> {
     drop(open_embedded_cover_file(audio)?);
     use std::io::Read;
     for (timed, ext) in [
+        (true, "ttml"),
+        (true, "TTML"),
         (false, "xml"),
         (false, "XML"),
         (true, "lrc"),
