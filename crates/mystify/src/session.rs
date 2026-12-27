@@ -1824,10 +1824,10 @@ impl Desk {
         }
         self.v.pending_play = None;
         self.v.restore = None;
-        let data = self.pages.get(&source).and_then(|page| match page.as_ref() {
+        let data = self.pages.get(&source).cloned().and_then(|page| match page.as_ref() {
             Page::List(l) => {
                 if let Route::LikedBy(artist) = &r {
-                    let likes = self.v.collection_tools.artist_likes(artist, page)?;
+                    let likes = self.v.collection_tools.artist_likes(artist, &page)?;
                     Some((likes.title(), likes.context(), likes.tracks(l)))
                 } else {
                     Some((l.title.clone(), l.uri.clone(), self.playlist_tracks_ordered(l)))
