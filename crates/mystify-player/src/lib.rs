@@ -30,6 +30,10 @@ const MAX_AUTO_SKIPS: u8 = 8;
 const BLEND_FETCH_MS: u64 = 20_000;
 const BLEND_OPEN_MS: u64 = 8_000;
 
+/// Audio around the overlap included when listening to a transition in the editor.
+pub const MIX_PREVIEW_LEAD_MS: u64 = 3_000;
+pub const MIX_PREVIEW_TAIL_MS: u64 = 1_500;
+
 /// What mixers show next to the volume of the stream.
 fn stream_title(track: &Track) -> String {
     match track.artist_names.as_str() {
@@ -158,7 +162,8 @@ pub struct PlayerState {
     pub mixing: bool,
     /// Once the bar shows B, A is still audible and its transition is editable.
     pub mixing_from: Option<(String, Blend)>,
-    /// Progress of a temporary editor audition, independent of the queue and seek bar.
+    /// Editor audition in overlap lengths, independent of the queue and seek bar.
+    /// The lead-in is negative, the overlap runs from 0 to 1, and the tail exceeds 1.
     pub mix_preview: Option<f32>,
     pub position_ms: u64,
     /// Changes on every track start, even for two occurrences of the same URI.
