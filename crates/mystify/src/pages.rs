@@ -854,6 +854,9 @@ impl Desk {
 
         // Scroll-wheel zoom and keyboard shortcuts while open.
         let set_zoom = |view: &mut ArtworkPreview, next_zoom: f32, focus: Vec2| {
+            if !next_zoom.is_finite() {
+                return false;
+            }
             let clamped = next_zoom.clamp(ARTWORK_MIN_ZOOM, ARTWORK_MAX_ZOOM);
             if (clamped - view.target_zoom).abs() > 1e-4 {
                 view.pan = artwork_zoom_around(view.pan, area, view.target_zoom, clamped, focus);
@@ -2683,19 +2686,29 @@ pub fn artwork_lightbox_side(screen: Rect) -> f32 {
 }
 
 pub fn artwork_max_pan(frame: Rect, zoom: f32) -> Vec2 {
+    if !zoom.is_finite() {
+        return Vec2::ZERO;
+    }
     let extra = (zoom - 1.0).max(0.0) * 0.5;
-    vec2(frame.width() * extra, frame.height() * extra)
+    let w = if frame.width().is_finite() { frame.width().max(0.0) } else { 0.0 };
+    let h = if frame.height().is_finite() { frame.height().max(0.0) } else { 0.0 };
+    vec2(w * extra, h * extra)
 }
 
 pub fn clamp_artwork_pan(pan: Vec2, frame: Rect, zoom: f32) -> Vec2 {
-    if zoom <= 1.0 {
+    if !zoom.is_finite() || zoom <= 1.0 {
         return Vec2::ZERO;
     }
     let lim = artwork_max_pan(frame, zoom);
-    vec2(pan.x.clamp(-lim.x, lim.x), pan.y.clamp(-lim.y, lim.y))
+    let px = if pan.x.is_finite() { pan.x } else { 0.0 };
+    let py = if pan.y.is_finite() { pan.y } else { 0.0 };
+    vec2(px.clamp(-lim.x, lim.x), py.clamp(-lim.y, lim.y))
 }
 
 pub fn artwork_zoom_around(pan: Vec2, frame: Rect, old_zoom: f32, new_zoom: f32, focus: Vec2) -> Vec2 {
+    if !old_zoom.is_finite() || !new_zoom.is_finite() {
+        return Vec2::ZERO;
+    }
     let old_z = old_zoom.max(1.0);
     let new_z = new_zoom.clamp(ARTWORK_MIN_ZOOM, ARTWORK_MAX_ZOOM);
     if new_z <= 1.0 {
@@ -2708,20 +2721,30 @@ pub fn artwork_zoom_around(pan: Vec2, frame: Rect, old_zoom: f32, new_zoom: f32,
 }
 
 pub fn artwork_uv(frame: Rect, aspect: f32, zoom: f32, pan: Vec2) -> Rect {
-    let aspect = aspect.max(0.01);
-    let ratio = (frame.width() / frame.height().max(1.0)).max(0.01);
-    let base_w = (ratio / aspect).min(1.0);
-    let base_h = (aspect / ratio).min(1.0);
-    let z = zoom.clamp(ARTWORK_MIN_ZOOM, ARTWORK_MAX_ZOOM);
+    let aspect = if aspect.is_finite() { aspect.max(0.01) } else { 1.0 };
+    let fw = if frame.width().is_finite() { frame.width().max(0.0) } else { 0.0 };
+    let fh = if frame.height().is_finite() { frame.height().max(1.0) } else { 1.0 };
+    let ratio = (fw / fh).max(0.01);
+    let base_w = (ratio / aspect).clamp(0.0, 1.0);
+    let base_h = (aspect / ratio).clamp(0.0, 1.0);
+    let z = if zoom.is_finite() {
+        zoom.clamp(ARTWORK_MIN_ZOOM, ARTWORK_MAX_ZOOM)
+    } else {
+        ARTWORK_MIN_ZOOM
+    };
     let w = base_w / z;
     let h = base_h / z;
     let clamped = clamp_artwork_pan(pan, frame, z);
-    let dx = if frame.width() > 1.0 { -clamped.x / (frame.width() * z) * base_w } else { 0.0 };
-    let dy = if frame.height() > 1.0 { -clamped.y / (frame.height() * z) * base_h } else { 0.0 };
+    let dx = if fw > 1.0 { -clamped.x / (fw * z) * base_w } else { 0.0 };
+    let dy = if fh > 1.0 { -clamped.y / (fh * z) * base_h } else { 0.0 };
     let min_x_lo = (1.0 - base_w) * 0.5;
     let min_y_lo = (1.0 - base_h) * 0.5;
-    let min_x = (0.5 - w * 0.5 + dx).clamp(min_x_lo, min_x_lo + base_w - w);
-    let min_y = (0.5 - h * 0.5 + dy).clamp(min_y_lo, min_y_lo + base_h - h);
+    // Guard against f32 rounding where `(min_lo + base) - w` dips 1 ULP below `min_lo`
+    // (which panics in `f32::clamp` with `min > max`).
+    let min_x_hi = (min_x_lo + (base_w - w).max(0.0)).max(min_x_lo);
+    let min_y_hi = (min_y_lo + (base_h - h).max(0.0)).max(min_y_lo);
+    let min_x = (0.5 - w * 0.5 + dx).clamp(min_x_lo, min_x_hi);
+    let min_y = (0.5 - h * 0.5 + dy).clamp(min_y_lo, min_y_hi);
     rect(min_x, min_y, w, h)
 }
 
@@ -2768,4 +2791,18 @@ fn artwork_preview_zoom_and_pan_stay_within_bounds() {
     let p = artwork_zoom_around(Vec2::ZERO, frame, 1.0, 2.0, vec2(400., 300.));
     assert!((p.x + 100.).abs() < 1e-4 && p.y.abs() < 1e-4);
     assert_eq!(artwork_zoom_around(p, frame, 2.0, 1.0, frame.center()), Vec2::ZERO);
+
+    // Non-square aspect/frame combinations at 1x and zoomed levels must never panic on f32 rounding (#87).
+    for aspect_i in 50..150 {
+        let aspect = aspect_i as f32 / 100.0;
+        for ratio_i in 50..150 {
+            let f = rect(0.0, 0.0, ratio_i as f32 * 4.0, 400.0);
+            for z in [1.0, 1.01, 1.35, 2.0, 3.0] {
+                let uv = artwork_uv(f, aspect, z, vec2(120.0, -80.0));
+                assert!(uv.min.x.is_finite() && uv.min.y.is_finite());
+                assert!(uv.min.x >= -1e-5 && uv.max.x <= 1.0 + 1e-5);
+                assert!(uv.min.y >= -1e-5 && uv.max.y <= 1.0 + 1e-5);
+            }
+        }
+    }
 }
