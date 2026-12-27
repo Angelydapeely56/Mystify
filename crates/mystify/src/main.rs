@@ -332,6 +332,33 @@ impl Mystify {
         if monitors.is_empty() {
             return;
         }
+        let place_on = |x: i32, y: i32| {
+            #[cfg(windows)]
+            {
+                use rust_glass::winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                use windows::Win32::{
+                    Foundation::HWND,
+                    UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER},
+                };
+                if let Ok(handle) = w.window_handle() {
+                    if let RawWindowHandle::Win32(raw) = handle.as_raw() {
+                        unsafe {
+                            let _ = SetWindowPos(
+                                HWND(raw.hwnd.get() as _),
+                                None,
+                                x,
+                                y,
+                                0,
+                                0,
+                                SWP_NOZORDER | SWP_NOSIZE | SWP_NOACTIVATE,
+                            );
+                        }
+                        return;
+                    }
+                }
+            }
+            w.set_outer_position(PhysicalPosition::new(x, y));
+        };
         let outer = w.outer_size();
         let win_w = outer.width.max(400) as i32;
         let win_h = outer.height.max(300) as i32;
@@ -351,7 +378,7 @@ impl Mystify {
                 let ms = m.size();
                 let x = mp.x + ((ms.width as i32 - win_w) / 2).max(0);
                 let y = mp.y + ((ms.height as i32 - win_h) / 2).max(0);
-                w.set_outer_position(PhysicalPosition::new(x, y));
+                place_on(x, y);
                 return;
             }
         }
@@ -374,7 +401,7 @@ impl Mystify {
                 let max_y = (mp.y + ms.height as i32 - 80).max(mp.y);
                 let cx = x.clamp(mp.x, max_x);
                 let cy = y.clamp(mp.y, max_y);
-                w.set_outer_position(PhysicalPosition::new(cx, cy));
+                place_on(cx, cy);
             }
         }
     }
