@@ -22,6 +22,9 @@
 
 Mystify puts your music, synced lyrics, queue, Friend Activity, and listening stats in one native window. Pin your library beside an album, unpin it to auto-hide on hover, resize the right panel to fit your workflow, or switch to the mini-player while you work. The interface renders directly on the GPU in Rust — with no Electron, no Chromium, and fast startup.
 
+> [!CAUTION]
+> **Security warning — do not trust random PowerShell commands:** Bots on GitHub actively spread malware by posting fake PowerShell "installers", "fixes", or one-line scripts in issues, comments, pull requests, and external links. **Mystify does not use a PowerShell installer or setup script.** Never run PowerShell commands from untrusted sources — only trust official releases, links, and instructions from the repository owner ([@Angelydapeely56](https://github.com/Angelydapeely56)) and [@Livasky](https://github.com/Livasky) in this repository. Official downloads are only published on [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases).
+
 ## Support Mystify
 
 > Mystify is free and open-source. If you enjoy using it and want to support ongoing development, you can leave a voluntary tip on Ko-fi — all features stay free for everyone.
