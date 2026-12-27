@@ -10,9 +10,8 @@
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%2F%2011-3787e5?style=flat-square)](#install)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square)](#build-from-source)
 [![MIT license](https://img.shields.io/badge/license-MIT-48c6a9?style=flat-square)](LICENSE)
-[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Donate on Ko-fi**](https://ko-fi.com/livasky) · [What's new](RELEASE_NOTES.md) · [Features](#features) · [Extensions](#extensions) · [Make a theme](docs/themes.md) · [Build from source](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [What's new](RELEASE_NOTES.md) · [Features](#features) · [Extensions](#extensions) · [Make a theme](docs/themes.md) · [Build from source](#build-from-source)
 
 </div>
 
@@ -24,12 +23,6 @@ Mystify puts your music, synced lyrics, queue, Friend Activity, and listening st
 
 > [!CAUTION]
 > **Security warning — do not trust random PowerShell commands:** Bots on GitHub actively spread malware by posting fake PowerShell "installers", "fixes", or one-line scripts in issues, comments, pull requests, and external links. **Mystify does not use a PowerShell installer or setup script.** Never run PowerShell commands from untrusted sources — only trust official releases, links, and instructions from the repository owner ([@Angelydapeely56](https://github.com/Angelydapeely56)) and [@Livasky](https://github.com/Livasky) in this repository. Official downloads are only published on [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases).
-
-## Support Mystify
-
-> Mystify is free and open-source. If you enjoy using it and want to support ongoing development, you can leave a voluntary tip on Ko-fi — all features stay free for everyone.
->
-> [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
 ## What's new in 0.8.0
 
