@@ -2720,8 +2720,11 @@ pub fn artwork_uv(frame: Rect, aspect: f32, zoom: f32, pan: Vec2) -> Rect {
     let dy = if frame.height() > 1.0 { -clamped.y / (frame.height() * z) * base_h } else { 0.0 };
     let min_x_lo = (1.0 - base_w) * 0.5;
     let min_y_lo = (1.0 - base_h) * 0.5;
-    let min_x = (0.5 - w * 0.5 + dx).clamp(min_x_lo, min_x_lo + base_w - w);
-    let min_y = (0.5 - h * 0.5 + dy).clamp(min_y_lo, min_y_lo + base_h - h);
+    let max_x_hi = (min_x_lo + (base_w - w)).max(min_x_lo);
+    let max_y_hi = (min_y_lo + (base_h - h)).max(min_y_lo);
+    let min_x = if dx.is_finite() { (0.5 - w * 0.5 + dx).clamp(min_x_lo, max_x_hi) } else { min_x_lo };
+    let min_y = if dy.is_finite() { (0.5 - h * 0.5 + dy).clamp(min_y_lo, max_y_hi) } else { min_y_lo };
+
     rect(min_x, min_y, w, h)
 }
 
