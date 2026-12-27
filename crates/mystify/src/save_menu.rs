@@ -257,14 +257,14 @@ impl Desk {
         });
         let a = row(ui, 44.);
         let (r, h) = hit(ui, "save-new", a, tr("New playlist"));
-        ui.painter().fill(a, 10., Color::white(0.08 * h));
+        ui.painter().fill(a, 10., tone(0.08 * h));
         ui.painter().icon(vec2(a.left() + 20., a.center().y), 18., Icon::Plus, text_color());
         text(ui, sub(a, 42., 0., a.width() - 50., a.height()), tr("New playlist"), 15., Weight::Medium, text_color());
         if r.clicked() {
             answer = Some(Answer::Create);
         }
         let line = row(ui, 9.);
-        ui.painter().fill(rect(line.left() + 8., line.center().y, line.width() - 16., 1.), 0., Color::white(0.12));
+        ui.painter().fill(rect(line.left() + 8., line.center().y, line.width() - 16., 1.), 0., tone(0.12));
         let list_h = (ui.available_height() - FOOTER_H).max(60.);
         let q = m.query.trim().to_lowercase();
         let fits = |i: &&LibraryItem| q.is_empty() || item_title(&i.uri, &i.name).to_lowercase().contains(&q);
@@ -295,7 +295,7 @@ impl Desk {
             }
         });
         let a = row(ui, FOOTER_H);
-        ui.painter().fill(rect(a.left(), a.top() + 1., a.width(), 1.), 0., Color::white(0.08));
+        ui.painter().fill(rect(a.left(), a.top() + 1., a.width(), 1.), 0., tone(0.08));
         let changed = m.wants.iter().any(|(list, want)| self.is_in(list, &m.track.uri) == Some(!want));
         let mut right = a.right() - 4.;
         for (label, reply, strong) in [(tr("Done"), Answer::Done, true), (tr("Cancel"), Answer::Cancel, false)] {
@@ -306,9 +306,9 @@ impl Desk {
             let b = rect(right - w, a.top() + 9., w, 34.);
             right -= w + 4.;
             let (r, h) = hit(ui, ("save-answer", strong), b, label);
-            let fill = if strong { WHITE.fade(0.92 + 0.08 * h) } else { Color::white(0.08 * h) };
+            let fill = if strong { text_color().fade(0.92 + 0.08 * h) } else { tone(0.08 * h) };
             ui.painter().fill(b, Corner::Capsule, fill);
-            center(ui, b, label, 14.5, Weight::Semibold, if strong { Color::BLACK } else { muted_color().lerp(text_color(), 0.4 + 0.6 * h) });
+            center(ui, b, label, 14.5, Weight::Semibold, if strong { ink_color() } else { muted_color().lerp(text_color(), 0.4 + 0.6 * h) });
             if r.clicked() {
                 answer = Some(reply);
             }
@@ -325,7 +325,7 @@ impl Desk {
         let on = m.wants.get(&i.uri).copied().or(known).unwrap_or(false);
         let name = item_title(&i.uri, &i.name);
         let (r, h) = hit(ui, ("save-row", &i.uri), a, name);
-        ui.painter().fill(a, 8., Color::white(0.08 * h));
+        ui.painter().fill(a, 8., tone(0.08 * h));
         let heart = i.kind == LibraryKind::LikedSongs;
         self.cover(ui, sub(a, 8., 7., 42., 42.), &i.art, false, if heart { Icon::Heart } else { Icon::Music });
         let count = if heart { Some(self.likes.len() as u64) } else { self.v.list_contents.get(&i.uri).map(|c| c.total).or(i.count) };

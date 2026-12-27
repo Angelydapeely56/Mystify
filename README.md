@@ -97,6 +97,7 @@ These controls work when playing on this computer and are supported in both layo
 | **Filter a long playlist** | Click the **Search in playlist** button or press **Ctrl+F** to filter the view. **Play** and **Shuffle** then use only the songs that match. To play the whole playlist from a match, turn off **Settings → Audio → Play only the songs found in a playlist**. |
 | **Scroll with middle mouse button or touch** | Click or hold the middle mouse button for smooth autoscroll, or swipe on a touchscreen for 1:1 scrolling with inertial coasting (long-press for context menus). |
 | **Queue songs, albums, or playlists** | Drag songs to the queue or choose **Add to queue** on any track, album, or playlist. Press **Q** to see queued count & duration, remove items, clear sections, or **Undo**. |
+| **See which playlists have a song** | Click the heart of a liked song. Tick or untick your playlists, then choose **Done**. To unlike the song, untick **Liked Songs**. |
 | **Play one request** | Right-click a song and choose **Play once**. When it finishes, your previous song resumes where you left off. |
 | **Snooze a song** | Right-click it and choose **Snooze song** for 1, 7, or 30 days. Automatic playback skips it until you choose **Stop snoozing**. |
 | **Undo a mistake** | Press **Ctrl+Z** within 30 seconds of removing a song from a playlist or Liked Songs. |

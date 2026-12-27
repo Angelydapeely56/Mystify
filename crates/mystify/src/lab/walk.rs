@@ -15,6 +15,7 @@ mod moods;
 mod own_sections;
 mod gallery;
 mod own_themes;
+mod save_menu;
 
 const NORMAL: (u32, u32) = (1340, 844);
 const SMALL: (u32, u32) = (760, 540);
