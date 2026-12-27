@@ -430,12 +430,15 @@ impl Desk {
                 self.episodes(ui, s, tracks)
             }
             Page::Artist(a) => {
+                self.artist_liked_songs(ui, a);
                 if !h.rows.tracks.is_empty() {
                     section_title(ui, tr("Popular"));
                     self.some_rows(ui, h.rows, 5)
                 }
                 self.shelf_strip(ui, "Albums", &a.albums);
                 self.shelf_strip(ui, "Singles & EPs", &a.singles);
+                self.shelf_strip(ui, "Compilations", &a.compilations);
+                self.shelf_strip(ui, "Features", &a.appears_on);
                 let bio = strip_html(&a.bio);
                 if !bio.is_empty() {
                     ui.space(24.);
@@ -903,6 +906,95 @@ impl Desk {
                 self.v.opened.insert(key.into());
             }
         }
+    }
+    /// Shows a Spotify-style "Liked songs by {artist}" card on Artist pages when the listener
+    /// has liked tracks by this artist, expanding inline into a playable track list.
+    fn artist_liked_songs(&mut self, ui: &mut Ui, artist: &ArtistPage) {
+        let liked_route = Route::item(LIKED);
+        self.ensure(&liked_route);
+        let tracks: Vec<Track> = match self.pages.get(&liked_route).map(AsRef::as_ref) {
+            Some(Page::List(list)) => list
+                .tracks
+                .iter()
+                .filter(|t| {
+                    t.artists.iter().any(|ar| {
+                        (!artist.uri.is_empty() && ar.uri == artist.uri)
+                            || (ar.uri.is_empty()
+                                && !artist.name.is_empty()
+                                && ar.name.eq_ignore_ascii_case(&artist.name))
+                    })
+                })
+                .cloned()
+                .collect(),
+            _ => Vec::new(),
+        };
+        if tracks.is_empty() {
+            return;
+        }
+        let key = format!("artist-liked:{}", artist.uri);
+        let open = self.v.opened.contains(&key);
+        let count_str = format_count(tracks.len() as u64);
+        let subtitle = tf(
+            if tracks.len() == 1 { "{count} song" } else { "{count} songs" },
+            &[("count", &count_str)],
+        );
+        let title = format!("{} — {}", tr("Liked Songs"), artist.name);
+        let ctx_uri = format!("mystify:artist-liked:{}", artist.uri);
+        let b = row(ui, 64.);
+        let play_r = sub(b, b.width() - 80., (b.height() - 36.) * 0.5, 36., 36.);
+        let chev_c = vec2(b.right() - 22., b.center().y);
+        let (r, h) = hit(ui, ("artist-liked-card", &artist.uri), b, &title);
+        let flat = css::spotify();
+        ui.painter().fill(
+            b,
+            if flat { 8. } else { 14. },
+            Color::white(if open { 0.11 } else { 0.06 } + 0.06 * h),
+        );
+        let pic = sub(b, 8., 8., 48., 48.);
+        self.cover(ui, pic, &artist.art, true, Icon::User);
+        let badge = Rect::from_center_size(vec2(pic.right() - 6., pic.bottom() - 6.), vec2(20., 20.));
+        ui.painter().fill(badge, Corner::Capsule, accent_color());
+        ui.painter().icon(badge.center(), 11., Icon::Heart, Color::BLACK);
+        let tx = 68.;
+        let tw = (b.width() - tx - 92.).max(40.);
+        text(ui, sub(b, tx, 11., tw, 22.), &title, 15., Weight::Semibold, WHITE);
+        text(ui, sub(b, tx, 34., tw, 19.), &subtitle, 13., Weight::Regular, MUTED);
+        ui.painter().icon(
+            chev_c,
+            16.,
+            if open { Icon::ChevronDown } else { Icon::ChevronRight },
+            muted_color().lerp(WHITE, h),
+        );
+        let active = self.audio.is_context_active(&ctx_uri) && self.audio.is_playing();
+        let play_clicked = play(ui, ("artist-liked-play", &artist.uri), play_r, active, false);
+        if play_clicked {
+            if self.audio.is_context_active(&ctx_uri) {
+                self.toggle();
+            } else {
+                self.start(&title, &ctx_uri, &tracks, 0);
+            }
+        } else if r.clicked() && !r.pointer.is_some_and(|p| play_r.contains(p)) {
+            if !self.v.opened.remove(&key) {
+                self.v.opened.insert(key);
+            }
+        }
+        if open {
+            ui.space(8.);
+            let art = ui.available_width() >= TIGHT;
+            self.rows(
+                ui,
+                Rows {
+                    name: &title,
+                    uri: &ctx_uri,
+                    tracks: &tracks,
+                    order: None,
+                    own: None,
+                    limit: usize::MAX,
+                    art,
+                },
+            );
+        }
+        ui.space(18.);
     }
     /// The first rows, and the rest in place when asked for.
     fn some_rows(&mut self, ui: &mut Ui, list: Rows, few: usize) {

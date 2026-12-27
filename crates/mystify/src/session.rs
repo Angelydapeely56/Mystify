@@ -237,6 +237,8 @@ pub(crate) struct PreloadedDesk {
     extra: Extras,
     cached_access: Option<bool>,
     skin: Skin,
+    themes: themes::Library,
+    cached_pages: Vec<(Route, Page)>,
     jobs: Jobs,
     rx: mpsc::Receiver<Event>,
     player: Player,
@@ -317,30 +319,46 @@ impl PreloadedDesk {
             show_sort: Arc::new(std::sync::Mutex::new(extra.show_sort.clone())),
             cache: cache.clone(),
         };
-        if !cfg!(test) {
-            jobs.apply_cache_limit(cache_limit_bytes);
-        }
         let manifest = OfflineManifest::default_path();
-        let downloads = match OfflineManifest::try_load(&manifest) {
-            Ok(mut downloads) => {
-                if !downloads.playlists.is_empty() && downloads.prune_missing(&cache) {
-                    let _ = downloads.save_default();
+        // Load themes, offline manifest, and cached Home + Library pages concurrently so
+        // frame 1 paints populated content immediately without a loading-spinner flash.
+        let (themes, downloads, cached_pages) = std::thread::scope(|scope| {
+            let h_themes = scope.spawn(themes::Library::read);
+            let h_home = scope.spawn(|| page_cache::load(&account, &Route::home()).map(|p| (Route::home(), p)));
+            let h_lib = scope.spawn(|| page_cache::load(&account, &Route::library()).map(|p| (Route::library(), p)));
+            let downloads = match OfflineManifest::try_load(&manifest) {
+                Ok(downloads) => downloads,
+                Err(_) => {
+                    let _ = std::fs::copy(&manifest, manifest.with_extension("json.bak"));
+                    OfflineManifest::default()
                 }
-                if !cfg!(test) {
-                    let bg_downloads = downloads.clone();
-                    let bg_cache = cache.clone();
-                    tokio::task::spawn_blocking(move || {
-                        let _ = bg_downloads.cleanup_orphans(&bg_cache);
-                    });
-                }
-                downloads
+            };
+            let mut pages = Vec::with_capacity(2);
+            if let Ok(Some(home)) = h_home.join() {
+                pages.push(home);
             }
-            // Keep the audio, it is reused if the playlist is downloaded again.
-            Err(_) => {
-                let _ = std::fs::copy(&manifest, manifest.with_extension("json.bak"));
-                OfflineManifest::default()
+            if let Ok(Some(lib)) = h_lib.join() {
+                pages.push(lib);
             }
-        };
+            (h_themes.join().unwrap_or_else(|_| themes::Library::read()), downloads, pages)
+        });
+        if !cfg!(test) {
+            let bg_jobs = jobs.clone();
+            let mut bg_downloads = downloads.clone();
+            let bg_cache = cache.clone();
+            tokio::spawn(async move {
+                // Keep startup disk I/O clear for frame 1, covers, and initial page loads.
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                bg_jobs.apply_cache_limit(cache_limit_bytes);
+                let _ = tokio::task::spawn_blocking(move || {
+                    if !bg_downloads.playlists.is_empty() && bg_downloads.prune_missing(&bg_cache) {
+                        let _ = bg_downloads.save_default();
+                    }
+                    let _ = bg_downloads.cleanup_orphans(&bg_cache);
+                })
+                .await;
+            });
+        }
         let player = Player::spawn_with(s.clone(), cache);
         extra.everyday.configure_player(&player, &account, extra.no_local_history);
         let audio = player.snapshot();
@@ -389,7 +407,8 @@ impl PreloadedDesk {
         ] {
             serial += 1;
             loading.insert(r.clone(), serial);
-            jobs.load(r, serial, true);
+            let already_cached = cached_pages.iter().any(|(cr, _)| cr == &r);
+            jobs.load(r, serial, !already_cached);
         }
         let mut restore = None;
         if restore_for_account(&prefs.last_account, &account) && !prefs.last_track_uri.is_empty() {
@@ -413,6 +432,8 @@ impl PreloadedDesk {
             extra,
             cached_access,
             skin,
+            themes,
+            cached_pages,
             jobs,
             rx,
             player,
@@ -449,7 +470,7 @@ impl Desk {
             connect: p.connect,
             media: None,
             extensions: Default::default(),
-            themes: themes::Library::read(),
+            themes: p.themes,
             hotkeys: None,
             jobs: p.jobs,
             rx: p.rx,
@@ -461,7 +482,13 @@ impl Desk {
             downloads: p.downloads,
             download: None,
             route: Route::home(),
-            pages: Pages::new(),
+            pages: {
+                let mut pages = Pages::new();
+                for (r, page) in p.cached_pages {
+                    pages.insert(r, Arc::new(page));
+                }
+                pages
+            },
             loading: p.loading,
             errors: HashMap::new(),
             serial: p.serial,
@@ -757,6 +784,7 @@ impl Desk {
     }
     /// Closes the lyrics where they lie over the page.
     fn uncover(&mut self) {
+        self.v.lyrics_open = false;
         if css::spotify() && self.v.pane == Pane::Lyrics {
             self.v.pane = Pane::None
         }
@@ -1884,7 +1912,7 @@ impl Desk {
         self.dj_tick(ctx);
         self.sleep_poll(Some(ctx));
         let focused = ctx.input.focused;
-        if focused && !self.v.was_focused {
+        if focused && !self.v.was_focused && ctx.time > 2.0 {
             let current = self.route.clone();
             self.refresh_playlist_if_stale(&current);
             let liked = Route::item(LIKED);
@@ -1915,7 +1943,11 @@ impl Desk {
             self.v.seek = None
         }
         self.sync_tray();
-        self.extensions_step(Some(ctx));
+        if ctx.time > 0.25 {
+            self.extensions_step(Some(ctx));
+        } else if !self.v.hotkeys_tried || !self.v.media_tried || !self.extra.extensions.is_empty() {
+            ctx.request_repaint_after(Duration::from_millis(260));
+        }
         if ctx.time > 0.5 {
             self.v.snapshot_ready = true
         }
@@ -1970,7 +2002,7 @@ impl Desk {
             35
         } else if !self.audio.is_playing() {
             if ctx.input.focused { 2000 } else { 3000 }
-        } else if self.v.expanded || matches!(self.v.pane, Pane::Lyrics | Pane::Details) {
+        } else if self.v.expanded || self.v.lyrics_open || matches!(self.v.pane, Pane::Lyrics | Pane::Details) {
             if ctx.input.focused { 125 } else { 250 }
         } else if ctx.input.focused {
             200
@@ -2037,7 +2069,7 @@ impl Desk {
         if !self.extra.hotkeys {
             self.hotkeys = None;
             self.v.hotkeys_tried = false
-        } else if !self.v.hotkeys_tried {
+        } else if !self.v.hotkeys_tried && ctx.time > 0.25 {
             self.v.hotkeys_tried = true;
             self.hotkeys = hotkeys::Hotkeys::start(ctx.waker())
         }
@@ -2052,13 +2084,13 @@ impl Desk {
             }
         }
     }
-    pub fn windows(&mut self, win: Option<&Window>) {
+    pub fn windows(&mut self, win: Option<&Window>, now: f64) {
         let Some(w) = win else { return };
         self.desktop.set_window(w);
         if self.extra.no_keys {
             self.media = None;
             self.v.media_tried = false
-        } else if !self.v.media_tried {
+        } else if !self.v.media_tried && now > 0.25 {
             self.v.media_tried = true;
             self.media = media::Media::start(w, &self.player)
         }

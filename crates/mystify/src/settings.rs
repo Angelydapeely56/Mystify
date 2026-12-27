@@ -404,6 +404,42 @@ impl Desk {
                 }
                 #[cfg(windows)]
                 this.startup_setting(ui);
+                if !this.v.monitors.is_empty() {
+                    let b = this.setting(ui, tr("Startup display"));
+                    let mut choices: Vec<(Option<String>, String)> =
+                        vec![(None, tr("Last used").to_owned())];
+                    for (id, label) in &this.v.monitors {
+                        choices.push((Some(id.clone()), label.clone()));
+                    }
+                    let labels: Vec<&str> = choices.iter().map(|(_, l)| l.as_str()).collect();
+                    let mut idx = this
+                        .extra
+                        .startup_monitor
+                        .as_deref()
+                        .and_then(|saved| {
+                            choices
+                                .iter()
+                                .position(|(id, _)| id.as_deref() == Some(saved))
+                        })
+                        .unwrap_or(0);
+                    let picked = ui.in_rect("startup-display", b, |ui| {
+                        ComboBox::new(&mut idx, &labels)
+                            .width(b.width())
+                            .max_height(260.)
+                            .show(ui)
+                    });
+                    if picked {
+                        let next = choices.get(idx).and_then(|(id, _)| id.clone());
+                        if next != this.extra.startup_monitor {
+                            this.extra.startup_monitor = next;
+                            this.save();
+                        }
+                    }
+                    setting_hint(
+                        ui,
+                        tr("Choose which monitor Mystify opens on, or remember the last window position."),
+                    );
+                }
                 let minimize = this.extra.close_behavior == CloseBehavior::MinimizeToTray;
                 if this.setting_switch(ui, tr("Close button should minimize the Mystify window"), minimize) {
                     this.extra.close_behavior = if minimize { CloseBehavior::Quit } else { CloseBehavior::MinimizeToTray };
@@ -443,11 +479,16 @@ impl Desk {
                     this.save();
                 }
                 setting_hint(ui, tr(this.extra.audio_quality.detail()));
+                setting_hint(
+                    ui,
+                    tr("Auto picks the best quality available. Lossless prefers FLAC and falls back to 320 kbps; requires Spotify Premium."),
+                );
+                // Always reserve the status row height so skipping songs never shifts the page layout.
+                let a = row(ui, 26.);
                 let format = &this.audio.format_label;
                 let badge = playback::stream_badge(format).filter(|_| this.audio.now_playing.is_some());
                 let display_format = playback::localized_format(format);
                 if let Some(badge) = badge {
-                    let a = row(ui, 26.);
                     let line = tf("Currently playing: {format}", &[("format", &display_format)]);
                     let text_w = ui.ctx.measure(&line, 12.5, Weight::Regular).x;
                     text(
@@ -463,11 +504,6 @@ impl Desk {
                     let b = rect(bx, a.center().y - 10., badge_w, 20.);
                     ui.painter().fill(b, Corner::Capsule, Color::hex(0x3b82f6));
                     center(ui, b, badge, 11., Weight::Semibold, WHITE);
-                } else {
-                    setting_hint(
-                        ui,
-                        tr("Auto picks the best quality available. Lossless prefers FLAC and falls back to 320 kbps; requires Spotify Premium."),
-                    );
                 }
                 if this.setting_switch(ui, tr("Normalize volume"), !this.extra.no_normalize) {
                     this.extra.no_normalize ^= true;

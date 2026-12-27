@@ -348,6 +348,10 @@ pub struct ArtistPage {
     pub top_tracks: Vec<Track>,
     pub albums: Vec<Card>,
     pub singles: Vec<Card>,
+    #[serde(default)]
+    pub compilations: Vec<Card>,
+    #[serde(default)]
+    pub appears_on: Vec<Card>,
     pub verified: bool,
     pub is_registered: bool,
     pub external_links: Vec<ArtistLink>,
@@ -1763,38 +1767,63 @@ pub fn parse_artist(v: &Value, uri: &str) -> ArtistPage {
     }
     let mut albums: Vec<Card> = Vec::new();
     let mut singles: Vec<Card> = Vec::new();
+    let mut compilations: Vec<Card> = Vec::new();
+    let mut appears_on: Vec<Card> = Vec::new();
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut seen_appears: std::collections::HashSet<String> = std::collections::HashSet::new();
     let artist_ref = ArtistRef {
         uri: uri.to_string(),
         name: name.clone(),
     };
-    for (ptr, target_singles) in [
-        ("/discography/albums/items", false),
-        ("/discography/popularReleasesAlbums/items", false),
-        ("/discography/singles/items", true),
-        ("/discography/compilations/items", false),
+    let mut push_release = |rel: &Value, bucket: Option<&str>| {
+        if let Some(card) = parse_album_release_card(rel, Some(&artist_ref)) {
+            if seen.insert(card.uri.clone()) {
+                let kind = bucket.unwrap_or_else(|| {
+                    rel.get("type").and_then(Value::as_str).unwrap_or("ALBUM")
+                });
+                match kind {
+                    "SINGLE" | "EP" => singles.push(card),
+                    "COMPILATION" => compilations.push(card),
+                    _ => albums.push(card),
+                }
+            }
+        }
+    };
+    for (ptr, forced_bucket) in [
+        ("/discography/albums/items", Some("ALBUM")),
+        ("/discography/singles/items", Some("SINGLE")),
+        ("/discography/compilations/items", Some("COMPILATION")),
+        ("/discography/popularReleasesAlbums/items", None),
     ] {
         if let Some(items) = a.pointer(ptr).and_then(|i| i.as_array()) {
             for it in items {
                 if let Some(rels) = it.pointer("/releases/items").and_then(|r| r.as_array()) {
                     for rel in rels {
-                        if let Some(card) = parse_album_release_card(rel, Some(&artist_ref)) {
-                            if seen.insert(card.uri.clone()) {
-                                if target_singles {
-                                    singles.push(card);
-                                } else {
-                                    albums.push(card);
-                                }
+                        push_release(rel, forced_bucket);
+                    }
+                } else {
+                    push_release(it, forced_bucket);
+                }
+            }
+        }
+    }
+    for ptr in [
+        "/relatedContent/appearsOn/items",
+        "/discography/appearsOn/items",
+    ] {
+        if let Some(items) = a.pointer(ptr).and_then(|i| i.as_array()) {
+            for it in items {
+                if let Some(rels) = it.pointer("/releases/items").and_then(|r| r.as_array()) {
+                    for rel in rels {
+                        if let Some(card) = parse_appears_on_card(rel) {
+                            if !seen.contains(&card.uri) && seen_appears.insert(card.uri.clone()) {
+                                appears_on.push(card);
                             }
                         }
                     }
-                } else if let Some(card) = parse_album_release_card(it, Some(&artist_ref)) {
-                    if seen.insert(card.uri.clone()) {
-                        if target_singles {
-                            singles.push(card);
-                        } else {
-                            albums.push(card);
-                        }
+                } else if let Some(card) = parse_appears_on_card(it) {
+                    if !seen.contains(&card.uri) && seen_appears.insert(card.uri.clone()) {
+                        appears_on.push(card);
                     }
                 }
             }
@@ -1814,6 +1843,8 @@ pub fn parse_artist(v: &Value, uri: &str) -> ArtistPage {
         top_tracks,
         albums,
         singles,
+        compilations,
+        appears_on,
         verified,
         is_registered,
         external_links,
@@ -1823,6 +1854,54 @@ pub fn parse_artist(v: &Value, uri: &str) -> ArtistPage {
         early_year,
         editorial_playlists,
     }
+}
+
+fn parse_appears_on_card(rel: &Value) -> Option<Card> {
+    let artists = parse_artists(rel);
+    let lead = artists.first();
+    parse_album_release_card(rel, lead)
+}
+
+fn extract_release_cards(
+    v: &Value,
+    ptrs: &[&str],
+    artist: Option<&ArtistRef>,
+    appears_on: bool,
+) -> Vec<(Card, String)> {
+    let mut out = Vec::new();
+    let a = v.pointer("/data/artistUnion").unwrap_or(v);
+    for ptr in ptrs {
+        if let Some(items) = a.pointer(ptr).and_then(Value::as_array) {
+            for it in items {
+                let push_one = |rel: &Value, out: &mut Vec<(Card, String)>| {
+                    let card = if appears_on {
+                        parse_appears_on_card(rel)
+                    } else {
+                        parse_album_release_card(rel, artist)
+                    };
+                    if let Some(card) = card {
+                        let kind = rel
+                            .get("type")
+                            .and_then(Value::as_str)
+                            .unwrap_or("ALBUM")
+                            .to_string();
+                        out.push((card, kind));
+                    }
+                };
+                if let Some(rels) = it.pointer("/releases/items").and_then(Value::as_array) {
+                    for rel in rels {
+                        push_one(rel, &mut out);
+                    }
+                } else {
+                    push_one(it, &mut out);
+                }
+            }
+            if !out.is_empty() {
+                break;
+            }
+        }
+    }
+    out
 }
 
 pub fn parse_track_credits(v: &Value) -> TrackCredits {
@@ -2060,9 +2139,201 @@ where
     Ok(album)
 }
 
+const DISCOGRAPHY_PAGE: u64 = 50;
+const DISCOGRAPHY_MAX: u64 = 400;
+
 pub async fn load_artist(pf: &Pathfinder, uri: &str) -> Result<ArtistPage, SpotifyError> {
     let v = pf.artist_overview(uri).await?;
-    Ok(parse_artist(&v, uri))
+    let mut artist = parse_artist(&v, uri);
+    let a = v.pointer("/data/artistUnion").unwrap_or(&Value::Null);
+    let total_albums = a
+        .pointer("/discography/albums/totalCount")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(DISCOGRAPHY_MAX);
+    let total_singles = a
+        .pointer("/discography/singles/totalCount")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(DISCOGRAPHY_MAX);
+    let total_compilations = a
+        .pointer("/discography/compilations/totalCount")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(DISCOGRAPHY_MAX);
+    let total_appears = a
+        .pointer("/relatedContent/appearsOn/totalCount")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
+        .min(DISCOGRAPHY_MAX);
+
+    let artist_ref = ArtistRef {
+        uri: artist.uri.clone(),
+        name: artist.name.clone(),
+    };
+
+    let fetch_albums = async {
+        let mut out = Vec::new();
+        let mut offset = artist.albums.len() as u64;
+        while offset < total_albums {
+            let Ok(page) = pf.artist_discography_albums(uri, offset, DISCOGRAPHY_PAGE).await else {
+                break;
+            };
+            let batch = extract_release_cards(
+                &page,
+                &["/discography/albums/items", "/discography/all/items"],
+                Some(&artist_ref),
+                false,
+            );
+            if batch.is_empty() {
+                break;
+            }
+            offset += batch.len() as u64;
+            out.extend(batch.into_iter().map(|(c, _)| c));
+        }
+        out
+    };
+    let fetch_singles = async {
+        let mut out = Vec::new();
+        let mut offset = artist.singles.len() as u64;
+        while offset < total_singles {
+            let Ok(page) = pf.artist_discography_singles(uri, offset, DISCOGRAPHY_PAGE).await else {
+                break;
+            };
+            let batch = extract_release_cards(
+                &page,
+                &["/discography/singles/items", "/discography/all/items"],
+                Some(&artist_ref),
+                false,
+            );
+            if batch.is_empty() {
+                break;
+            }
+            offset += batch.len() as u64;
+            out.extend(batch.into_iter().map(|(c, _)| c));
+        }
+        out
+    };
+    let fetch_compilations = async {
+        let mut out = Vec::new();
+        let mut offset = artist.compilations.len() as u64;
+        while offset < total_compilations {
+            let Ok(page) = pf.artist_discography_compilations(uri, offset, DISCOGRAPHY_PAGE).await else {
+                break;
+            };
+            let batch = extract_release_cards(
+                &page,
+                &["/discography/compilations/items", "/discography/all/items"],
+                Some(&artist_ref),
+                false,
+            );
+            if batch.is_empty() {
+                break;
+            }
+            offset += batch.len() as u64;
+            out.extend(batch.into_iter().map(|(c, _)| c));
+        }
+        out
+    };
+    let fetch_appears = async {
+        let mut out = Vec::new();
+        let target = if total_appears > 0 { total_appears } else if artist.appears_on.is_empty() { DISCOGRAPHY_PAGE } else { 0 };
+        let mut offset = artist.appears_on.len() as u64;
+        while offset < target {
+            let Ok(page) = pf.artist_appears_on(uri, offset, DISCOGRAPHY_PAGE).await else {
+                break;
+            };
+            let batch = extract_release_cards(
+                &page,
+                &["/relatedContent/appearsOn/items", "/discography/appearsOn/items"],
+                None,
+                true,
+            );
+            if batch.is_empty() {
+                break;
+            }
+            offset += batch.len() as u64;
+            out.extend(batch.into_iter().map(|(c, _)| c));
+            if total_appears == 0 {
+                break;
+            }
+        }
+        out
+    };
+
+    let (more_albums, more_singles, more_compilations, more_appears) =
+        tokio::join!(fetch_albums, fetch_singles, fetch_compilations, fetch_appears);
+
+    let mut seen: std::collections::HashSet<String> = artist
+        .albums
+        .iter()
+        .chain(&artist.singles)
+        .chain(&artist.compilations)
+        .map(|c| c.uri.clone())
+        .collect();
+    for card in more_albums {
+        if seen.insert(card.uri.clone()) {
+            artist.albums.push(card);
+        }
+    }
+    for card in more_singles {
+        if seen.insert(card.uri.clone()) {
+            artist.singles.push(card);
+        }
+    }
+    for card in more_compilations {
+        if seen.insert(card.uri.clone()) {
+            artist.compilations.push(card);
+        }
+    }
+
+    // Fallback: if Spotify's per-category discography queries returned fewer releases than
+    // `release_count`, paginate the verified `queryArtistDiscographyAll` endpoint and bucket by type.
+    let expected_total = (total_albums + total_singles + total_compilations).min(DISCOGRAPHY_MAX);
+    if (seen.len() as u64) < expected_total {
+        let mut offset = 0u64;
+        while offset < expected_total {
+            let Ok(page) = pf.artist_discography_all(uri, offset, DISCOGRAPHY_PAGE).await else {
+                break;
+            };
+            let batch = extract_release_cards(
+                &page,
+                &["/discography/all/items"],
+                Some(&artist_ref),
+                false,
+            );
+            if batch.is_empty() {
+                break;
+            }
+            let got = batch.len() as u64;
+            for (card, kind) in batch {
+                if seen.insert(card.uri.clone()) {
+                    match kind.as_str() {
+                        "SINGLE" | "EP" => artist.singles.push(card),
+                        "COMPILATION" => artist.compilations.push(card),
+                        _ => artist.albums.push(card),
+                    }
+                }
+            }
+            offset += got;
+            if got < DISCOGRAPHY_PAGE {
+                break;
+            }
+        }
+    }
+
+    let mut seen_appears: std::collections::HashSet<String> = artist
+        .appears_on
+        .iter()
+        .map(|c| c.uri.clone())
+        .collect();
+    for card in more_appears {
+        if !seen.contains(&card.uri) && seen_appears.insert(card.uri.clone()) {
+            artist.appears_on.push(card);
+        }
+    }
+
+    Ok(artist)
 }
 
 /// The earliest `year` anywhere inside `v`.
@@ -4138,6 +4409,41 @@ mod tests {
         assert_eq!(a.top_tracks[0].playcount, Some(27_489_481));
         assert_eq!(a.albums.len(), 1);
         assert_eq!(a.albums[0].title, "X");
+    }
+
+    #[test]
+    fn parses_artist_compilations_and_features_separately() {
+        let album = json!({"uri": "spotify:album:a", "name": "Studio LP", "type": "ALBUM", "date": {"year": 2023}});
+        let single = json!({"uri": "spotify:album:s", "name": "Hit Single", "type": "SINGLE", "date": {"year": 2024}});
+        let comp = json!({"uri": "spotify:album:c", "name": "Greatest Hits", "type": "COMPILATION", "date": {"year": 2025}});
+        let feat = json!({
+            "uri": "spotify:album:f",
+            "name": "Collab Album",
+            "type": "ALBUM",
+            "date": {"year": 2024},
+            "artists": {"items": [{"uri": "spotify:artist:other", "profile": {"name": "Other Artist"}}]}
+        });
+        let v = json!({"data": {"artistUnion": {
+            "uri": "spotify:artist:a1",
+            "profile": {"name": "Main Artist"},
+            "discography": {
+                "albums": {"totalCount": 1, "items": [{"releases": {"items": [album]}}]},
+                "singles": {"totalCount": 1, "items": [{"releases": {"items": [single]}}]},
+                "compilations": {"totalCount": 1, "items": [{"releases": {"items": [comp]}}]},
+                "popularReleasesAlbums": {"items": []}
+            },
+            "relatedContent": {
+                "appearsOn": {"totalCount": 1, "items": [{"releases": {"items": [feat]}}]}
+            }
+        }}});
+        let a = parse_artist(&v, "spotify:artist:a1");
+        assert_eq!(a.albums.len(), 1);
+        assert_eq!(a.singles.len(), 1);
+        assert_eq!(a.compilations.len(), 1);
+        assert_eq!(a.compilations[0].title, "Greatest Hits");
+        assert_eq!(a.appears_on.len(), 1);
+        assert_eq!(a.appears_on[0].title, "Collab Album");
+        assert_eq!(a.appears_on[0].subtitle, "2024 · Other Artist");
     }
 
     #[test]

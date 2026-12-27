@@ -107,6 +107,7 @@ impl Desk {
                 }
             }
         }
+        self.v.lyrics_open = false;
         if self.v.pane == Pane::Lyrics {
             self.v.pane = Pane::None
         }

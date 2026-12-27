@@ -511,8 +511,8 @@ impl Desk {
         self.v.expanded ^= true;
         if !self.v.expanded {
             self.v.fullscreen = false
-        } else if self.v.pane == Pane::Lyrics {
-            // The lyrics that were open in the inspector move into the big player.
+        } else if self.v.lyrics_open || self.v.pane == Pane::Lyrics {
+            // The lyrics that were open move into the big player.
             self.show_mode(1)
         }
     }
@@ -857,6 +857,7 @@ impl Desk {
             BarTool::Like => self.audio.now_playing.as_ref().is_some_and(|t| self.saved(&t.uri)),
             BarTool::Canvas => self.extra.canvas,
             BarTool::Full => self.v.fullscreen,
+            BarTool::Lyrics => self.v.lyrics_open || self.v.pane == Pane::Lyrics,
             _ => tool.info().2 == Some(self.v.pane),
         }
     }
@@ -944,7 +945,31 @@ impl Desk {
         }
     }
     /// Opens `pane` in the inspector, or closes it when it is open already.
+    /// Lyrics can stay open alongside Queue (and other side panes) in both layouts.
     pub fn flip(&mut self, pane: Pane) {
+        if pane == Pane::Lyrics {
+            if css::spotify() {
+                let was_open = self.v.lyrics_open || self.v.pane == Pane::Lyrics;
+                self.v.lyrics_open = !was_open;
+                if self.v.pane == Pane::Lyrics {
+                    self.v.pane = Pane::None;
+                }
+            } else if self.v.lyrics_open {
+                self.v.lyrics_open = false;
+            } else if self.v.pane == Pane::Lyrics {
+                self.v.pane = Pane::None;
+            } else if self.v.pane != Pane::None {
+                self.v.lyrics_open = true;
+            } else {
+                self.v.pane = Pane::Lyrics;
+            }
+            return;
+        }
+        if !css::spotify() && self.v.pane == Pane::Lyrics && pane == Pane::Queue {
+            self.v.lyrics_open = true;
+            self.v.pane = Pane::Queue;
+            return;
+        }
         self.v.pane = if self.v.pane == pane { Pane::None } else { pane };
         match self.v.pane {
             Pane::Connect => self.connect.refresh(),
@@ -1056,7 +1081,7 @@ impl Desk {
             self.v.search_history_open = false;
             self.dj.open = false;
             self.dj.editing = false;
-            if self.v.pane == Pane::Lyrics {
+            if self.v.lyrics_open || self.v.pane == Pane::Lyrics {
                 self.show_mode(1)
             }
             self.v.pane = Pane::None;
