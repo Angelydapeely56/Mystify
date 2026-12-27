@@ -955,10 +955,12 @@ async fn export_track(
         Some(v) => v,
         None => sp.fetch_decrypted_ogg(&resolved).await?,
     };
-    let path = mystify_core::downloads::export_file_path(dir, track, format);
-    let ext = mystify_core::downloads::audio_extension(format);
+    let (export_format, export_bytes) =
+        mystify_core::downloads::prepare_export_audio(format, &data)?;
+    let path = mystify_core::downloads::export_file_path(dir, track, export_format);
+    let ext = mystify_core::downloads::audio_extension(export_format);
     let tmp = path.with_extension(format!("{ext}.part"));
-    std::fs::write(&tmp, &data)?;
+    std::fs::write(&tmp, export_bytes)?;
     if let Err(e) = std::fs::rename(&tmp, &path) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e.into());
