@@ -1087,5 +1087,8 @@
  "{what} in your library for “{q}”": "“{q}” için kitaplığında {what}",
  "{what} in your library yet": "Kitaplığında henüz {what}",
  "“{name}” has stopped. Settings shows why.": "“{name}” durdu. Nedeni Ayarlar’da.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur",
+  "Apply": "Uygula",
+  "Global: {offset}": "Genel: {offset}",
+  "Song lyric offset": "Şarkı sözü kaydırması"
 }

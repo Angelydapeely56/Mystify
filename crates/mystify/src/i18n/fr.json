@@ -1087,5 +1087,8 @@
  "{what} in your library for “{q}”": "{what} dans votre bibliothèque pour « {q} »",
  "{what} in your library yet": "{what} dans votre bibliothèque pour l’instant",
  "“{name}” has stopped. Settings shows why.": "« {name} » s’est arrêtée. Les réglages indiquent pourquoi.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Passer   ↑ Écouter en entier   → J’aime   Échap Arrêter"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Passer   ↑ Écouter en entier   → J’aime   Échap Arrêter",
+  "Apply": "Appliquer",
+  "Global: {offset}": "Global : {offset}",
+  "Song lyric offset": "Décalage des paroles"
 }

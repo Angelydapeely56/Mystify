@@ -486,6 +486,25 @@ impl Graphics {
 }
 
 impl Extras {
+    pub const MAX_TRACK_OFFSET_MS: i32 = 30_000;
+
+    pub fn track_offset(&self, uri: &str) -> i32 {
+        self.track_offsets.get(uri).copied().unwrap_or(0)
+    }
+
+    pub fn effective_lyric_offset(&self, uri: &str) -> i64 {
+        self.offset as i64 + self.track_offset(uri) as i64
+    }
+
+    pub fn set_track_offset(&mut self, uri: &str, ms: i32) {
+        let clamped = ms.clamp(-Self::MAX_TRACK_OFFSET_MS, Self::MAX_TRACK_OFFSET_MS);
+        if clamped == 0 {
+            self.track_offsets.remove(uri);
+        } else {
+            self.track_offsets.insert(uri.to_owned(), clamped);
+        }
+    }
+
     pub fn percent(&self) -> u16 {
         // Original versions stored signed ten-percent steps. Leave that key readable.
         self.zoom_percent.unwrap_or_else(|| (100 + 10 * i16::from(self.zoom.clamp(-5, 20))) as u16)
@@ -756,6 +775,9 @@ pub struct Extras {
     #[serde(default = "normal_size")]
     pub lyric_size: usize,
     pub offset: i32,
+    /// Per-track lyric timing adjustments in milliseconds, keyed by track URI (added to global `offset`).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub track_offsets: HashMap<String, i32>,
     pub lyric_mode: LyricMode,
     /// Kana above kanji.
     #[serde(default)]

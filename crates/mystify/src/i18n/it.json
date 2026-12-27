@@ -1087,5 +1087,8 @@
  "{what} in your library for “{q}”": "{what} nella tua libreria per “{q}”",
  "{what} in your library yet": "{what} nella tua libreria finora",
  "“{name}” has stopped. Settings shows why.": "“{name}” si è fermata. Il motivo è nelle Impostazioni.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Salta   ↑ Per intero   → Mi piace   Esc Ferma"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Salta   ↑ Per intero   → Mi piace   Esc Ferma",
+  "Apply": "Applica",
+  "Global: {offset}": "Globale: {offset}",
+  "Song lyric offset": "Scostamento testo"
 }

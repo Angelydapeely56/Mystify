@@ -47,6 +47,9 @@ pub struct LyricSearch {
     pub query: String,
     pub open: bool,
     pub focus: bool,
+    pub offset_open: bool,
+    pub offset_input: String,
+    pub offset_focus: bool,
 }
 
 pub struct Jump {

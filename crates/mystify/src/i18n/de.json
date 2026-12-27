@@ -1087,5 +1087,8 @@
  "{what} in your library for “{q}”": "{what} in deiner Bibliothek für „{q}“",
  "{what} in your library yet": "{what} in deiner Bibliothek",
  "“{name}” has stopped. Settings shows why.": "„{name}“ wurde beendet. Der Grund steht in den Einstellungen.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Überspringen   ↑ Ganz abspielen   → Gefällt mir   Esc Beenden"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Überspringen   ↑ Ganz abspielen   → Gefällt mir   Esc Beenden",
+  "Apply": "Anwenden",
+  "Global: {offset}": "Global: {offset}",
+  "Song lyric offset": "Liedtext-Versatz"
 }

@@ -364,6 +364,7 @@ pub struct LyricsPanel {
     pub can_load:bool,
     pub page:Option<Arc<Page>>,
     pub scale:f32,
+    pub offset_ms:i64,
 }
 
 /// One bounded sidecar worker at a time. Immediately clear displayed lyrics
@@ -424,7 +425,7 @@ impl MiniLyricsCache{
         }
         if self.worker.is_some(){ctx.request_repaint_after(Duration::from_millis(80));}
         LyricsPanel{open:true,local:true,loading:self.requested&&self.path.is_some()&&!self.ready,
-            can_load:self.path.is_some()&&(!self.requested||self.ready&&self.page.is_none()),page:self.page.clone(),scale:0.}
+            can_load:self.path.is_some()&&(!self.requested||self.ready&&self.page.is_none()),page:self.page.clone(),scale:0.,offset_ms:0}
     }
 }
 type ArtPixels = (u32, u32, Vec<u8>);
@@ -590,7 +591,7 @@ fn mini_lyrics_panel(ui:&mut Ui,a:Rect,snapshot:&Snapshot)->bool{
             false
         });
     };
-    let active=crate::playback::active_line(l,snapshot.position_ms);
+    let active=crate::playback::active_line(l,snapshot.position_ms.saturating_add_signed(snapshot.lyrics.offset_ms));
     let synced=l.sync_type!="UNSYNCED";
     let lines=&l.lines[..l.lines.len().min(2048)];
     let page_id=Arc::as_ptr(page.unwrap()) as usize;
@@ -841,7 +842,7 @@ impl Desk {
                     }else{
                         self.v.mini_lyrics.clear();
                         let key=Route::Lyrics(t.uri.clone());
-                        let mut panel=LyricsPanel{open:true,page:self.pages.get(&key).cloned(),..Default::default()};
+                        let mut panel=LyricsPanel{open:true,page:self.pages.get(&key).cloned(),offset_ms:self.extra.effective_lyric_offset(&t.uri),..Default::default()};
                         if remote_lyrics_route(&t.uri).is_some() {
                             if self.errors.contains_key(&key) {
                                 panel.can_load=true;

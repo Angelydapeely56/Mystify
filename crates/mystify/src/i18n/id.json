@@ -1087,5 +1087,8 @@
  "{what} in your library for “{q}”": "{what} di pustaka Anda untuk “{q}”",
  "{what} in your library yet": "{what} di pustaka Anda",
  "“{name}” has stopped. Settings shows why.": "“{name}” berhenti. Alasannya ada di Pengaturan.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Lewati   ↑ Putar penuh   → Suka   Esc Berhenti"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Lewati   ↑ Putar penuh   → Suka   Esc Berhenti",
+  "Apply": "Terapkan",
+  "Global: {offset}": "Global: {offset}",
+  "Song lyric offset": "Offset lirik lagu"
 }
