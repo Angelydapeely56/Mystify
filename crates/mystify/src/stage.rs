@@ -277,9 +277,12 @@ impl Desk {
         };
         let connected = snap.connected;
         let local_id = snap.local_id.clone();
-        let active = cluster
-            .active()
-            .cloned()
+        let active = self
+            .v
+            .casting
+            .upnp
+            .active_device_view()
+            .or_else(|| cluster.active().cloned())
             .or_else(|| cluster.device(&local_id).cloned())
             .or_else(|| {
                 Some(connect::DeviceView {
@@ -386,8 +389,8 @@ impl Desk {
                                 .as_ref()
                                 .is_some_and(|(id, _)| id == &dev.id)
                                 || self.v.casting.is_starting(&dev.id);
-                            let available =
-                                connected && dev.can_play && !dev.is_offline && dev.can_transfer;
+                            let is_upnp = dev.id.starts_with("upnp:");
+                            let available = (connected || is_upnp) && dev.can_play && !dev.is_offline && dev.can_transfer;
                             let anim_id = ui.make_id(("connect-row", &dev.id));
                             let sel = ui
                                 .ctx
@@ -470,14 +473,14 @@ impl Desk {
                                 ui.opacity = old;
                             }
                             if r.clicked() && !pending {
-                                if !connected {
+                                if !connected && !is_upnp {
                                     ui.ctx.toast(Some(Icon::Warning), tr("Spotify Connect is offline."));
                                 } else if dev.is_offline || !available {
                                     ui.ctx.toast(
                                         Some(Icon::Info),
                                         tr("This device can't receive playback."),
                                     );
-                                } else if cluster.active_device_id.is_empty() {
+                                } else if !is_upnp && !self.v.casting.upnp.is_active() && cluster.active_device_id.is_empty() {
                                     ui.ctx.toast(
                                         Some(Icon::Info),
                                         tr("There is no active playback to transfer."),

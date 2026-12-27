@@ -1189,6 +1189,7 @@ impl Desk {
         cluster.active().map(|_| cluster.active_device_id.clone())
     }
     fn pause_active(&mut self) {
+        if self.upnp_pause() { return; }
         if let Some(id) = self.remote_target().map(str::to_owned) {
             self.connect.set_paused(&id, true);
         } else {
@@ -1196,6 +1197,7 @@ impl Desk {
         }
     }
     pub fn seek_active(&mut self, ms: u64) {
+        if self.upnp_seek(ms) { return; }
         if let Some(id) = self.remote_target().map(str::to_owned) {
             if self.v.remote_ab.markers() != mystify_player::AbRepeat::Off {
                 let key = connect::AbKey::current(&self.v.connect, &id);
@@ -1246,6 +1248,7 @@ impl Desk {
         }
     }
     pub fn set_volume_active(&mut self, volume: f32) {
+        if self.upnp_set_volume(volume) { return; }
         if let Some(id) = self.remote_target().map(str::to_owned) {
             let locked = self
                 .v
@@ -1743,6 +1746,7 @@ impl Desk {
         }
     }
     pub fn toggle(&mut self) {
+        if self.upnp_toggle() { return; }
         if let Some(id) = self.remote_target().map(str::to_owned) {
             let pause = self.audio.is_playing();
             self.connect.set_paused(&id, pause);
@@ -1864,7 +1868,7 @@ impl Desk {
             _ => local,
         };
         self.track_transition(ctx, &display);
-        self.audio = display;
+        self.audio = self.apply_upnp_display(&display);
         self.tick_listening();
         self.tick_output_profile();
         self.tick_everyday(ctx);
