@@ -144,6 +144,7 @@ impl Movie {
             ctx.remove_image(id)
         }
         self.frames.clear();
+        self.frames.shrink_to_fit();
         self.last = 0;
         self.video_retry_at = 0.;
         self.video_failures = 0;
@@ -186,6 +187,7 @@ impl Movie {
     }
     pub fn video_failed(&mut self, now: f64) {
         self.frames.clear();
+        self.frames.shrink_to_fit();
         self.last = 0;
         self.video_failures = self.video_failures.saturating_add(1);
         if self.video_failures >= 3 {

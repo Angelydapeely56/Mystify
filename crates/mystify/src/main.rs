@@ -134,6 +134,7 @@ struct Mystify {
     stored_startup_monitor: Option<String>,
     monitors: Vec<(String, String)>,
     mini: mini::MiniWindow,
+    idle_trimmed: bool,
 }
 /// The smallest window the layout is made for, in points.
 const MIN_SIZE: (f32, f32) = (760., 540.);
@@ -246,9 +247,6 @@ impl Mystify {
                 self.login_since = None;
             }
         } else if hide {
-            if let Some(d) = self.desk.as_mut() {
-                d.art.trim_idle(ctx);
-            }
             ctx.hide_window();
             tray::set_visible(false);
         }
@@ -705,6 +703,16 @@ impl App for Mystify {
         };
         Some(Duration::from_millis(ms))
     }
+    fn entered_idle(&mut self, ctx: &mut Context) {
+        if let Some(d) = self.desk.as_mut() {
+            d.art.trim_idle(ctx);
+            d.movie.release_video(ctx);
+            d.trim_idle_pages();
+        }
+        ctx.text.trim_idle();
+        ctx.trim_idle();
+        self.idle_trimmed = true;
+    }
     fn minimized_update(&mut self) {
         self.poll_auth();
         self.sync_tray_visibility();
@@ -725,6 +733,9 @@ impl App for Mystify {
             d.sync_tray();
             d.extensions_step(None);
         }
+        if std::mem::take(&mut self.idle_trimmed) {
+            native::trim_working_set();
+        }
     }
     fn frame_limit(&self) -> Option<Duration> {
         self.desk.as_ref().and_then(|d| {
@@ -743,6 +754,7 @@ impl App for Mystify {
         self.monitors = Self::monitor_entries(&monitors);
         if let Some(d) = self.desk.as_mut() {
             d.v.monitors = self.monitors.clone();
+            d.v.last_tray = None;
         }
         self.apply_startup_placement(&w, &monitors);
         #[cfg(windows)]
@@ -802,6 +814,7 @@ impl App for Mystify {
         }
     }
     fn update(&mut self, ctx: &mut Context, info: &FrameInfo) {
+        self.idle_trimmed = false;
         let poll_ms = if self.desk.is_none() && self.task.is_some() {
             25
         } else if self.task.is_some()
@@ -1126,6 +1139,7 @@ fn run_app() -> Result<(), String> {
         stored_startup_monitor,
         monitors: Vec::new(),
         mini: mini::MiniWindow::default(),
+        idle_trimmed: false,
     };
     let result = run(
         Options {

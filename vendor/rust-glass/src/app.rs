@@ -106,6 +106,8 @@ pub trait App {
     /// while it moves. During a drag Windows runs a loop of its own that leaves no room for
     /// scheduled frames; then a [`Waker`] draws at once.
     fn follows_window(&self) -> bool { false }
+    /// Called once when the window stays minimized or is hidden so the app can release transient caches.
+    fn entered_idle(&mut self, _ctx: &mut Context) {}
     /// Service non-visual work at the interval requested above.
     fn minimized_update(&mut self) {}
     /// Retain the host window when native integration needs a live window handle.
@@ -496,6 +498,10 @@ struct Host<A: App> {
     /// The last frame reached the GPU surface, whose present mode paces the next.
     paced: bool,
     error: Option<String>,
+    /// True once idle caches have been released while hidden or minimized.
+    was_idle: bool,
+    /// When the window first became minimized (debounces brief minimize/restore cycles).
+    idle_since: Option<Instant>,
     /// Digits typed while holding Alt on Windows (e.g. Alt+164 -> `ñ`).
     alt_code: String,
     /// When the app asked for a frame with `request_repaint_after`.
@@ -538,6 +544,8 @@ pub fn run(options: Options, app: impl App + 'static) -> Result<(), String> {
         was_animating: false,
         paced: false,
         error: None,
+        was_idle: false,
+        idle_since: None,
         alt_code: String::new(),
         wake_at: None,
         peaks: Peaks::default(),
@@ -680,7 +688,34 @@ impl<A: App> Host<A> {
         Ok(Live { window, gpu, surface, config, renderer, raster, corner, mailbox, cursor: Cursor::Default, cursor_hidden: false, access, ime: None, settled_scale, settled_monitor, settled_size, pending_monitor: None })
     }
 
+    fn enter_idle(&mut self) {
+        if self.was_idle {
+            return;
+        }
+        self.was_idle = true;
+        self.present = true;
+        self.last_data = (0, 0);
+        self.app.entered_idle(&mut self.ctx);
+        let renderer = self
+            .live
+            .as_mut()
+            .and_then(|l| l.renderer.as_mut())
+            .or_else(|| self.parked.as_mut().and_then(|p| p.renderer.as_mut()));
+        if let Some(renderer) = renderer {
+            let removed: std::collections::HashSet<crate::paint::ImageId> =
+                self.ctx.removed_images.drain(..).collect();
+            if !removed.is_empty() {
+                self.ctx.uploads.retain(|u| !removed.contains(&u.id));
+                for id in &removed {
+                    renderer.remove_image(*id);
+                }
+            }
+            renderer.release_idle();
+        }
+    }
+
     fn hide(&mut self, el: &ActiveEventLoop) {
+        self.enter_idle();
         if !hides_by_closing(el) {
             if let Some(l) = &self.live {
                 l.window.set_visible(false);
@@ -733,10 +768,15 @@ impl<A: App> Host<A> {
 
     fn frame(&mut self) {
         let Some(live) = &mut self.live else { return };
+        if live.window.is_minimized() == Some(true) || live.window.is_visible() == Some(false) {
+            return;
+        }
         let PhysicalSize { width, height } = live.window.inner_size();
         if width == 0 || height == 0 {
             return;
         }
+        self.was_idle = false;
+        self.idle_since = None;
         // A window that waits for the display with every step of a move lags behind the pointer.
         // A new frame takes the place of the one that waits instead.
         let (mode, queue) = if self.app.follows_window() && live.mailbox {
@@ -975,6 +1015,8 @@ impl<A: App> Host<A> {
                 },
                 HostCommand::Hide => self.hide(el),
                 HostCommand::Show => {
+                    self.was_idle = false;
+                    self.idle_since = None;
                     self.reopen(el);
                     if let Some(l) = &self.live {
                         self.present = true;
@@ -1372,6 +1414,14 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             Some(l) => l.window.is_minimized() == Some(true) || l.window.is_visible() == Some(false),
             None => self.parked.is_some(),
         };
+        if hidden {
+            let since = *self.idle_since.get_or_insert(now);
+            if now.duration_since(since) >= Duration::from_secs(2) {
+                self.enter_idle();
+            }
+        } else {
+            self.idle_since = None;
+        }
         if let Some(dt) = self.app.minimized_interval()
             && hidden
         {

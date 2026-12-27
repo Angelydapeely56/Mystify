@@ -338,11 +338,7 @@ impl Jobs {
         let flat = css::spotify();
         tokio::spawn(async move {
             let decode = move |data: Vec<u8>, store_url: Option<&str>| {
-                if let Some(store_url) = store_url {
-                    cover_cache::store(store_url, &data);
-                }
                 let img = image::load_from_memory(&data).ok()?;
-                drop(data);
                 let (avg, backdrop) = if flat {
                     let avg = img.thumbnail_exact(1, 1).to_rgb8().get_pixel(0, 0).0;
                     (avg, vec![0; 4])
@@ -359,8 +355,19 @@ impl Jobs {
                     }
                     (avg, backdrop)
                 };
+                if let Some(store_url) = store_url {
+                    cover_cache::store(store_url, &data);
+                }
+                drop(data);
                 // Full-size previews and custom wallpapers stay crisp up to 1920 px.
-                let most = if full { 1920 } else { COVER_PX };
+                // Avatars are drawn at 30-42 pt, so 256 px is already ~6x supersampled.
+                let most = if full {
+                    1920
+                } else if avatar {
+                    256
+                } else {
+                    COVER_PX
+                };
                 let img = if img.width().max(img.height()) > most {
                     img.resize(most, most, image::imageops::FilterType::Triangle)
                 } else {

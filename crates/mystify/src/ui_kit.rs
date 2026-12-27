@@ -1157,10 +1157,32 @@ impl Art {
         }
     }
 
+    /// Borrowed URL lookup for the common case (no allocation when already settled).
+    fn source_ref<'a>(&self, art: &'a ImageSet, side: f32, ppp: f32, quality: ArtworkQuality) -> Option<&'a str> {
+        let px = side * ppp;
+        match quality {
+            ArtworkQuality::Low => art.pick_ref((px / 2.5).ceil().max(1.) as u32),
+            ArtworkQuality::Highest if side > 230. => None,
+            ArtworkQuality::Highest if side > 90. => art.pick_ref(u32::MAX),
+            _ => art.pick_ref((px * 1.3).max(80.) as u32),
+        }
+    }
+
     /// Image, time it appeared and aspect of a cover whose longer side is `side` points. Until the
     /// right file is there, the largest loaded one stands in. A cover that was already visible in
     /// another size appeared at minus infinity, so it does not fade in again.
     fn picture(&mut self, ctx: &Context, jobs: &Jobs, art: &ImageSet, side: f32, quality: ArtworkQuality) -> Option<(ImageId, f64, f32)> {
+        if side * ctx.pixels_per_point * 1.3 <= COVER_PX as f32 {
+            if let Some(url) = self.source_ref(art, side, ctx.pixels_per_point, quality) {
+                if let Some(e) = self.images.get_mut(url) {
+                    if e.born == f64::NEG_INFINITY {
+                        e.old = false;
+                        e.seen = ctx.frame;
+                        return Some((e.id, e.born, e.aspect));
+                    }
+                }
+            }
+        }
         let url = self.source(art, side, ctx.pixels_per_point, quality, ctx.time)?;
         // As in `source`, a picture has to be a bit larger than it is drawn.
         let failed = self.failed.get(&url).is_some_and(|(t, _)| ctx.time - t <= 60.);
@@ -1238,7 +1260,10 @@ impl Art {
         let drop_keys: Vec<String> = self
             .images
             .iter()
-            .filter(|(_, e)| e.blur.is_none_or(|b| Some(b) != self.wall && Some(b) != self.previous))
+            .filter(|(_, e)| {
+                ctx.frame.saturating_sub(e.seen) > 1
+                    && e.blur.is_none_or(|b| Some(b) != self.wall && Some(b) != self.previous)
+            })
             .map(|(k, _)| k.clone())
             .collect();
         for key in drop_keys {
@@ -1946,5 +1971,18 @@ mod tests {
         );
         assert_eq!(blocks[1][2].0, " and more.");
         assert_eq!(blocks[2][0].0, "End.");
+    }
+
+    #[test]
+    fn trim_idle_keeps_visible_covers_and_drops_offscreen() {
+        let mut ctx = Context::new();
+        let mut art = Art::default();
+        ctx.frame = 10;
+        art.insert(&mut ctx, "visible".into(), Ok((4, 4, vec![0; 64], 0, vec![0; 4])));
+        art.insert(&mut ctx, "stale".into(), Ok((4, 4, vec![0; 64], 0, vec![0; 4])));
+        art.images.get_mut("stale").unwrap().seen = 5;
+        art.trim_idle(&mut ctx);
+        assert!(art.images.contains_key("visible"));
+        assert!(!art.images.contains_key("stale"));
     }
 }
