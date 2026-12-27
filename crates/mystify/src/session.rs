@@ -250,6 +250,7 @@ pub(crate) struct PreloadedDesk {
     serial: u64,
     restore: Option<Route>,
     needs_save: bool,
+    net_ctl: Option<tokio::sync::watch::Sender<worker::NetSignal>>,
 }
 
 impl PreloadedDesk {
@@ -318,6 +319,7 @@ impl PreloadedDesk {
             tracks: Default::default(),
             show_sort: Arc::new(std::sync::Mutex::new(extra.show_sort.clone())),
             cache: cache.clone(),
+            net_online: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         let manifest = OfflineManifest::default_path();
         // Load themes, offline manifest, and cached Home + Library pages concurrently so
@@ -359,6 +361,13 @@ impl PreloadedDesk {
                 .await;
             });
         }
+        let net_ctl = if !cfg!(test) {
+            let (tx, rx) = tokio::sync::watch::channel(worker::NetSignal::default());
+            jobs.spawn_connectivity_monitor(rx);
+            Some(tx)
+        } else {
+            None
+        };
         let player = Player::spawn_with(s.clone(), cache);
         extra.everyday.configure_player(&player, &account, extra.no_local_history);
         let audio = player.snapshot();
@@ -445,6 +454,7 @@ impl PreloadedDesk {
             serial,
             restore,
             needs_save: language_first || new_id || search_history_migrated || close_migrated,
+            net_ctl,
         }
     }
 }
@@ -510,6 +520,7 @@ impl Desk {
         };
         d.v.connect = d.connect.snapshot();
         d.v.restore = p.restore;
+        d.v.net_ctl = p.net_ctl;
         d.restore_interface();
         if p.needs_save {
             d.save();
@@ -684,6 +695,16 @@ impl Desk {
     pub fn shutdown(&mut self, ctx: &mut Context) {
         // Signing out stops playback but keeps the listening position for the
         // same account, just like closing and reopening the app.
+        if let Some(ctl) = &self.v.net_ctl {
+            ctl.send_if_modified(|s| {
+                if s.stop {
+                    false
+                } else {
+                    s.stop = true;
+                    true
+                }
+            });
+        }
         self.save();
         self.extensions.close();
         self.history_log.close();
@@ -721,6 +742,30 @@ impl Desk {
         if matches!(r, Route::Extensions(_)) {
             self.extensions.scanned = None;
             return;
+        }
+        if self.v.offline {
+            match &r {
+                Route::Item(u, _) => {
+                    if let Some(p) = self.downloads.get(u) {
+                        self.errors.remove(&r);
+                        self.loading.remove(&r);
+                        self.pages.insert(r, Arc::new(Page::List(p.to_page())));
+                        return;
+                    }
+                }
+                Route::Library(f) if f.is_empty() => {
+                    self.errors.remove(&r);
+                    self.loading.remove(&r);
+                    self.pages.insert(r, Arc::new(Page::Library(self.downloads.library())));
+                    self.v.found = Default::default();
+                    return;
+                }
+                Route::Lyrics(u) if !local_files::is_local_uri(u) => {
+                    self.loading.remove(&r);
+                    return;
+                }
+                _ => {}
+            }
         }
         if is_refreshable_playlist(&r) {
             self.v.playlist_refreshed.insert(r.clone(), Instant::now());
@@ -1888,6 +1933,7 @@ impl Desk {
         }
     }
     pub fn tick(&mut self, ctx: &mut Context) {
+        self.set_net_paused(false);
         #[cfg(windows)]
         setup::handoff(ctx, &mut self.setup_child);
         if self.v.loading_since.is_none() && self.loading.contains_key(&self.route) {

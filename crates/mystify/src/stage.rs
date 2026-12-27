@@ -257,6 +257,16 @@ impl Desk {
         }
     }
     pub fn connect_pane(&mut self, ui: &mut Ui) {
+        if self.v.offline {
+            state(
+                ui,
+                Icon::Devices,
+                tr("Offline"),
+                tr("Spotify Connect requires an internet connection."),
+                None,
+            );
+            return;
+        }
         let snap = self.v.connect.clone();
         if self.extra.no_connect || !snap.enabled {
             if state(ui, Icon::Devices, tr("Connect is off"), tr("Plays here, controlled from anywhere"), Some((tr("Turn on Connect"), Icon::Devices))) {

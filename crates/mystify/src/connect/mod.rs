@@ -1469,6 +1469,7 @@ mod tests {
             tracks: Default::default(),
             show_sort: Default::default(),
             cache: AudioCache::default_dir(),
+            net_online: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
         let (tx, mut status) = watch::channel(ConnectState::default());
         let (_cmd_tx, mut cmd_rx) = tokio::sync::mpsc::unbounded_channel();

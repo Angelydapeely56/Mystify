@@ -276,6 +276,18 @@ impl ApiClient {
         }
         Ok(resp)
     }
+
+    /// Lightweight reachability check against Spotify using the configured HTTP client/proxy.
+    /// Any HTTP response proves connectivity; only transport, DNS, or timeout errors return false.
+    pub async fn probe_connectivity(&self) -> bool {
+        const PROBE_URL: &str = "https://apresolve.spotify.com/";
+        self.http
+            .request(Method::HEAD, PROBE_URL)
+            .timeout(std::time::Duration::from_secs(4))
+            .send()
+            .await
+            .is_ok()
+    }
 }
 
 fn build_http() -> reqwest::Client {

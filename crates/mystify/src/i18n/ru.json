@@ -1135,5 +1135,13 @@
  "Right": "Справа",
  "Apply": "Применить",
  "Global: {offset}": "Общее: {offset}",
- "Song lyric offset": "Смещение текста"
+ "Song lyric offset": "Смещение текста",
+ "Back online": "Снова в сети",
+ "DJ X is unavailable offline.": "DJ X недоступен в офлайн-режиме.",
+ "Downloads only": "Только загрузки",
+ "Downloads require an internet connection.": "Для загрузок требуется подключение к интернету.",
+ "Friend activity requires an internet connection.": "Для активности друзей требуется подключение к интернету.",
+ "Lyrics require an internet connection.": "Для текстов песен требуется подключение к интернету.",
+ "Offline mode — showing downloads": "Офлайн-режим — показаны загрузки",
+ "Spotify Connect requires an internet connection.": "Для Spotify Connect требуется подключение к интернету."
 }

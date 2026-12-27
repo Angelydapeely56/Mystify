@@ -95,7 +95,62 @@ impl Desk {
                 }
                 ctx.request_repaint();
             }
+            Event::Connectivity(online) => self.set_connectivity(ctx, online),
         }
+    }
+
+    fn set_connectivity(&mut self, ctx: &mut Context, online: bool) {
+        let want_offline = !online;
+        if self.v.offline == want_offline {
+            return;
+        }
+        self.v.offline = want_offline;
+        if want_offline {
+            let lib_route = Route::library();
+            if self.v.online_library.is_none() {
+                if let Some(page) = self.pages.get(&lib_route) {
+                    self.v.online_library = Some(page.clone());
+                }
+            }
+            self.pages.insert(
+                lib_route,
+                Arc::new(Page::Library(self.downloads.library())),
+            );
+            self.v.found = Default::default();
+            self.dj.cancel();
+            self.dj_close();
+            self.friends_loading = false;
+            self.friends_error = None;
+            self.loading.retain(|r, _| !matches!(r, Route::Lyrics(u) if !local_files::is_local_uri(u)));
+            ctx.toast(Some(Icon::WarningCircle), tr("Offline mode — showing downloads"));
+        } else {
+            let lib_route = Route::library();
+            if let Some(saved) = self.v.online_library.take() {
+                self.pages.insert(lib_route.clone(), saved);
+            }
+            self.v.found = Default::default();
+            self.errors.clear();
+            self.v.search_errors.clear();
+            let current = self.route.clone();
+            let mut to_reload = vec![
+                lib_route,
+                Route::home(),
+                Route::Profile,
+                Route::item(LIKED),
+            ];
+            if current.loads() && !to_reload.contains(&current) {
+                to_reload.push(current);
+            }
+            for route in to_reload {
+                self.reload(route);
+            }
+            if self.v.pane == Pane::Friends {
+                self.refresh_friends(true);
+            }
+            self.connect.refresh();
+            ctx.toast(Some(Icon::Check), tr("Back online"));
+        }
+        ctx.request_repaint();
     }
 
     fn search_more_loaded(
@@ -220,7 +275,7 @@ impl Desk {
         }
         let current = r == self.route;
         let shown = self.pages.contains_key(&r);
-        if shown && (current || !stale) {
+        if shown && (current || !stale) && !self.v.offline {
             ctx.toast(
                 Some(Icon::Warning),
                 tr("Couldn’t refresh. Showing the previous result."),
@@ -316,6 +371,7 @@ impl Desk {
                 || k.uri() == LIKED
         });
         self.pages.shrink_to_fit();
+        self.v.online_library = None;
     }
 
     fn remember_likes(&mut self, list: &PlaylistPage) {

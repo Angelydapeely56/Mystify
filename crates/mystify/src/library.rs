@@ -412,6 +412,7 @@ impl Desk {
             self.popup(ui.ctx, Menu::Create)
         }
         let mut y = 160.;
+        y += self.offline_banner(ui, a, y - 4.);
         if self.v.library_search {
             self.library_field(ui, sub(a, 16., y, w, 36.));
             y += 46.
@@ -1029,6 +1030,7 @@ impl Desk {
             tone(0.10),
         );
         y += 6.;
+        y += self.offline_rail_badge(ui, a, y);
         self.dj_button(rect(-99., -99., 32., 32.));
         self.items(ui, Rect { min: vec2(a.left(), a.top() + y), max: a.max }, true)
     }
