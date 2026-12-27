@@ -469,6 +469,7 @@ impl Desk {
             pending: None,
             art: Art::default(),
             movie: Default::default(),
+            desktop: Default::default(),
             mixer: Default::default(),
             updater: Default::default(),
             news: updater::News::startup(),
@@ -668,6 +669,7 @@ impl Desk {
         }
         self.movie.clear(ctx);
         self.art.clear(ctx);
+        self.desktop.sync(ctx, desktop::Preferences::default(), Duration::ZERO);
         self.extra.played.clear();
         self.extra.history.clear();
         if let Ok(b) = serde_json::to_vec(&self.extra) {
@@ -2049,6 +2051,7 @@ impl Desk {
     }
     pub fn windows(&mut self, win: Option<&Window>) {
         let Some(w) = win else { return };
+        self.desktop.set_window(w);
         if self.extra.no_keys {
             self.media = None;
             self.v.media_tried = false

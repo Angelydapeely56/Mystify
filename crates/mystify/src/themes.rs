@@ -272,6 +272,9 @@ impl Desk {
         }
         self.own_themes(ui);
 
+        ui.space(6.);
+        self.desktop_settings(ui);
+
         // Custom background image (works in both Liquid Glass and Spotify themes).
         ui.space(6.);
         let bg_head = row(ui, 28.);

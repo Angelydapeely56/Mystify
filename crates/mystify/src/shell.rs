@@ -395,15 +395,20 @@ impl Desk {
         self.look.apply(ctx);
         self.extra.graphics.apply(ctx, self.extra.eco, self.extra.reduce);
         css::apply_to_context(ctx, ACCENT);
+        let desktop = self.desktop_background(ctx, true);
         if css::spotify() {
             let all = ctx.screen;
-            ctx.background().fill(all, 0., css::active().bg_top.unwrap_or(Color::BLACK));
-            if let Some((art, dim)) = self.background_picture() {
-                self.art.custom_wallpaper(ctx, &self.jobs, &art, dim);
+            if !desktop {
+                ctx.background().fill(all, 0., css::active().bg_top.unwrap_or(Color::BLACK));
+                if let Some((art, dim)) = self.background_picture() {
+                    self.art.custom_wallpaper(ctx, &self.jobs, &art, dim);
+                }
             }
             self.spotify_layout(ctx)
         } else {
-            if let Some((art, dim)) = self.background_picture() {
+            if desktop {
+                // It is painted already.
+            } else if let Some((art, dim)) = self.background_picture() {
                 let all = ctx.screen;
                 ctx.background().fill(all, 0., css::active().bg_top.unwrap_or(Color::hex(0x141419)));
                 if !self.art.custom_wallpaper(ctx, &self.jobs, &art, dim)
