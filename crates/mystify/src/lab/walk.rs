@@ -768,6 +768,29 @@ async fn spotify_sidebar() {
     assert!(w.find("Recently played").is_none());
     w.save("sb-9-lyrics");
 }
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs MYSTIFY_FIXTURE and a GPU"]
+async fn glass_queue_shows_what_was_played() {
+    let mut w = Walk::playing(NORMAL).await;
+    w.desk().v.pane = Pane::Queue;
+    w.wait().await;
+    w.save("gq-1-queue");
+    let here = fixture::all_tracks()[6].clone();
+    w.desk().extra.played = vec![RecentItem { added_at: "2026-12-23T19:00:00Z".into(), ..recent_item_from_track(&here) }];
+    w.click("Recently played");
+    w.wait().await;
+    w.save("gq-2-played");
+    let elsewhere = fixture::all_tracks()[1].title.clone();
+    assert!(w.find(&here.title).is_some(), "a song played here");
+    assert!(w.find(&elsewhere).is_some(), "a song the account played elsewhere");
+    let row = w.find(&here.title).unwrap();
+    w.at(row);
+    w.frames(40);
+    w.save("gq-3-hover");
+    w.click("Next up");
+    w.wait().await;
+    assert!(w.desk().v.queue_tab == 0);
+}
 /// Lyrics with held and quick words, a pause, and lines that not everybody can read.
 fn sung_page() -> Page {
     let line = |start_ms: u64, words: &str, cues: &[(usize, u64, u64)]| lyrics::LyricLine {

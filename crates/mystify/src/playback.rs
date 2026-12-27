@@ -1296,6 +1296,18 @@ impl Desk {
     }
     /// What comes next. The current track stays out, the player already shows it.
     pub fn queue(&mut self, ui: &mut Ui) {
+        let a = row(ui, 34.);
+        let mut tab = usize::from(self.v.queue_tab);
+        ui.in_rect("queue-tabs", a, |ui| {
+            ui.add(Segmented::new(&mut tab, &[tr("Next up"), tr("Recently played")]).width(a.width()))
+        });
+        if tab != usize::from(self.v.queue_tab) {
+            self.v.queue_tab = tab as u8;
+            self.v.queue_tab_at = ui.ctx.time
+        }
+        if tab == 1 {
+            return self.played_view(ui);
+        }
         let drop_area = ui.available().intersect(ui.clip);
         let dragging_songs = ui.ctx.dragged::<library::DraggedSongs>().is_some();
         let drop_over = dragging_songs

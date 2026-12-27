@@ -1014,6 +1014,8 @@ pub struct View {
     pub readings: HashMap<String, Option<Arc<Vec<mystify_core::readings::LineReading>>>>,
     /// The song that went into the played ones last.
     pub played_last: String,
+    /// When the plays of the account were last asked for.
+    pub played_asked: Option<Instant>,
     /// The button the player menu grows from, also used by the expanded player.
     pub more: Rect,
     pub settings_find: settings::Find,
