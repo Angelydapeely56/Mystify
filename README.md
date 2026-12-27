@@ -28,24 +28,18 @@ Mystify puts your music, synced lyrics, queue, Friend Activity, and listening st
 >
 > [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-## What's new in 0.7.3
+## What's new in 0.8.0
 
 | Highlight | How it works |
 | --- | --- |
-| **Local files in Spotify playlists** | Add PC local files to Spotify playlists via right-click **Add to playlist**, **Create playlist**, or drag-and-drop onto sidebar playlists, reorder or remove them, and play matched files added via Mystify or Spotify Desktop. |
-| **Richer local files & lyrics** | Reads track/disc tags, folder cover art (`cover.jpg`, `folder.jpg`, etc.), embedded/sidecar local lyrics, bilingual synced lyrics, and Spotify's imported Local Files. |
-| **Cleaner Queue & compact sidebar rail** | Streamlined Queue controls, replaced **Recents** with **History**, and trimmed the folded sidebar rail to Avatar, Home, and a `⋯` More menu so playlists get more space. |
-| **Exact release dates & live cache slider** | Albums, singles, EPs, and compilations show full localized release dates, and the cache limit applies immediately via a 7-step slider (`128 MB` to `10 GB`). |
-| **UI & reliability fixes** | Fixed the Update dialog button and corner styling in the Mystify flat theme (#47), fixed Windows `Alt+Numpad` typing, improved DJ panel opening, and added background playlist refresh. |
-| **Russian menus and settings fixed** | On Windows, the letters no longer sit far apart, so menu items aren't cut off. |
-| **Smoother on 120 Hz and faster screens** | With **Settings → Performance → Frame rate limit** on **Adaptive**, scrolling, animations and synced lyrics follow the refresh rate of your screen. |
-| **Google Cast** | Speakers, TVs and speaker groups with Google Cast show up under **Devices**. Pick one while something plays and the music moves there. |
-| **Resizable Fullscreen Cover & Lyrics** | Drag the divider between the cover and lyrics in fullscreen / expanded player mode to enlarge the cover and shrink lyrics (double-click to reset). When a track has no lyrics, the cover automatically centers and grows larger. |
-| **Detailed in-app What's New changelog** | The "Mystify updated" dialog now shows the full, structured release notes right inside the app. |
-| **Lower CPU, GPU, RAM & disk usage** | Linear-time audio limiter, paused background animations & lower idle repaint rates, tray VRAM eviction, bounded caches, and automatic cleanup of stale update files. |
-| **Reliable Windows startup (DX12 fix)** | Defaults DX12 shader compilation to FXC so an incompatible `dxcompiler.dll` from another app on `PATH` won't crash Mystify on launch. |
-| **Native Friend Activity with clickable links** | Open **Listening activity** from the bottom bar's `...` menu (or drag it onto any of the 3 player bar button slots!) to see what friends are playing in real time — click a friend's avatar/name, track title, artist, or playlist/album context independently. |
-| **Touchscreen support & clean Loud limiter** | Native touch scrolling, slider dragging, and long-press menus paired with a peak-aware Loud normalizer and smooth zero-latency limiter. |
+| **DLNA, UPnP & Sonos casting** | Cast directly to DLNA/UPnP renderers and Sonos speakers from **Devices** alongside Spotify Connect and Google Cast, with Sonos group & artwork support. |
+| **Desktop behind the glass (Windows)** | Turn on **Settings → Appearance → Desktop behind the glass** to make Mystify live frosted glass over whatever is behind the window in both layouts and the mini player. |
+| **Supporting vocals & multi-source lyrics** | Word-level synced backing vocals render cleanly beneath lead lines, powered by concurrent Spotify, LyricsPlus, BiniLyrics, and LRCLIB fetching. |
+| **Liquid Glass Recently played & Previous after restart** | Browse **Recently played** right inside the Liquid Glass queue (including other devices), and step back with **Previous** even after restarting Mystify. |
+| **Full Artist discography & Liked Songs by artist** | Artist pages now paginate complete **Albums**, **Singles & EPs**, **Compilations**, and **Features** shelves and show an expandable **Liked Songs** card for each artist. |
+| **Lyrics + Queue open together** | Keep synced **Lyrics** and **Queue** open side-by-side in both flat Mystify and Liquid Glass. |
+| **Faster startup, Startup display & stability fixes** | Instant cached Home & Library on Frame 1, remembered window position + **Startup display** selector, fixed shuffle queue re-adding, and rock-solid **Settings → Sound** layout when skipping tracks. |
+| **Local files in Spotify playlists & rich local playback** | Add PC local files to Spotify playlists, read track/disc tags, folder art, and embedded/sidecar lyrics, and tune the live cache limit slider (`128 MB` to `10 GB`). |
 
 See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
@@ -54,7 +48,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.7.3-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.8.0-Setup.exe'
    ```
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
