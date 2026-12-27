@@ -134,7 +134,7 @@ Press **Ctrl+H** to browse your **Timeline** or open **Listening stats** — vie
 - Play gapless albums, local music files, and offline downloads with loudness normalization and Lossless support (requires a compatible Spotify Premium account).
 - Follow word-by-word synced lyrics where available, with romanization support for Japanese, Korean, and Chinese lyrics, plus one-click full or single-line copy.
 - Select **This computer** in **Spotify Connect** to control Mystify from your phone or other devices.
-- Move playback to **Google Cast** speakers, TVs and groups on the same network: open **Devices** and pick one. Mystify searches for them only while Devices is open. If Windows Firewall asks, allow Mystify on private networks. DLNA and UPnP speakers aren't supported.
+- Move playback to **Google Cast** speakers, TVs and groups on the same network: open **Devices** and pick one. Mystify searches for them only while Devices is open. Sonos, DLNA and UPnP speakers show up there too. If Windows Firewall asks, allow Mystify on private networks.
 - When a new version is published, a dismissible update button appears in the sidebar — Mystify never forces an automatic update. Open **Settings → System → About** anytime for full release notes and manual update checks.
 
 <p align="center">
