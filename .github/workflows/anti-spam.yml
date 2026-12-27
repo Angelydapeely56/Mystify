@@ -30,6 +30,7 @@ jobs:
               'dependabot[bot]',
               'github-actions[bot]',
             ]);
+            const NOTICE_MARKER = '<!-- mystify-antispam-notice -->';
 
             const eventName = context.eventName;
             let author = '';
@@ -63,10 +64,12 @@ jobs:
               return;
             }
 
-            // Strip invisible zero-width characters commonly used to evade filters.
+            // Strip invisible zero-width characters and PowerShell intra-word backtick obfuscation
+            // (e.g. i`ex, i`rm, I`nvoke-E`xpression) used to evade filters.
             const cleaned = text
               .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
               .replace(/\r\n/g, '\n');
+            const deobfuscated = cleaned.replace(/(?<=[A-Za-z0-9_-])`(?=[A-Za-z0-9_-])/g, '');
 
             // Allowlist well-known legitimate installer URLs for curl|sh.
             const SAFE_PIPE_URLS = [
@@ -84,6 +87,22 @@ jobs:
                 regex: /\b(iex|invoke-expression)\b[\s(]{1,20}[^\n]{0,260}\b(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|net\.webclient|https?:\/\/)/i,
               },
               {
+                name: 'powershell-multiline-download-exec',
+                test: (input) => {
+                  const hasFetcher = /\b(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring|downloadfile|net\.webclient)\b/i.test(input);
+                  const hasExecutor = /\b(iex|invoke-expression)\b|\[scriptblock\]::create\b/i.test(input);
+                  return hasFetcher && hasExecutor;
+                },
+              },
+              {
+                name: 'powershell-format-obfuscated-fetch',
+                regex: /\b(irm|iwr|invoke-restmethod|invoke-webrequest)\b[^\n]{0,160}\{0\}[^\n]{0,160}-f\b/i,
+              },
+              {
+                name: 'powershell-call-operator-fetch',
+                regex: /(?:^|[\s;|&])(&|\.)\s*\(\s*(irm|iwr|invoke-restmethod|invoke-webrequest|downloadstring)\b/im,
+              },
+              {
                 name: 'powershell-encoded-or-hidden',
                 regex: /\b(powershell|pwsh)(\.exe)?\b[^\n]{0,200}(-(e|ec|enc|enco|encod|encodedcommand)\s+[A-Za-z0-9+/=]{16,}|-(w|win|windowstyle)\s+(hidden|h)\b)/i,
               },
@@ -93,7 +112,7 @@ jobs:
               },
               {
                 name: 'powershell-base64-exec',
-                regex: /frombase64string\s*\([^)]*\)[^\n]{0,180}\b(iex|invoke-expression)\b/i,
+                regex: /frombase64string\s*\([^)]*\)[^\n]{0,180}(\b(iex|invoke-expression)\b|\[scriptblock\]::create\b)/i,
               },
               {
                 name: 'lolbin-mshta-remote',
@@ -132,7 +151,9 @@ jobs:
 
             let matchedRule = null;
             for (const rule of RULES) {
-              const hit = rule.test ? rule.test(cleaned) : rule.regex.test(cleaned);
+              const hit = rule.test
+                ? (rule.test(cleaned) || rule.test(deobfuscated))
+                : (rule.regex.test(cleaned) || rule.regex.test(deobfuscated));
               if (hit) {
                 matchedRule = rule.name;
                 break;
@@ -149,12 +170,39 @@ jobs:
             const { owner, repo } = context.repo;
 
             if (eventName === 'issue_comment') {
+              const issueNumber = context.payload.issue.number;
               await github.rest.issues.deleteComment({
                 owner,
                 repo,
                 comment_id: context.payload.comment.id,
               });
               core.info(`Deleted comment ${context.payload.comment.id}.`);
+
+              // Post an immediate warning notice (deduped if it's already the latest comment)
+              // so the issue author gets a follow-up email warning them not to run commands
+              // from the deleted bot comment's notification email.
+              const comments = await github.paginate(github.rest.issues.listComments, {
+                owner,
+                repo,
+                issue_number: issueNumber,
+                per_page: 100,
+              });
+              const latestBody = comments[comments.length - 1]?.body || '';
+              if (!latestBody.includes(NOTICE_MARKER)) {
+                await github.rest.issues.createComment({
+                  owner,
+                  repo,
+                  issue_number: issueNumber,
+                  body: [
+                    NOTICE_MARKER,
+                    '> [!CAUTION]',
+                    '> **Malware-bot comment removed:** A reply containing a suspected malicious command was automatically deleted from this thread.',
+                    '>',
+                    '> If you received an email notification with a PowerShell command or external download link, **do not run it** — it was posted by an automated spam bot, **not** the Mystify developers. Mystify never asks users to run PowerShell scripts or one-line fixes. Only trust replies and releases from [@Angelydapeely56](https://github.com/Angelydapeely56) and [@Livasky](https://github.com/Livasky).',
+                  ].join('\n'),
+                });
+                core.info(`Posted anti-spam warning notice on #${issueNumber}.`);
+              }
             } else if (eventName === 'issues') {
               const issueNumber = context.payload.issue.number;
               await github.rest.issues.update({
