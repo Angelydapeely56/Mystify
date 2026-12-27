@@ -8,12 +8,9 @@ on:
     types: [opened, edited]
   issue_comment:
     types: [created, edited]
-  pull_request_target:
-    types: [opened, edited]
 
 permissions:
   issues: write
-  pull-requests: write
 
 jobs:
   moderate:
@@ -49,12 +46,6 @@ jobs:
               author = (issue.user?.login || '').toLowerCase();
               association = issue.author_association || '';
               text = `${issue.title || ''}\n${issue.body || ''}`;
-            } else if (eventName === 'pull_request_target') {
-              const pr = context.payload.pull_request;
-              if (!pr) return;
-              author = (pr.user?.login || '').toLowerCase();
-              association = pr.author_association || '';
-              text = `${pr.title || ''}\n${pr.body || ''}`;
             } else {
               return;
             }
@@ -221,21 +212,4 @@ jobs:
                 lock_reason: 'spam',
               });
               core.info(`Redacted, closed, and locked issue #${issueNumber}.`);
-            } else if (eventName === 'pull_request_target') {
-              const prNumber = context.payload.pull_request.number;
-              await github.rest.pulls.update({
-                owner,
-                repo,
-                pull_number: prNumber,
-                title: '[Removed: suspected spam / malware]',
-                body: 'This pull request was automatically closed and its description was removed by the repository anti-spam filter.',
-                state: 'closed',
-              });
-              await github.rest.issues.lock({
-                owner,
-                repo,
-                issue_number: prNumber,
-                lock_reason: 'spam',
-              });
-              core.info(`Redacted, closed, and locked PR #${prNumber}.`);
             }
