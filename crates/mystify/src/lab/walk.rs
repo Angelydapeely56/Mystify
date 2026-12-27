@@ -424,6 +424,42 @@ async fn every_page() {
 }
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MYSTIFY_FIXTURE and a GPU"]
+async fn liked_songs_by_artist() {
+    let artist = Route::item("spotify:artist:ferry");
+    let shortcut = "Liked Songs by Night Ferry";
+    for skin in [Skin::Glass, Skin::Spotify] {
+        let mut w = Walk::new(NORMAL).await;
+        w.app.0.set_skin(&mut w.host.ctx, skin);
+        w.go(artist.clone()).await;
+        w.save(&format!("artist-{skin:?}"));
+        w.click(shortcut);
+        w.wait().await;
+        w.save(&format!("artist-likes-{skin:?}"));
+        assert_ne!(w.desk().route, artist);
+        assert!(w.node("Cabin 412").is_some());
+        assert!(w.node("Stairwell, 4 a.m.").is_some(), "{skin:?}: missing featured credit");
+        let by_artist = |t: &Track| t.artists.iter().any(|a| a.uri == artist.uri());
+        assert!(w.desk().v.right_targets.iter().all(|(_, menu)| match menu {
+            menus::Menu::Song(t, _) => by_artist(t),
+            _ => true,
+        }));
+
+        // The upper Play button starts the list. Pause before the fixture needs audio.
+        w.press(w.top("Play"));
+        w.desk().player.send(PlayerCommand::SetPaused(true));
+        w.click("Back");
+        w.wait().await;
+        assert_eq!(w.desk().route, artist);
+        assert!(w.node(shortcut).is_some());
+        let audio = &w.desk().audio;
+        assert_eq!(audio.context_uri, "mystify:liked:spotify:artist:ferry");
+        assert_eq!(audio.context_len, 9);
+        assert!(audio.now_playing.as_ref().is_some_and(by_artist));
+        assert!(audio.upcoming.iter().all(|item| by_artist(&item.track)));
+    }
+}
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs MYSTIFY_FIXTURE and a GPU"]
 async fn every_size() {
     let titles: HashSet<String> = fixture::all_tracks().into_iter().map(|t| t.title).collect();
     for (size, tag, rows) in [(SMALL, "small", 5), ((1000, 640), "medium", 6), (NORMAL, "normal", 11), (WIDE, "wide", 15), ((2560, 1400), "huge", 22)] {
@@ -1581,7 +1617,10 @@ async fn play_sound(w: &mut Walk, album: &str) {
     let page = w.desk().pages[&r].clone();
     let mut track = page.playback().expect("a playable page").2[1].clone();
     (track.uri, track.duration_ms) = (uri.into(), len as u64 * 1000 / rate as u64);
-    let file = local_files::LocalFile { uri: uri.into(), path, title: track.title.clone(), artist: String::new(), album: String::new(), duration_ms: track.duration_ms };
+    let file = local_files::LocalFile {
+        uri: uri.into(), path, title: track.title.clone(), artist: String::new(), album: String::new(),
+        duration_ms: track.duration_ms, track_number: track.track_number, disc_number: track.disc_number,
+    };
     local_files::save_registry(&[file]).expect("a profile to write to");
     w.desk().start("Sound", uri, &[track], 0);
     w.wait().await;

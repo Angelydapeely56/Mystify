@@ -1395,20 +1395,25 @@ impl Desk {
         let (w, h) = (ui.available_width(), self.look.row);
         let ts = list.tracks;
         let len = list.order.map_or(ts.len(), |o| o.len().min(ts.len()));
+        // Artist likes share the backing collection, but only the matching songs inform the columns.
+        let sample = || (0..30).map_while(|i| ts.get(match playback {
+            Some(order) => *order.get(i)?,
+            None => i,
+        }));
         let has_album = !list.uri.starts_with("spotify:album:")
-            && ts.iter().take(30).any(|t| t.album.as_ref().is_some_and(|a| !a.name.is_empty()));
+            && sample().any(|t| t.album.as_ref().is_some_and(|a| !a.name.is_empty()));
         let mix = self.mixes(list.uri);
         if mix {
             self.want_tempos(list.uri, ts.len(), ts.iter().map(|t| t.uri.as_str()))
         }
-        let has_plays = !mix && ts.iter().take(30).any(|t| t.playcount.is_some());
+        let has_plays = !mix && sample().any(|t| t.playcount.is_some());
         let flat = css::spotify();
         if self.v.selecting && canonical_uri(list.uri) == self.v.selection_uri {
             self.track_selection_bar(ui, &list);
         }
         let choosing = self.v.selecting && canonical_uri(list.uri) == self.v.selection_uri;
-        let liked_page = list.uri == LIKED || list.uri == LIKED_SONGS_URI || self.route.uri() == LIKED;
-        let has_added = liked_page || ts.iter().take(30).any(|t| !t.added_at.is_empty());
+        let liked_page = list.uri == LIKED || list.uri == LIKED_SONGS_URI || self.route.uri() == LIKED || list.uri.starts_with(LIKED_BY);
+        let has_added = liked_page || sample().any(|t| !t.added_at.is_empty());
         let can_reorder = list.own.is_some()
             && self.playlist_sort_for(list.uri, liked_page).key == PlaylistSort::Custom
             && !(self.v.playlist_find_open && !self.v.playlist_find_query.trim().is_empty());
