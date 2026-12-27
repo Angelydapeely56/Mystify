@@ -13,7 +13,7 @@ use std::time::Duration;
 /// LRCLIB asks clients to say who they are.
 const LRCLIB_AGENT: &str = concat!("Mystify/", env!("CARGO_PKG_VERSION"));
 /// How long LRCLIB may still take once Spotify has answered, with lyrics and without.
-const LRCLIB_WAIT: [Duration; 2] = [Duration::from_millis(1500), Duration::from_secs(5)];
+const LRCLIB_WAIT: [Duration; 2] = [Duration::from_millis(2500), Duration::from_secs(5)];
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct LyricLine {
@@ -21,8 +21,14 @@ pub struct LyricLine {
     pub end_ms: Option<u64>,
     pub words: String,
     pub syllables: Vec<Syllable>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub translation: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub background_words: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub background_syllables: Vec<Syllable>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_background: bool,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -215,7 +221,7 @@ pub fn parse_lyrics(v: &Value) -> Option<Lyrics> {
                 end_ms,
                 syllables: parse_syllables(line, &words, start_ms, end_ms).unwrap_or_default(),
                 words,
-                translation: None,
+                ..Default::default()
             });
         }
     }
@@ -284,21 +290,359 @@ fn split_word_tags(line: &str, line_ms: u64) -> Option<(String, Vec<LyricLine>)>
     Some((joined(&text), parts))
 }
 
-/// Lyrics from an LRC file, or from plain text when they are not `timed`.
+fn normalize_supporting_text(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
+}
+
+fn append_background(line: &mut LyricLine, text: &str, syls: &[Syllable]) {
+    let text = text.trim();
+    if text.is_empty() {
+        return;
+    }
+    let offset = match &mut line.background_words {
+        Some(existing) if !existing.is_empty() => {
+            existing.push(' ');
+            let off = existing.len();
+            existing.push_str(text);
+            off
+        }
+        slot => {
+            *slot = Some(text.to_owned());
+            0
+        }
+    };
+    for s in syls {
+        line.background_syllables.push(Syllable {
+            start: s.start + offset,
+            start_ms: s.start_ms,
+            end_ms: s.end_ms,
+        });
+    }
+}
+
+fn parse_ttml_timestamp(raw: &str) -> Option<u64> {
+    let s = raw.trim();
+    if s.is_empty() {
+        return None;
+    }
+    if let Some(ms) = s.strip_suffix("ms") {
+        let v = ms.trim().parse::<f64>().ok()?;
+        return (v.is_finite() && v >= 0.0 && v <= 86_400_000.0).then_some(v.round() as u64);
+    }
+    if let Some(sec) = s.strip_suffix('s') {
+        let v = sec.trim().parse::<f64>().ok()?;
+        return (v.is_finite() && v >= 0.0 && v <= 86_400.0).then_some((v * 1000.0).round() as u64);
+    }
+    let mut seconds = 0.0f64;
+    let parts: Vec<&str> = s.split(':').collect();
+    if parts.is_empty() || parts.len() > 3 {
+        return None;
+    }
+    for part in parts {
+        let v = part.trim().parse::<f64>().ok()?;
+        if !v.is_finite() || v < 0.0 {
+            return None;
+        }
+        seconds = seconds * 60.0 + v;
+    }
+    let ms = (seconds * 1000.0).round();
+    (ms <= 86_400_000.0).then_some(ms as u64)
+}
+
+/// Parse TTML lyrics, preserving `ttm:role="x-bg"` spans as supporting vocals.
+pub fn parse_ttml(bytes: &[u8]) -> Option<Lyrics> {
+    if bytes.len() > 256 * 1024 {
+        return None;
+    }
+    struct SpanFrame {
+        is_bg: bool,
+        skip: bool,
+        begin: Option<u64>,
+        end: Option<u64>,
+        has_timed_child: bool,
+        text: String,
+    }
+    let mut reader = Reader::from_reader(bytes);
+    reader.config_mut().trim_text(false);
+    let mut buf = Vec::new();
+    let mut lines: Vec<LyricLine> = Vec::new();
+    let mut plain: Vec<LyricLine> = Vec::new();
+    let mut language = None;
+    let mut root_seen = false;
+    let mut in_body = false;
+    let mut in_p = false;
+    let mut p_begin: Option<u64> = None;
+    let mut p_end: Option<u64> = None;
+    let mut p_is_bg = false;
+    let mut p_skip = false;
+    let mut lead_text = String::new();
+    let mut lead_syls: Vec<Syllable> = Vec::new();
+    let mut bg_text = String::new();
+    let mut bg_syls: Vec<Syllable> = Vec::new();
+    let mut spans: Vec<SpanFrame> = Vec::new();
+
+    let push_ws_text = |target: &mut String, s: &str| {
+        for ch in s.chars() {
+            if ch.is_whitespace() {
+                if !target.is_empty() && !target.ends_with(' ') {
+                    target.push(' ');
+                }
+            } else {
+                target.push(ch);
+            }
+        }
+    };
+
+    loop {
+        match reader.read_event_into(&mut buf).ok()? {
+            Event::Start(event) => {
+                let qname = event.name();
+                let name = xml_name(qname.as_ref());
+                let attr = |key: &[u8]| {
+                    event
+                        .attributes()
+                        .flatten()
+                        .find(|a| xml_name(a.key.as_ref()) == key)
+                        .and_then(|a| {
+                            a.decoded_and_normalized_value(XmlVersion::Implicit1_0, reader.decoder())
+                                .ok()
+                                .map(|v| v.into_owned())
+                        })
+                };
+                match name {
+                    b"tt" if !root_seen => {
+                        root_seen = true;
+                        language = attr(b"lang");
+                    }
+                    b"body" => in_body = true,
+                    b"p" if in_body || !root_seen => {
+                        in_p = true;
+                        p_begin = attr(b"begin").and_then(|v| parse_ttml_timestamp(&v));
+                        p_end = attr(b"end").and_then(|v| parse_ttml_timestamp(&v));
+                        let role = attr(b"role");
+                        p_is_bg = role.as_deref() == Some("x-bg");
+                        p_skip = matches!(role.as_deref(), Some("x-translation" | "x-roman"));
+                        lead_text.clear();
+                        lead_syls.clear();
+                        bg_text.clear();
+                        bg_syls.clear();
+                        spans.clear();
+                    }
+                    b"span" if in_p => {
+                        let role = attr(b"role");
+                        let parent_bg = spans.last().map_or(p_is_bg, |f| f.is_bg);
+                        let parent_skip = spans.last().map_or(p_skip, |f| f.skip);
+                        let begin = attr(b"begin").and_then(|v| parse_ttml_timestamp(&v));
+                        let end = attr(b"end").and_then(|v| parse_ttml_timestamp(&v));
+                        if begin.is_some() {
+                            if let Some(parent) = spans.last_mut() {
+                                parent.has_timed_child = true;
+                            }
+                        }
+                        spans.push(SpanFrame {
+                            is_bg: parent_bg || role.as_deref() == Some("x-bg"),
+                            skip: parent_skip || matches!(role.as_deref(), Some("x-translation" | "x-roman")),
+                            begin,
+                            end,
+                            has_timed_child: false,
+                            text: String::new(),
+                        });
+                    }
+                    _ => (),
+                }
+            }
+            Event::Text(event) if in_p => {
+                let decoded = event.decode().ok()?;
+                let unescaped = quick_xml::escape::unescape(&decoded).ok()?;
+                if spans.last().map_or(p_skip, |f| f.skip) {
+                    buf.clear();
+                    continue;
+                }
+                if let Some(top) = spans.last_mut().filter(|f| f.begin.is_some()) {
+                    top.text.push_str(&unescaped);
+                } else {
+                    let is_bg = spans.last().map_or(p_is_bg, |f| f.is_bg);
+                    let target = if is_bg { &mut bg_text } else { &mut lead_text };
+                    push_ws_text(target, &unescaped);
+                }
+            }
+            Event::CData(event) if in_p => {
+                let text = String::from_utf8_lossy(event.as_ref());
+                if spans.last().map_or(p_skip, |f| f.skip) {
+                    buf.clear();
+                    continue;
+                }
+                if let Some(top) = spans.last_mut().filter(|f| f.begin.is_some()) {
+                    top.text.push_str(&text);
+                } else {
+                    let is_bg = spans.last().map_or(p_is_bg, |f| f.is_bg);
+                    let target = if is_bg { &mut bg_text } else { &mut lead_text };
+                    push_ws_text(target, &text);
+                }
+            }
+            Event::End(event) => {
+                let qname = event.name();
+                let name = xml_name(qname.as_ref());
+                match name {
+                    b"span" if in_p => {
+                        if let Some(frame) = spans.pop() {
+                            if !frame.skip && !frame.has_timed_child {
+                                if let Some(start_ms) = frame.begin {
+                                    let has_lead_ws = frame.text.starts_with(char::is_whitespace);
+                                    let has_trail_ws = frame.text.ends_with(char::is_whitespace);
+                                    let piece = frame.text.trim();
+                                    if !piece.is_empty() {
+                                        let (target_text, target_syls) = if frame.is_bg {
+                                            (&mut bg_text, &mut bg_syls)
+                                        } else {
+                                            (&mut lead_text, &mut lead_syls)
+                                        };
+                                        if has_lead_ws && !target_text.is_empty() && !target_text.ends_with(' ') {
+                                            target_text.push(' ');
+                                        }
+                                        let byte_start = target_text.len();
+                                        target_text.push_str(piece);
+                                        target_syls.push(Syllable {
+                                            start: byte_start,
+                                            start_ms,
+                                            end_ms: frame.end.filter(|&e| e > start_ms),
+                                        });
+                                        if has_trail_ws {
+                                            target_text.push(' ');
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    b"p" if in_p => {
+                        in_p = false;
+                        if !p_skip {
+                            let lead = lead_text.trim_end().to_owned();
+                            let bg = bg_text.trim_end().to_owned();
+                            if !lead.is_empty() || !bg.is_empty() {
+                                let start = p_begin
+                                    .or_else(|| lead_syls.first().map(|s| s.start_ms))
+                                    .or_else(|| bg_syls.first().map(|s| s.start_ms));
+                                if let Some(start_ms) = start {
+                                    if lead.is_empty() && !bg.is_empty() {
+                                        let bg_start = bg_syls.first().map_or(start_ms, |s| s.start_ms);
+                                        let bg_end = bg_syls.last().and_then(|s| s.end_ms).or(p_end).filter(|&e| e > bg_start);
+                                        lines.push(LyricLine {
+                                            start_ms: bg_start,
+                                            end_ms: bg_end,
+                                            words: bg,
+                                            syllables: std::mem::take(&mut bg_syls),
+                                            is_background: true,
+                                            ..Default::default()
+                                        });
+                                    } else {
+                                        lines.push(LyricLine {
+                                            start_ms,
+                                            end_ms: p_end.filter(|&e| e > start_ms),
+                                            words: lead,
+                                            syllables: std::mem::take(&mut lead_syls),
+                                            background_words: (!bg.is_empty()).then_some(bg),
+                                            background_syllables: std::mem::take(&mut bg_syls),
+                                            is_background: false,
+                                            translation: None,
+                                        });
+                                    }
+                                } else if !lead.is_empty() {
+                                    plain.push(LyricLine {
+                                        words: lead,
+                                        background_words: (!bg.is_empty()).then_some(bg),
+                                        ..Default::default()
+                                    });
+                                }
+                            }
+                        }
+                    }
+                    b"body" => in_body = false,
+                    _ => (),
+                }
+            }
+            Event::Eof => break,
+            _ => (),
+        }
+        buf.clear();
+    }
+
+    let synced = !lines.is_empty();
+    if synced {
+        lines.sort_by_key(|l| l.start_ms);
+    } else {
+        lines = plain;
+    }
+    (!lines.is_empty()).then(|| Lyrics {
+        sync_type: if synced { "LINE_SYNCED" } else { "UNSYNCED" }.into(),
+        lines,
+        provider: Some("ttml".into()),
+        provider_display_name: Some("TTML".into()),
+        language,
+        ..Default::default()
+    })
+}
+
+/// Lyrics from an LRC file, TTML/OpenLyrics XML, or plain text when they are not `timed`.
 pub fn parse_lrc(timed: bool, bytes: &[u8]) -> Option<Lyrics> {
-    if bytes.len() > 128 * 1024 {
+    if bytes.len() > 256 * 1024 {
         return None;
     }
     if bytes.windows(5).any(|w| w == b"<song") {
         return parse_openlyrics(bytes);
     }
+    if bytes.windows(3).any(|w| w == b"<tt")
+        || (bytes.windows(3).any(|w| w == b"<p ") && bytes.windows(4).any(|w| w == b"</p>"))
+    {
+        if let Some(ttml) = parse_ttml(bytes) {
+            return Some(ttml);
+        }
+    }
+    if bytes.len() > 128 * 1024 {
+        return None;
+    }
     let text = std::str::from_utf8(bytes).ok()?.trim_start_matches('\u{feff}');
-    let (mut lines, mut plain) = (Vec::new(), Vec::new());
+    let (mut lines, mut plain): (Vec<LyricLine>, Vec<LyricLine>) = (Vec::new(), Vec::new());
+    let mut backing_rows: Vec<(String, Vec<Syllable>, u64)> = Vec::new();
+    let mut previous: Vec<usize> = Vec::new();
     let mut offset = 0;
     for raw in text.lines().take(2048) {
         let mut rest = raw.trim();
         if rest.is_empty() {
+            previous.clear();
             continue;
+        }
+        if timed {
+            if let Some(inner) = rest.strip_prefix('[').and_then(|r| r.strip_suffix(']')) {
+                if let Some((key, body)) = inner.split_once(':') {
+                    if key.trim().eq_ignore_ascii_case("bg") {
+                        let body = body.trim();
+                        if let Some((bg_text, parts)) = split_word_tags(body, 0) {
+                            let bg_text: String = bg_text.chars().take(512).collect();
+                            if !bg_text.is_empty() {
+                                let syls = cues(&bg_text, &parts).unwrap_or_default();
+                                if let Some(onset) = syls.first().map(|s| s.start_ms) {
+                                    backing_rows.push((bg_text, syls, onset));
+                                }
+                            }
+                        } else if !body.is_empty() && !previous.is_empty() {
+                            let bg_text: String = body.chars().take(512).collect();
+                            let norm = normalize_supporting_text(&bg_text);
+                            for &idx in &previous {
+                                let dup = lines[idx]
+                                    .background_words
+                                    .as_deref()
+                                    .is_some_and(|e| normalize_supporting_text(e) == norm);
+                                if !dup {
+                                    append_background(&mut lines[idx], &bg_text, &[]);
+                                }
+                            }
+                        }
+                        continue;
+                    }
+                }
+            }
         }
         // A line that repeats carries all of its times.
         let mut stamps = Vec::new();
@@ -316,20 +660,72 @@ pub fn parse_lrc(timed: bool, bytes: &[u8]) -> Option<Lyrics> {
         // Word times belong to one moment of the song, so a line that repeats goes without them.
         let syllables = tagged.filter(|_| stamps.len() == 1).and_then(|(_, parts)| cues(&words, &parts)).filter(|c| c.first().is_some_and(|c| c.start_ms >= stamps[0])).unwrap_or_default();
         if !stamps.is_empty() {
+            previous.clear();
             let room = 2048 - lines.len();
-            lines.extend(stamps.into_iter().take(room).map(|start_ms| LyricLine { start_ms, words: words.clone(), syllables: syllables.clone(), ..Default::default() }));
-        } else if (!timed || !raw.trim_start().starts_with('[')) && !words.is_empty() {
-            plain.push(LyricLine { words, ..Default::default() });
+            for start_ms in stamps.into_iter().take(room) {
+                previous.push(lines.len());
+                lines.push(LyricLine { start_ms, words: words.clone(), syllables: syllables.clone(), ..Default::default() });
+            }
+        } else {
+            previous.clear();
+            if (!timed || !raw.trim_start().starts_with('[')) && !words.is_empty() {
+                plain.push(LyricLine { words, ..Default::default() });
+            }
         }
     }
-    let all_zero = lines.len() >= 2 && lines.iter().all(|l| l.start_ms == 0);
-    let synced = !lines.is_empty() && !all_zero;
-    if !lines.is_empty() {
+    let has_timed = !lines.is_empty() || !backing_rows.is_empty();
+    let all_zero = lines.len() >= 2 && backing_rows.is_empty() && lines.iter().all(|l| l.start_ms == 0);
+    let synced = has_timed && !all_zero;
+    if has_timed {
+        if lines.is_empty() && !backing_rows.is_empty() {
+            let mut seen: Vec<(String, u64)> = Vec::new();
+            for (bg_text, bg_syls, onset) in backing_rows.drain(..) {
+                let norm = normalize_supporting_text(&bg_text);
+                if seen.iter().any(|(n, ms)| n == &norm && ms.abs_diff(onset) <= 250) {
+                    continue;
+                }
+                seen.push((norm, onset));
+                let end_ms = bg_syls.last().and_then(|s| s.end_ms).filter(|&e| e > onset);
+                lines.push(LyricLine {
+                    start_ms: onset,
+                    end_ms,
+                    words: bg_text,
+                    syllables: bg_syls,
+                    is_background: true,
+                    ..Default::default()
+                });
+            }
+        } else if !backing_rows.is_empty() {
+            let mut seen: Vec<(usize, String, u64)> = Vec::new();
+            for (bg_text, bg_syls, onset) in backing_rows {
+                let mut target = 0usize;
+                let tolerance = onset.saturating_add(20);
+                for i in 0..lines.len() {
+                    let cand = lines[i].start_ms;
+                    if cand <= tolerance && (lines[target].start_ms > tolerance || cand >= lines[target].start_ms) {
+                        target = i;
+                    }
+                }
+                let norm = normalize_supporting_text(&bg_text);
+                if seen.iter().any(|(t, n, ms)| *t == target && n == &norm && ms.abs_diff(onset) <= 250) {
+                    continue;
+                }
+                seen.push((target, norm, onset));
+                append_background(&mut lines[target], &bg_text, &bg_syls);
+            }
+        }
         // A positive offset makes the lyrics come sooner.
         let shift = |ms: &mut u64| *ms = ms.saturating_add_signed(-i64::from(offset));
         for line in &mut lines {
             shift(&mut line.start_ms);
+            line.end_ms.iter_mut().for_each(shift);
+            line.end_ms = line.end_ms.filter(|t| *t > line.start_ms);
             for cue in &mut line.syllables {
+                shift(&mut cue.start_ms);
+                cue.end_ms.iter_mut().for_each(shift);
+                cue.end_ms = cue.end_ms.filter(|t| *t > cue.start_ms);
+            }
+            for cue in &mut line.background_syllables {
                 shift(&mut cue.start_ms);
                 cue.end_ms.iter_mut().for_each(shift);
                 cue.end_ms = cue.end_ms.filter(|t| *t > cue.start_ms);
@@ -439,7 +835,7 @@ fn parse_lyricsfile(file: &str) -> Option<Vec<LyricLine>> {
         .into_iter()
         .map(|(line, words)| {
             let text = line.words.trim();
-            LyricLine { start_ms: line.start_ms, end_ms: line.end_ms.filter(|t| *t > line.start_ms), syllables: cues(text, &words).unwrap_or_default(), words: text.to_owned(), translation: None }
+            LyricLine { start_ms: line.start_ms, end_ms: line.end_ms.filter(|t| *t > line.start_ms), syllables: cues(text, &words).unwrap_or_default(), words: text.to_owned(), ..Default::default() }
         })
         .collect();
     (!lines.is_empty() && lines.is_sorted_by_key(|l| l.start_ms)).then_some(lines)
@@ -460,43 +856,391 @@ fn parse_lrclib(v: &Value) -> Option<Lyrics> {
     Some(l)
 }
 
-async fn load_lrclib(api: &ApiClient, track_uri: &str) -> Option<Lyrics> {
-    let t = load_track(&Pathfinder::new(api.clone()), track_uri).await.ok()?;
-    let artist = t.artists.first().map_or(&t.artist_names, |a| &a.name);
-    let seconds = (t.duration_ms as f64 / 1000.).round().to_string();
-    let album = t.album.as_ref().map_or("", |a| &a.name);
-    let query = [("track_name", t.title.as_str()), ("artist_name", artist), ("album_name", album), ("duration", &seconds)];
+fn normalize_match_name(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut last_space = true;
+    for ch in value.chars() {
+        let ch = if ('\u{FF01}'..='\u{FF5E}').contains(&ch) {
+            char::from_u32(ch as u32 - 0xFEE0).unwrap_or(ch)
+        } else {
+            ch
+        };
+        if ch.is_alphanumeric() {
+            for lower in ch.to_lowercase() {
+                out.push(lower);
+            }
+            last_space = false;
+        } else if !last_space {
+            out.push(' ');
+            last_space = true;
+        }
+    }
+    out.trim().to_owned()
+}
+
+fn clean_search_title(title: &str) -> String {
+    let mut s = title.trim().to_owned();
+    // Strip trailing " - Remastered ..." or " - Single/Radio Edit/Explicit/Clean"
+    if let Some((head, tail)) = s.rsplit_once(" - ") {
+        let t = tail.trim().to_ascii_lowercase();
+        if t.contains("remaster")
+            || matches!(t.as_str(), "single" | "radio edit" | "album version" | "explicit" | "clean")
+        {
+            s = head.trim().to_owned();
+        }
+    }
+    // Strip trailing "(feat. ...)" / "[feat. ...]" / "(Remastered ...)"
+    loop {
+        let trimmed = s.trim_end();
+        let Some((open, close)) = trimmed.chars().last().and_then(|c| match c {
+            ')' => Some(('(', ')')),
+            ']' => Some(('[', ']')),
+            _ => None,
+        }) else {
+            break;
+        };
+        let Some(start) = trimmed.rfind(open) else { break };
+        let inner = trimmed[start + 1..trimmed.len() - close.len_utf8()].trim().to_ascii_lowercase();
+        let drop_it = inner.starts_with("feat.")
+            || inner.starts_with("feat ")
+            || inner.starts_with("ft.")
+            || inner.starts_with("ft ")
+            || inner.starts_with("featuring ")
+            || inner.starts_with("with ")
+            || inner.contains("remaster")
+            || inner.contains("official")
+            || inner.contains("radio edit")
+            || inner.contains("single version")
+            || inner.contains("album version")
+            || matches!(inner.as_str(), "explicit" | "clean" | "mono" | "stereo");
+        if !drop_it {
+            break;
+        }
+        let next = trimmed[..start].trim();
+        if next.is_empty() {
+            break;
+        }
+        s = next.to_owned();
+    }
+    if s.is_empty() { title.trim().to_owned() } else { s }
+}
+
+fn clean_search_artist(artist: &str) -> String {
+    let lower = artist.to_ascii_lowercase();
+    for sep in [" feat. ", " feat ", " ft. ", " ft ", " featuring "] {
+        if let Some(idx) = lower.find(sep) {
+            return artist[..idx].trim().to_owned();
+        }
+    }
+    artist.trim().to_owned()
+}
+
+/// Scores BiniLyrics search candidates by title, artist, duration delta, and timing quality.
+fn pick_bini_lyrics<'a>(results: &'a [Value], title: &str, artist: &str, duration_ms: u64) -> Option<&'a Value> {
+    let want_title = normalize_match_name(&clean_search_title(title));
+    let want_artist = normalize_match_name(&clean_search_artist(artist));
+    let want_sec = duration_ms as f64 / 1000.0;
+    let mut best: Option<&Value> = None;
+    let mut best_score = f64::NEG_INFINITY;
+    for (i, hit) in results.iter().enumerate() {
+        let Some(obj) = hit.as_object() else { continue };
+        let mut score = 0.0f64;
+        let name = normalize_match_name(&clean_search_title(
+            obj.get("track_name").and_then(Value::as_str).unwrap_or(""),
+        ));
+        if !want_title.is_empty() && name == want_title {
+            score += 4.0;
+        } else if !name.is_empty()
+            && !want_title.is_empty()
+            && (name.starts_with(&want_title) || want_title.starts_with(&name))
+        {
+            score += 2.0;
+        } else {
+            score -= 2.0;
+        }
+        let by = normalize_match_name(obj.get("artist_name").and_then(Value::as_str).unwrap_or(""));
+        if !by.is_empty()
+            && !want_artist.is_empty()
+            && (by == want_artist || by.contains(&want_artist) || want_artist.contains(&by))
+        {
+            score += 2.0;
+        }
+        if duration_ms > 0 {
+            if let Some(dur) = obj.get("duration").and_then(Value::as_f64) {
+                let diff = (dur - want_sec).abs();
+                if diff <= 2.0 {
+                    score += 3.0;
+                } else if diff <= 5.0 {
+                    score += 1.0;
+                } else if diff > 15.0 {
+                    score -= 5.0;
+                }
+            }
+        }
+        score += match obj
+            .get("timing_type")
+            .and_then(Value::as_str)
+            .map(|s| s.to_ascii_lowercase())
+            .as_deref()
+        {
+            Some("word") => 3.0,
+            Some("line") => 1.0,
+            Some("none") => -2.0,
+            _ => 0.0,
+        };
+        score -= i as f64 * 0.1;
+        if score > best_score {
+            best_score = score;
+            best = Some(hit);
+        }
+    }
+    (best_score > -1.0).then_some(best).flatten()
+}
+
+fn mark_rtl(l: &mut Lyrics) {
+    l.is_rtl = l
+        .lines
+        .iter()
+        .flat_map(|line| line.words.chars())
+        .find(|c| c.is_alphabetic())
+        .is_some_and(|c| ('\u{590}'..='\u{8ff}').contains(&c));
+}
+
+async fn load_binilyrics(api: &ApiClient, title: &str, artist: &str, duration_ms: u64) -> Option<Lyrics> {
+    let seconds = (duration_ms as f64 / 1000.).round().to_string();
+    let url = reqwest::Url::parse_with_params(
+        "https://lrc.red/api/v1",
+        [("track", title), ("artist", artist), ("duration", seconds.as_str())],
+    )
+    .ok()?;
+    let bytes = api.get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+    let body: Value = serde_json::from_slice(&bytes).ok()?;
+    let results = body.get("results")?.as_array()?;
+    let hit = pick_bini_lyrics(results, title, artist, duration_ms)?;
+    let lyrics_url = hit.get("lyricsUrl")?.as_str()?;
+    let parsed_url = reqwest::Url::parse(lyrics_url).ok()?;
+    if parsed_url.scheme() != "https" || !parsed_url.username().is_empty() {
+        return None;
+    }
+    let raw = api.get_public_bytes(parsed_url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+    let mut l = parse_lrc(true, &raw)?;
+    mark_rtl(&mut l);
+    l.provider = Some("binilyrics".into());
+    l.provider_display_name = Some("BiniLyrics".into());
+    Some(l)
+}
+
+fn parse_lyricsplus(body: &Value, duration_ms: u64) -> Option<Lyrics> {
+    let raw = body.get("lyrics")?.as_array()?;
+    let mut lines = Vec::new();
+    for item in raw {
+        let Some(obj) = item.as_object() else { continue };
+        let Some(time_f) = obj.get("time").and_then(Value::as_f64).filter(|t| t.is_finite() && *t >= 0.0) else {
+            continue;
+        };
+        let line_start = time_f.round() as u64;
+        if duration_ms > 0 && line_start > duration_ms + 5000 {
+            continue;
+        }
+        let line_dur = obj.get("duration").and_then(Value::as_f64).filter(|d| d.is_finite() && *d > 0.0).map(|d| d.round() as u64);
+        let line_end = line_dur.map(|d| line_start + d);
+
+        let mut lead_text = String::new();
+        let mut lead_syls = Vec::new();
+        let mut bg_text = String::new();
+        let mut bg_syls = Vec::new();
+
+        if let Some(syls) = obj.get("syllabus").and_then(Value::as_array) {
+            for syl in syls {
+                let Some(s) = syl.as_object() else { continue };
+                let Some(t) = s.get("time").and_then(Value::as_f64).filter(|t| t.is_finite() && *t >= 0.0) else {
+                    continue;
+                };
+                let text = s.get("text").and_then(Value::as_str).unwrap_or("");
+                if text.is_empty() {
+                    continue;
+                }
+                let start_ms = t.round() as u64;
+                if duration_ms > 0 && start_ms > duration_ms + 5000 {
+                    continue;
+                }
+                let end_ms = s
+                    .get("duration")
+                    .and_then(Value::as_f64)
+                    .filter(|d| d.is_finite() && *d > 0.0)
+                    .map(|d| start_ms + d.round() as u64);
+                let is_bg = s.get("isBackground").and_then(Value::as_bool).unwrap_or(false);
+                let (buf, out) = if is_bg { (&mut bg_text, &mut bg_syls) } else { (&mut lead_text, &mut lead_syls) };
+                let piece = if buf.is_empty() { text.trim_start() } else { text };
+                if piece.is_empty() {
+                    continue;
+                }
+                let start = buf.len();
+                buf.push_str(piece);
+                out.push(Syllable { start, start_ms, end_ms });
+            }
+        }
+
+        let lead_clean = lead_text.trim_end().to_owned();
+        let bg_clean = bg_text.trim_end().to_owned();
+        if !lead_clean.is_empty() {
+            lines.push(LyricLine {
+                start_ms: lead_syls.first().map_or(line_start, |s| s.start_ms.min(line_start)),
+                end_ms: line_end.or_else(|| lead_syls.last().and_then(|s| s.end_ms)),
+                words: lead_clean,
+                syllables: lead_syls,
+                background_words: (!bg_clean.is_empty()).then_some(bg_clean),
+                background_syllables: bg_syls,
+                is_background: false,
+                translation: None,
+            });
+        } else if !bg_clean.is_empty() {
+            lines.push(LyricLine {
+                start_ms: bg_syls.first().map_or(line_start, |s| s.start_ms),
+                end_ms: bg_syls.last().and_then(|s| s.end_ms).or(line_end),
+                words: bg_clean,
+                syllables: bg_syls,
+                background_words: None,
+                background_syllables: Vec::new(),
+                is_background: true,
+                translation: None,
+            });
+        } else {
+            let fallback = obj.get("text").and_then(Value::as_str).unwrap_or("").trim();
+            if !fallback.is_empty() {
+                lines.push(LyricLine {
+                    start_ms: line_start,
+                    end_ms: line_end,
+                    words: fallback.to_owned(),
+                    syllables: Vec::new(),
+                    background_words: None,
+                    background_syllables: Vec::new(),
+                    is_background: false,
+                    translation: None,
+                });
+            }
+        }
+    }
+    if lines.is_empty() {
+        return None;
+    }
+    lines.sort_by_key(|l| l.start_ms);
+    let mut l = Lyrics {
+        sync_type: "LINE_SYNCED".into(),
+        lines,
+        provider: Some("lyricsplus".into()),
+        provider_display_name: Some("LyricsPlus".into()),
+        ..Default::default()
+    };
+    mark_rtl(&mut l);
+    Some(l)
+}
+
+async fn load_lyricsplus(
+    api: &ApiClient,
+    title: &str,
+    artist: &str,
+    album: &str,
+    duration_ms: u64,
+) -> Option<Lyrics> {
+    let seconds = (duration_ms as f64 / 1000.).round().to_string();
+    let mut query = vec![("title", title), ("artist", artist), ("duration", seconds.as_str())];
+    if !album.is_empty() {
+        query.push(("album", album));
+    }
+    let url = reqwest::Url::parse_with_params("https://lyricsplus.binimum.org/v2/lyrics/get", query).ok()?;
+    let bytes = api.get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+    let body: Value = serde_json::from_slice(&bytes).ok()?;
+    parse_lyricsplus(&body, duration_ms)
+}
+
+async fn load_lrclib(
+    api: &ApiClient,
+    title: &str,
+    artist: &str,
+    album: &str,
+    duration_ms: u64,
+) -> Option<Lyrics> {
+    let seconds = (duration_ms as f64 / 1000.).round().to_string();
+    let query = [("track_name", title), ("artist_name", artist), ("album_name", album), ("duration", &seconds)];
     let url = reqwest::Url::parse_with_params("https://lrclib.net/api/get", query).ok()?;
     let bytes = api.get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
     parse_lrclib(&serde_json::from_slice(&bytes).ok()?)
 }
 
-/// How closely lyrics follow the song: not at all, by line, or by word.
+async fn load_community_lyrics(api: &ApiClient, track_uri: &str) -> Option<Lyrics> {
+    let t = load_track(&Pathfinder::new(api.clone()), track_uri).await.ok()?;
+    let artist = t.artists.first().map_or(&t.artist_names, |a| &a.name);
+    let album = t.album.as_ref().map_or("", |a| &a.name);
+    let lp = load_lyricsplus(api, &t.title, artist, album, t.duration_ms);
+    let bini = load_binilyrics(api, &t.title, artist, t.duration_ms);
+    let lrc = load_lrclib(api, &t.title, artist, album, t.duration_ms);
+    tokio::pin!(lp, bini, lrc);
+    let (mut lp_done, mut bini_done, mut lrc_done) = (false, false, false);
+    let mut best: Option<Lyrics> = None;
+    let deadline = tokio::time::sleep(Duration::from_secs(4));
+    tokio::pin!(deadline);
+    while !(lp_done && bini_done && lrc_done) {
+        let cand = tokio::select! {
+            res = &mut lp, if !lp_done => { lp_done = true; res }
+            res = &mut bini, if !bini_done => { bini_done = true; res }
+            res = &mut lrc, if !lrc_done => { lrc_done = true; res }
+            _ = &mut deadline => break,
+        };
+        if let Some(c) = cand {
+            let p = precision(&c);
+            if best.as_ref().is_none_or(|cur| p > precision(cur)) {
+                best = Some(c);
+                if p == 4 {
+                    break;
+                }
+            }
+        }
+    }
+    best
+}
+
+fn has_supporting_vocals(l: &Lyrics) -> bool {
+    l.lines.iter().any(|line| {
+        line.is_background
+            || line.background_words.as_deref().is_some_and(|w| !w.trim().is_empty())
+    })
+}
+
+/// How closely lyrics follow the song: empty, unsynced, line-synced, word-synced,
+/// or word-synced with supporting vocals.
 fn precision(l: &Lyrics) -> u8 {
-    let timed = l.lines.iter().filter(|l| !l.syllables.is_empty()).count();
+    let leads: Vec<_> = l.lines.iter().filter(|l| !l.is_background).collect();
+    let total = if leads.is_empty() { l.lines.len() } else { leads.len() };
+    let timed = if leads.is_empty() {
+        l.lines.iter().filter(|l| !l.syllables.is_empty()).count()
+    } else {
+        leads.iter().filter(|l| !l.syllables.is_empty()).count()
+    };
     match l.sync_type.as_str() {
         _ if l.lines.is_empty() => 0,
         "UNSYNCED" => 1,
-        _ if timed * 2 <= l.lines.len() => 2,
+        _ if timed * 2 <= total => 2,
+        _ if has_supporting_vocals(l) => 4,
         _ => 3,
     }
 }
 
 /// Loads the lyrics of a track (`spotify:track:<id>`) from whoever has them timed more closely.
 pub async fn load_lyrics(api: &ApiClient, track_uri: &str) -> Result<Lyrics, SpotifyError> {
-    let (spotify, lrclib) = (load_spotify(api, track_uri), load_lrclib(api, track_uri));
-    tokio::pin!(spotify, lrclib);
+    let (spotify, community) = (load_spotify(api, track_uri), load_community_lyrics(api, track_uri));
+    tokio::pin!(spotify, community);
     let (spotify, early) = tokio::select! {
         spotify = &mut spotify => (spotify, None),
-        lrclib = &mut lrclib => (spotify.await, Some(lrclib)),
+        community = &mut community => (spotify.await, Some(community)),
     };
-    let best = spotify.as_ref().is_ok_and(|l| precision(l) == 3);
-    let lrclib = match early {
-        Some(lrclib) => lrclib,
+    let best = spotify.as_ref().is_ok_and(|l| precision(l) == 4);
+    let community = match early {
+        Some(community) => community,
         None if best => None,
-        None => tokio::time::timeout(LRCLIB_WAIT[spotify.is_err() as usize], lrclib).await.ok().flatten(),
+        None => tokio::time::timeout(LRCLIB_WAIT[spotify.is_err() as usize], community).await.ok().flatten(),
     };
-    match (spotify, lrclib) {
+    match (spotify, community) {
         (Ok(a), Some(b)) => Ok(if precision(&b) > precision(&a) { b } else { a }),
         (Err(_), Some(b)) => Ok(b),
         (spotify, None) => spotify,
@@ -689,5 +1433,118 @@ mod tests {
     #[test]
     fn missing_lyrics_field_returns_none() {
         assert!(parse_lyrics(&json!({"error": "not found"})).is_none());
+    }
+
+    #[test]
+    fn parses_enhanced_lrc_supporting_vocals() {
+        let lrc = concat!(
+            "[00:15.00]<00:15.00>First <00:16.00>lead<00:17.00>\n",
+            "[bg:<00:17.00>Supporting <00:19.00>voice<00:22.00>]\n",
+            "[00:19.00]Second lead\n",
+            "[bg:Untimed harmony]\n",
+        );
+        let l = parse_lrc(true, lrc.as_bytes()).unwrap();
+        assert_eq!(l.lines.len(), 2);
+        assert_eq!(l.lines[0].background_words.as_deref(), Some("Supporting voice"));
+        assert_eq!(l.lines[0].background_syllables.len(), 2);
+        assert_eq!(l.lines[0].background_syllables[0].start_ms, 17_000);
+        assert_eq!(l.lines[0].background_syllables[1].end_ms, Some(22_000));
+        assert_eq!(l.lines[1].background_words.as_deref(), Some("Untimed harmony"));
+        assert!(l.lines[1].background_syllables.is_empty());
+    }
+
+    #[test]
+    fn parses_background_only_lrc_without_losing_rows() {
+        let lrc = "[bg:<00:17.00>Independent <00:18.00>harmony<00:20.00>]\n";
+        let l = parse_lrc(true, lrc.as_bytes()).unwrap();
+        assert_eq!(l.sync_type, "LINE_SYNCED");
+        assert_eq!(l.lines.len(), 1);
+        assert!(l.lines[0].is_background);
+        assert_eq!(l.lines[0].words, "Independent harmony");
+        assert_eq!(l.lines[0].start_ms, 17_000);
+    }
+
+    #[test]
+    fn parses_ttml_with_x_bg_supporting_vocals() {
+        let ttml = br#"<?xml version="1.0" encoding="UTF-8"?>
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xml:lang="en">
+          <body>
+            <div>
+              <p begin="00:15.902" end="00:17.660">
+                <span begin="00:15.902" end="00:16.564">Lead</span> <span begin="00:16.564" end="00:16.900">A</span>
+                <span ttm:role="x-bg"><span begin="00:16.732" end="00:17.660">(Harmony A)</span></span>
+                <span ttm:role="x-translation">Ignored translation</span>
+              </p>
+              <p begin="00:18.000" end="00:20.000">
+                <span ttm:role="x-bg"><span begin="00:18.000" end="00:20.000">Standalone bg</span></span>
+              </p>
+            </div>
+          </body>
+        </tt>"#;
+        let l = parse_lrc(true, ttml).unwrap();
+        assert_eq!(l.sync_type, "LINE_SYNCED");
+        assert_eq!(l.language.as_deref(), Some("en"));
+        assert_eq!(l.lines.len(), 2);
+        assert_eq!(l.lines[0].words, "Lead A");
+        assert!(!l.lines[0].is_background);
+        assert_eq!(l.lines[0].background_words.as_deref(), Some("(Harmony A)"));
+        assert_eq!(l.lines[0].background_syllables.len(), 1);
+        assert_eq!(l.lines[0].background_syllables[0].start_ms, 16_732);
+        assert_eq!(l.lines[0].background_syllables[0].end_ms, Some(17_660));
+        assert!(l.lines[1].is_background);
+        assert_eq!(l.lines[1].words, "Standalone bg");
+        assert_eq!(l.lines[1].start_ms, 18_000);
+    }
+
+
+    #[test]
+    fn bini_scorer_prefers_word_timed_exact_match_and_rejects_mismatches() {
+        let results = vec![
+            json!({"track_name": "Wrong Song", "artist_name": "Other", "duration": 120, "timing_type": "word", "lyricsUrl": "https://a"}),
+            json!({"track_name": "Pump It", "artist_name": "Black Eyed Peas", "duration": 213, "timing_type": "line", "lyricsUrl": "https://b"}),
+            json!({"track_name": "Pump It", "artist_name": "Black Eyed Peas", "duration": 213.4, "timing_type": "word", "lyricsUrl": "https://c"}),
+        ];
+        let picked = pick_bini_lyrics(&results, "Pump It (Remastered 2020)", "Black Eyed Peas", 213_000).unwrap();
+        assert_eq!(picked["lyricsUrl"], "https://c");
+        assert!(pick_bini_lyrics(&results[..1], "Pump It", "Black Eyed Peas", 213_000).is_none());
+    }
+
+    #[test]
+    fn precision_prefers_supporting_vocals_over_lead_only_word_sync() {
+        let lead_only = parse_lrc(true, b"[00:01.00]<00:01.00>Hello <00:01.50>world<00:02.00>\n").unwrap();
+        let with_bg = parse_lrc(
+            true,
+            b"[00:01.00]<00:01.00>Hello <00:01.50>world<00:02.00>\n[bg:<00:01.50>echo<00:02.00>]\n",
+        )
+        .unwrap();
+        assert_eq!(precision(&lead_only), 3);
+        assert_eq!(precision(&with_bg), 4);
+    }
+
+    #[test]
+    fn parses_lyricsplus_supporting_vocals() {
+        let body = json!({
+            "type": "Word",
+            "lyrics": [{
+                "time": 15902,
+                "duration": 1758,
+                "text": "And pump it (Louder)",
+                "syllabus": [
+                    {"time": 15902, "duration": 173, "text": "And "},
+                    {"time": 16075, "duration": 297, "text": "pump "},
+                    {"time": 16372, "duration": 192, "text": "it "},
+                    {"time": 16732, "duration": 464, "text": "(Loud", "isBackground": true},
+                    {"time": 17196, "duration": 464, "text": "er)", "isBackground": true}
+                ]
+            }]
+        });
+        let l = parse_lyricsplus(&body, 213_000).unwrap();
+        assert_eq!(l.lines.len(), 1);
+        assert_eq!(l.lines[0].words, "And pump it");
+        assert_eq!(l.lines[0].background_words.as_deref(), Some("(Louder)"));
+        assert_eq!(l.lines[0].background_syllables.len(), 2);
+        assert_eq!(l.lines[0].background_syllables[0].start_ms, 16732);
+        assert_eq!(l.lines[0].background_syllables[1].end_ms, Some(17660));
+        assert_eq!(precision(&l), 4);
     }
 }
