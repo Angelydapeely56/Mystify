@@ -1220,6 +1220,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn album_animation_is_opt_in_and_persists() {
+        let mut extra: Extras = serde_json::from_str("{}").unwrap();
+        assert!(!extra.moving_background);
+        extra.moving_background = true;
+        let saved = serde_json::to_vec(&extra).unwrap();
+        assert!(serde_json::from_slice::<Extras>(&saved).unwrap().moving_background);
+    }
+
+    #[test]
     fn settings_tabs_have_unique_labels_and_default_to_general() {
         assert_eq!(SettingsTab::default(), SettingsTab::General);
         let labels: HashSet<&str> = SettingsTab::ALL.iter().map(|t| t.label()).collect();

@@ -169,6 +169,13 @@ impl CustomTheme {
     pub fn has_custom_bg(&self) -> bool {
         self.bg_top.is_some() || self.bg_bottom.is_some()
     }
+    /// Opaque theme colors cover the album unless CSS explicitly blends it in.
+    pub fn artwork_opacity(&self) -> f32 {
+        let solid = self.has_custom_bg()
+            && self.bg_top.is_none_or(|c| c.a >= 0.99)
+            && self.bg_bottom.is_none_or(|c| c.a >= 0.99);
+        self.wallpaper_opacity.unwrap_or(if solid && !backdrop() { 0. } else { 1. }).clamp(0., 1.)
+    }
     /// Colors of the Spotify desktop app.
     fn spotify() -> Self {
         let gray = |hex| Some(Color::hex(hex));
@@ -1634,6 +1641,16 @@ mod tests {
         let below = CustomTheme { parts: parse_css_with_stats(":root { --player: bottom; --panel-titles: on }").0.parts, ..Default::default() };
         assert_eq!([Part::Player, Part::PanelTitles].map(|p| theme.over(below).parts.get(p)), [1, 1]);
     }
+    #[test]
+    fn artwork_opacity_respects_solid_themes_and_css_overrides() {
+        let mut theme = CustomTheme::default();
+        assert_eq!(theme.artwork_opacity(), 1.);
+        theme.bg_top = Some(Color::BLACK);
+        assert_eq!(theme.artwork_opacity(), 0.);
+        theme.wallpaper_opacity = Some(0.25);
+        assert_eq!(theme.artwork_opacity(), 0.25);
+    }
+
     #[test]
     fn parses_hex_rgb_hsl_and_named_colors() {
         assert_eq!(parse_color("#ff0000"), Some(Color::rgb(1.0, 0.0, 0.0)));

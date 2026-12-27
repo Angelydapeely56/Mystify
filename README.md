@@ -72,6 +72,8 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 
 **Settings → Appearance → Themes** has whole looks to pick from, such as Dynamic, Terminal and Vinyl. They also move and restyle parts of the app, some follow the cover or the time of day while you listen, and Liquid Glass and the Mystify layout both have some. In the Mystify layout you can write your own with CSS variables and JavaScript: **New theme** opens the file, and the app follows each time you save. **Change without code** has pickers for colors, fonts, spacing, and corners. To add a shared theme, drop its file onto the window. Both layouts support custom backgrounds, on Windows **Desktop behind the glass** turns the window into glass over your desktop, and **Automatic themes** lets you schedule day/night presets or follow Windows.
 
+In **Liquid Glass**, turn on **Settings → Appearance → Moving background** to let the blurred cover and the colors of the song drift slowly as music plays. Motion pauses when you pause playback, switch away from Mystify, or enable **Reduce motion** or **Energy saver**.
+
 <p align="center">
   <img src="docs/images/spotify.webp" alt="Album view in the flat Mystify layout">
 </p>

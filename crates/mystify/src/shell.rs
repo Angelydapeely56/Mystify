@@ -385,13 +385,20 @@ impl Desk {
                 _ => None,
             });
         let moving = if css::spotify() { css::active().parts.get(css::Part::Backdrop) == 2 } else { self.extra.moving_background };
+        let motion = if !moving {
+            WallpaperMotion::Off
+        } else if self.audio.is_playing() {
+            WallpaperMotion::Playing
+        } else {
+            WallpaperMotion::Paused
+        };
         self.art.wallpaper(
             ctx,
             wall.filter(|_| !self.extra.plain),
             g,
             hint.or(color).unwrap_or(0x9a60ac),
             self.look.light,
-            moving.then(|| self.audio.is_playing()),
+            motion,
         );
     }
     pub fn shell(&mut self, ctx: &mut Context, g: ImageId) {

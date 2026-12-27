@@ -893,13 +893,14 @@ pub fn right(ui: &mut Ui, a: Rect, s: &str, size: f32, weight: Weight, c: Color)
     text(ui, rect(a.right() - w - 0.5, a.top(), w + 1., a.height()), s, size, weight, c)
 }
 
+// Avoid waking the GPU for decorative motion while unfocused or in energy saver.
+fn playback_motion(ctx: &Context) -> bool {
+    ctx.input.focused && !ctx.theme.reduce_motion && ctx.quality != Quality::Low
+}
+
 /// The five bars of the logo mark the current track; they move while it plays.
 pub fn bars(ui: &mut Ui, mid: Vec2, size: f32, playing: bool) {
-    // Pause decorative bar animation when unfocused or in energy saver to avoid continuous GPU wakeups.
-    let moving = playing
-        && ui.ctx.input.focused
-        && !ui.ctx.theme.reduce_motion
-        && ui.ctx.quality != Quality::Low;
+    let moving = playing && playback_motion(ui.ctx);
     if moving {
         ui.ctx.request_repaint_after(Duration::from_millis(100));
     }
@@ -1092,30 +1093,45 @@ const MAX_PENDING_ART: usize = 32;
 /// GPUs round textures with mipmaps up to one: 640 pixels take as much memory as 1024.
 pub const COVER_PX: u32 = 512;
 
-/// Lights in the colors of the song that wander over the background.
+#[derive(Clone, Copy, PartialEq)]
+pub enum WallpaperMotion {
+    Off,
+    Paused,
+    Playing,
+}
+
+const WALL_UV: Rect = rect(0.03, 0.06, 0.94, 0.88);
+const WALL_FPS: f64 = 20.;
+/// Seconds until the cover is as large as at first again.
+const WALL_PERIOD: f32 = 60.;
+
+/// The motion of the background: the blurred cover pans and zooms, and lights in the colors of the
+/// song wander over it.
 #[derive(Default)]
 struct Drift {
-    /// Seconds they have moved for. They rest while nothing plays.
+    /// Seconds it has moved for. It rests while nothing plays.
+    elapsed: f64,
+    /// The same in steps, so that it stays put when other controls redraw faster.
     phase: f32,
-    last: f64,
+    /// When it moved last, unless it rests.
+    last: Option<f64>,
     /// How much of them shows.
     shown: f32,
     color: Option<Color>,
 }
 impl Drift {
-    /// `moving` is `None` when the listener didn't turn them on.
-    fn step(&mut self, ctx: &mut Context, moving: Option<bool>, color: u32) {
-        self.shown = ctx.animate_bool(Id::new("background-drift"), moving.is_some(), Tuning::SMOOTH);
-        let dt = (ctx.time - self.last).clamp(0., 0.1) as f32;
-        self.last = ctx.time;
-        // As with [`bars`], nothing moves in the background or with energy saver.
-        let moves = moving == Some(true) && ctx.input.focused && !ctx.theme.reduce_motion && ctx.quality != Quality::Low;
+    fn step(&mut self, ctx: &mut Context, motion: WallpaperMotion, color: u32) {
+        self.shown = ctx.animate_bool(Id::new("background-drift"), motion != WallpaperMotion::Off, Tuning::SMOOTH);
         let target = Color::hex(color);
-        if moves {
-            self.phase += dt;
-            self.color = Some(self.color.unwrap_or(target).lerp(target, 1. - (-dt * 2.5).exp()));
-            ctx.request_repaint_after(Duration::from_millis(33));
+        if motion == WallpaperMotion::Playing && playback_motion(ctx) {
+            // Long gaps count as a short one, as after the mini player.
+            let dt = self.last.replace(ctx.time).map_or(0., |last| (ctx.time - last).clamp(0., 0.1));
+            self.elapsed += dt;
+            self.phase = ((self.elapsed * WALL_FPS).floor() / WALL_FPS) as f32;
+            self.color = Some(self.color.unwrap_or(target).lerp(target, 1. - (-dt as f32 * 2.5).exp()));
+            ctx.request_repaint_after(Duration::from_secs_f64(1. / WALL_FPS));
         } else {
+            self.last = None;
             self.color = Some(target)
         }
     }
@@ -1125,7 +1141,8 @@ impl Drift {
     }
     /// The part of the blurred cover to show.
     fn crop(&self) -> Rect {
-        let (size, at) = (vec2(0.94, 0.88) * (1. - 0.24 * self.shown), self.wander(3.));
+        let zoom = 0.2 + 0.05 * (1. - (std::f32::consts::TAU * self.phase / WALL_PERIOD).cos());
+        let (size, at) = (WALL_UV.size() * (1. - zoom * self.shown), self.wander(3.));
         let room = vec2(1., 1.) - size;
         Rect::from_center_size(vec2(0.5 + at.x * room.x * 0.45 * self.shown, 0.5 + at.y * room.y * 0.45 * self.shown), size)
     }
@@ -1422,7 +1439,7 @@ impl Art {
         true
     }
     /// `light` is the brightest the picture may get behind text, from 0 to 255.
-    pub fn wallpaper(&mut self, ctx: &mut Context, art: Option<&ImageSet>, g: ImageId, color: u32, light: f32, moving: Option<bool>) {
+    pub fn wallpaper(&mut self, ctx: &mut Context, art: Option<&ImageSet>, g: ImageId, color: u32, light: f32, motion: WallpaperMotion) {
         let id = art.and_then(|art| {
             urls(art).find_map(|u| {
                 self.images.get_mut(&*u).and_then(|e| {
@@ -1452,14 +1469,7 @@ impl Art {
             self.previous = None
         }
         let theme = css::active();
-        let solid_custom_bg = theme.has_custom_bg()
-            && theme.bg_top.map_or(true, |c| c.a >= 0.99)
-            && theme.bg_bottom.map_or(true, |c| c.a >= 0.99);
-        let wall_alpha = match theme.wallpaper_opacity {
-            Some(op) => op.clamp(0., 1.),
-            None if solid_custom_bg && !css::backdrop() => 0.,
-            None => 1.,
-        };
+        let wall_alpha = theme.artwork_opacity();
         if theme.has_custom_bg()
             || self.wall.is_none()
             || (self.previous.is_none() && t < 1.)
@@ -1469,7 +1479,8 @@ impl Art {
         }
         // A theme with a glow of its own keeps that color.
         let own = theme.bg_glow.map(|c| if c.a > 0.001 { c.to_hex() } else { 0 });
-        self.drift.step(ctx, moving.filter(|_| own != Some(0)), own.unwrap_or(color));
+        let motion = if own == Some(0) { WallpaperMotion::Off } else { motion };
+        self.drift.step(ctx, motion, own.unwrap_or(color));
         let s = ctx.screen;
         let mut p = ctx.background();
         let uv = self.drift.crop();
@@ -1807,6 +1818,89 @@ mod tests {
     }
     fn pixels() -> (u32, u32, Vec<u8>, u32, Vec<u8>) {
         (1, 1, vec![0; 4], 7, vec![0; 80 * 80 * 4])
+    }
+
+    #[test]
+    fn album_motion_stays_inside_the_cover_and_limits_redraws() {
+        let mut ctx = Context::new();
+        let mut drift = Drift::default();
+        let mut crop = |time: f64| {
+            ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
+            ctx.input.focused = true;
+            drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0);
+            ctx.end_frame();
+            drift.crop()
+        };
+        (0..100).for_each(|n| { crop(n as f64 / 10.); });
+        let still = crop(9.92);
+        assert_eq!(still, crop(9.94));
+        assert_ne!(still, crop(10.));
+        for tick in 0..1200 {
+            let uv = crop(11. + tick as f64 / 10.);
+            assert!(uv.left() >= 0. && uv.right() <= 1. && uv.top() >= 0. && uv.bottom() <= 1., "{uv:?}");
+        }
+    }
+
+    #[test]
+    fn album_motion_freezes_without_waking_the_window() {
+        use WallpaperMotion::*;
+        let (mut ctx, mut art, cover) = (Context::new(), Art::default(), album());
+        let g = glow(&mut ctx);
+        art.insert(&mut ctx, cover.sources[0].url.clone(), Ok(pixels()));
+        let draw = |ctx: &mut Context, art: &mut Art, time, motion| {
+            ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
+            art.wallpaper(ctx, Some(&cover), g, 0, 54., motion);
+            ctx.end_frame();
+            ctx.repaint_deadline()
+        };
+        ctx.input.focused = true;
+        draw(&mut ctx, &mut art, 0., Off);
+        assert_eq!(draw(&mut ctx, &mut art, 1., Off), None);
+        assert_eq!(draw(&mut ctx, &mut art, 2., Playing), Some(2.05));
+        draw(&mut ctx, &mut art, 2.06, Playing);
+        let elapsed = art.drift.elapsed;
+        assert!(elapsed > 0.);
+        assert_eq!(draw(&mut ctx, &mut art, 3., Paused), None);
+        ctx.input.focused = false;
+        assert_eq!(draw(&mut ctx, &mut art, 4., Playing), None);
+        ctx.input.focused = true;
+        ctx.theme.reduce_motion = true;
+        assert_eq!(draw(&mut ctx, &mut art, 5., Playing), None);
+        ctx.theme.reduce_motion = false;
+        ctx.quality = Quality::Low;
+        assert_eq!(draw(&mut ctx, &mut art, 6., Playing), None);
+        ctx.quality = Quality::Full;
+        // A theme without a glow has nothing to move.
+        css::set_active(css::CustomTheme { bg_glow: Some(Color::TRANSPARENT), ..Default::default() });
+        assert_eq!(draw(&mut ctx, &mut art, 7., Playing), None);
+        css::set_active(Default::default());
+        assert_eq!(draw(&mut ctx, &mut art, 60., Playing), Some(60.05));
+        assert_eq!(art.drift.elapsed, elapsed);
+    }
+
+    #[test]
+    fn album_motion_keeps_its_position_across_a_cover_change() {
+        let (mut ctx, mut art) = (Context::new(), Art::default());
+        ctx.input.focused = true;
+        let g = glow(&mut ctx);
+        let first = listed(&[("first", Some(300))]);
+        let next = listed(&[("next", Some(300))]);
+        let draw = |ctx: &mut Context, art: &mut Art, cover, time| {
+            ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
+            art.wallpaper(ctx, Some(cover), g, 0, 54., WallpaperMotion::Playing);
+            ctx.end_frame();
+        };
+        art.insert(&mut ctx, first.sources[0].url.clone(), Ok(pixels()));
+        draw(&mut ctx, &mut art, &first, 0.);
+        draw(&mut ctx, &mut art, &first, 0.1);
+        let (old, elapsed) = (art.wall, art.drift.elapsed);
+        draw(&mut ctx, &mut art, &next, 1.);
+        art.insert(&mut ctx, next.sources[0].url.clone(), Ok(pixels()));
+        draw(&mut ctx, &mut art, &next, 2.);
+        assert_eq!(art.previous, old);
+        assert_ne!(art.wall, old);
+        // Both long gaps count as a short step, and nothing starts over.
+        assert!((art.drift.elapsed - elapsed - 0.2).abs() < 1e-6);
     }
 
     #[test]
