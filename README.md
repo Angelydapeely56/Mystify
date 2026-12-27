@@ -31,10 +31,13 @@ Mystify puts your music, synced lyrics, queue, Friend Activity, and listening st
 >
 > [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-## What's new in 0.9.0
+## What's new in 0.9.1
 
 | Highlight | How it works |
 | --- | --- |
+| **Interactive zoomable cover art preview** | Click album, track, playlist, or artist artwork (or the hover expand button on cover art in Full-Screen Mode and Details) to open a centered lightbox with scroll/double-click zoom up to 300%, drag-to-pan inspection, keyboard zoom/pan shortcuts, and Escape or outside-click to close. |
+| **Simultaneous active lyric lines** | Overlapping vocals, duets, and ad-libs now stay active and animate simultaneously whenever their timestamps overlap or match, while scroll focus stays anchored on ongoing lead lines during short ad-libs. |
+| **Quick Equalizer & live visualizer in Full-Screen Mode** | Click the new **Equalizer** button beside Lyrics, Queue, and `...` in Full-Screen Mode to tweak Basic/Pro bands, presets, effects, and see the live frequency spectrum without leaving full-screen, plus an optional **Visualizer** toggle for a subtle live spectrum along the bottom edge. |
 | **Theme gallery, scriptable themes & light themes** | Browse ready-made looks under **Settings → Appearance → Themes**, copy/paste themes as text, rearrange panels or move the player bar, and write CSS + sandboxed JS themes that react to the playing track or time of day. |
 | **Liked Songs genre/mood chips & playlist save menu** | Filter **Liked Songs** by genre, mood, or activity chips at the top, click a liked song's heart to add or remove it across multiple playlists at once, and open an artist's **Liked Songs** in its own playable page. |
 | **Moving album background & Glass mix editor playhead** | Turn on **Settings → Appearance → Moving background** in Liquid Glass to drift blurred covers and colors while playing, and see artist credits plus a live playhead across both waveforms in the mix editor. |
@@ -60,7 +63,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.0-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.1-Setup.exe'
    ```
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
