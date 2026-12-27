@@ -901,7 +901,6 @@
  "Surge": "उफान",
  "Switch to Liquid Glass to see reflections. The Mystify layout stays flat.": "परछाइयाँ देखने के लिए Liquid Glass चुनें। Mystify लेआउट सपाट रहता है।",
  "System default": "सिस्टम डिफ़ॉल्ट",
- "Timing of this song": "इस गाने का समय",
  "TV": "टीवी",
  "Tablet": "टैबलेट",
  "Telephone": "टेलीफ़ोन",
@@ -1125,5 +1124,8 @@
  "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "नई थीम मौजूदा रूप वाली फ़ाइल खोलती है। हर बार सहेजने पर ऐप बदल जाता है। किसी और की थीम जोड़ने के लिए उसकी फ़ाइल इस विंडो पर छोड़ें।",
  "Place of the library": "लाइब्रेरी की जगह",
  "Left": "बाएँ",
- "Right": "दाएँ"
+ "Right": "दाएँ",
+ "Apply": "लागू करें",
+ "Global: {offset}": "वैश्विक: {offset}",
+ "Song lyric offset": "गीत के बोल का ऑफ़सेट"
 }

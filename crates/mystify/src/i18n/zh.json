@@ -901,7 +901,6 @@
  "Surge": "涌动",
  "Switch to Liquid Glass to see reflections. The Mystify layout stays flat.": "切换到 Liquid Glass 可看到反射效果。Mystify 布局保持平面。",
  "System default": "系统默认",
- "Timing of this song": "此歌曲的歌词时间",
  "TV": "电视",
  "Tablet": "平板电脑",
  "Telephone": "电话",
@@ -1125,5 +1124,8 @@
  "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“新主题”会打开包含当前外观的文件。每次保存后应用都会随之改变。要添加他人的主题，请将其文件拖放到此窗口。",
  "Place of the library": "音乐库的位置",
  "Left": "左侧",
- "Right": "右侧"
+ "Right": "右侧",
+ "Apply": "应用",
+ "Global: {offset}": "全局：{offset}",
+ "Song lyric offset": "歌词偏移"
 }

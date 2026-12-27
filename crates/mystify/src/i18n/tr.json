@@ -901,7 +901,6 @@
  "Surge": "Kabarma",
  "Switch to Liquid Glass to see reflections. The Mystify layout stays flat.": "Yansımaları görmek için Liquid Glass’a geç. Mystify görünümü düz kalır.",
  "System default": "Sistem varsayılanı",
- "Timing of this song": "Bu şarkının zamanlaması",
  "TV": "TV",
  "Tablet": "Tablet",
  "Telephone": "Telefon",
@@ -1125,5 +1124,8 @@
  "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“Yeni tema”, şimdiki görünümle bir dosya açar. Her kaydettiğinizde uygulama değişir. Başkasının temasını eklemek için dosyasını bu pencereye bırakın.",
  "Place of the library": "Kitaplığın yeri",
  "Left": "Sol",
- "Right": "Sağ"
+ "Right": "Sağ",
+ "Apply": "Uygula",
+ "Global: {offset}": "Genel: {offset}",
+ "Song lyric offset": "Şarkı sözü kaydırması"
 }

@@ -901,7 +901,6 @@
  "Surge": "Przypływ",
  "Switch to Liquid Glass to see reflections. The Mystify layout stays flat.": "Przełącz na Liquid Glass, aby zobaczyć odbicia. Układ Mystify pozostaje płaski.",
  "System default": "Domyślne systemowe",
- "Timing of this song": "Synchronizacja tego utworu",
  "TV": "TV",
  "Tablet": "Tablet",
  "Telephone": "Telefon",
@@ -1125,5 +1124,8 @@
  "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "„Nowy motyw” otwiera plik z obecnym wyglądem. Aplikacja zmienia się przy każdym zapisie. Aby dodać czyjś motyw, upuść jego plik na to okno.",
  "Place of the library": "Miejsce biblioteki",
  "Left": "Po lewej",
- "Right": "Po prawej"
+ "Right": "Po prawej",
+ "Apply": "Zastosuj",
+ "Global: {offset}": "Globalnie: {offset}",
+ "Song lyric offset": "Przesunięcie tekstu"
 }

@@ -901,7 +901,6 @@
  "Surge": "Lonjakan",
  "Switch to Liquid Glass to see reflections. The Mystify layout stays flat.": "Beralih ke Liquid Glass untuk melihat pantulan. Tata letak Mystify tetap datar.",
  "System default": "Default sistem",
- "Timing of this song": "Waktu lirik lagu ini",
  "TV": "TV",
  "Tablet": "Tablet",
  "Telephone": "Telepon",
@@ -1125,5 +1124,8 @@
  "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "Tema baru membuka file dengan tampilan saat ini. Aplikasi mengikuti setiap kali Anda menyimpannya. Untuk menambahkan tema orang lain, lepaskan filenya di jendela ini.",
  "Place of the library": "Posisi pustaka",
  "Left": "Kiri",
- "Right": "Kanan"
+ "Right": "Kanan",
+ "Apply": "Terapkan",
+ "Global: {offset}": "Global: {offset}",
+ "Song lyric offset": "Offset lirik lagu"
 }

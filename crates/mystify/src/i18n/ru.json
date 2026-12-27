@@ -901,7 +901,6 @@
  "Surge": "Всплеск",
  "Switch to Liquid Glass to see reflections. The Mystify layout stays flat.": "Чтобы видеть отражения, включите Liquid Glass. Вид Mystify остаётся плоским.",
  "System default": "Как в системе",
- "Timing of this song": "Синхронизация этой песни",
  "TV": "Телевизор",
  "Tablet": "Планшет",
  "Telephone": "Телефон",
@@ -1125,5 +1124,8 @@
  "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "«Новая тема» открывает файл с текущим видом. Приложение меняется при каждом сохранении. Чтобы добавить чужую тему, перетащите её файл в это окно.",
  "Place of the library": "Место медиатеки",
  "Left": "Слева",
- "Right": "Справа"
+ "Right": "Справа",
+ "Apply": "Применить",
+ "Global: {offset}": "Общее: {offset}",
+ "Song lyric offset": "Смещение текста"
 }

@@ -862,7 +862,7 @@ impl Desk {
                     }
                 }else{self.v.mini_lyrics.clear();LyricsPanel{open:true,..Default::default()}};
                 panel.scale=scale;
-                panel.offset=song.as_ref().map_or(0,|t|self.lyric_offset(&t.uri));
+                panel.offset=song.as_ref().map_or(0,|t|self.extra.effective_lyric_offset(&t.uri));
                 panel
             };
         let snap=Snapshot {
