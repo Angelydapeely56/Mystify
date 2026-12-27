@@ -1191,6 +1191,7 @@ pub struct View {
     /// Track export to a folder the listener can open in any player.
     pub export: Option<offline::ActiveExport>,
     pub export_queue: Vec<offline::ExportRequest>,
+    pub download_queue: Vec<offline::QueuedDownload>,
     pub export_seq: u64,
     pub pending_download_pick: Option<offline::ExportPick>,
     /// Track selection mode in the song table.

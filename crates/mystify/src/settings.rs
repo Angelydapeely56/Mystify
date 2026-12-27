@@ -959,6 +959,7 @@ impl Desk {
                 let a = row(ui, 22.);
                 let l = clamp(ui, &folder, 12.5, Weight::Regular, (a.width() - 12.).max(40.), 1);
                 ui.painter().text(vec2(a.left() + 12., a.center().y - l.size.y * 0.5), &l, faint_color());
+                this.download_list(ui);
                 if let Some(exp) = this.v.export.as_ref() {
                     let (done, total, current, canceling) =
                         (exp.done, exp.total, exp.current.clone(), exp.canceling);
