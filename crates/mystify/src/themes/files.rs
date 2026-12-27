@@ -106,6 +106,12 @@ impl Theme {
     }
 }
 
+/// The theme in a text without the marks that chats put around code.
+fn pasted(text: &str) -> &str {
+    let text = text.trim().trim_start_matches('\u{feff}');
+    let Some(code) = text.strip_prefix("```").and_then(|t| t.strip_suffix("```")) else { return text };
+    code.strip_prefix("css").unwrap_or(code).trim()
+}
 fn layout_name(skin: Skin) -> &'static str {
     match skin {
         Skin::Glass => "glass",
@@ -319,6 +325,19 @@ impl Desk {
             None => ctx.toast(Some(Icon::Warning), tr("This file has no Mystify theme in it")),
         }
     }
+    /// Adds a theme that was pasted as text. Returns whether `text` is one.
+    pub fn paste_theme(&mut self, ctx: &mut Context, text: &str) -> bool {
+        let source = pasted(text);
+        let theme = Theme::parse("", source.to_owned());
+        if source.len() as u64 > LARGEST || about(source, "name").is_none() || theme.is_empty() {
+            return false;
+        }
+        if let Ok(id) = self.themes.create_from(&folder(), &theme.name, theme.source) {
+            self.set_theme(ctx, &id);
+            ctx.toast(Some(Icon::Check), tr("Theme added"))
+        }
+        true
+    }
     /// Makes a theme that starts with the look of now.
     pub fn new_theme(&mut self, ctx: &mut Context) {
         let title = tr("My theme");
@@ -395,6 +414,14 @@ mod tests {
             assert_eq!(t.colors.text, Some(Color::hex(color)));
         }
         assert_eq!(t.source.matches("--text").count(), 2);
+    }
+    #[test]
+    fn a_theme_is_found_in_what_was_pasted() {
+        let theme = "/*\n * @name Sea\n */\n:root { --accent: #00aaff }";
+        for text in [theme.to_owned(), format!("  {theme}\n"), format!("```css\n{theme}\n```"), format!("```\n{theme}\n```\n")] {
+            assert_eq!(pasted(&text), theme);
+        }
+        assert_eq!(pasted("Just words"), "Just words");
     }
     #[test]
     fn themes_come_change_and_go_with_their_files() {

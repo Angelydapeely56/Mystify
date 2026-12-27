@@ -1094,5 +1094,7 @@
  "Change a copy": "कॉपी बदलें",
  "Line around panels": "पैनल के चारों ओर रेखा",
  "Ready-made looks, and those you make.": "तैयार लुक, और आपके बनाए हुए।",
- "My {name}": "मेरा {name}"
+ "My {name}": "मेरा {name}",
+ "Copy theme": "थीम कॉपी करें",
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "थीम कॉपी हो गई। दूसरे इसे Ctrl+V से Mystify में पेस्ट करें।"
 }

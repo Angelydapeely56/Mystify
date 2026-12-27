@@ -219,6 +219,12 @@ impl Desk {
             self.history_forward();
             return;
         }
+        if !editing && ctx.input.text.contains("--") {
+            let text = ctx.input.text.clone();
+            if self.paste_theme(ctx, &text) {
+                return;
+            }
+        }
         if self.route == Route::Settings && self.v.playlist_find_typing && ctx.input.take_key(Key::Enter) {
             self.v.settings_find.next(ctx.input.modifiers.shift);
             return;

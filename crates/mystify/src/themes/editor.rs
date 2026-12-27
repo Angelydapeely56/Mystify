@@ -159,11 +159,16 @@ impl Desk {
             ui.ctx.request_repaint();
         }
         let a = row(ui, 38.);
-        let w = ((a.width() - 8.) * 0.5).min(172.);
-        if pill(ui, "theme-file", sub(a, 0., 0., w, 38.), tr("Open file"), Some(Icon::Pencil), false) {
+        let w = ((a.width() - 16.) / 3.).min(172.);
+        let slot = |n: f32| sub(a, n * (w + 8.), 0., w, 38.);
+        if pill(ui, "share-theme", slot(0.), tr("Copy theme"), Some(Icon::Copy), false) {
+            ui.ctx.copy_text(theme.source.clone());
+            ui.ctx.toast(Some(Icon::Check), tr("Theme copied. Others paste it into Mystify with Ctrl+V."));
+        }
+        if pill(ui, "theme-file", slot(1.), tr("Open file"), Some(Icon::Pencil), false) {
             css::open_file(&folder().join(&theme.file));
         }
-        if pill(ui, "remove-theme", sub(a, w + 8., 0., w, 38.), tr("Remove theme"), Some(Icon::Trash), false) {
+        if pill(ui, "remove-theme", slot(2.), tr("Remove theme"), Some(Icon::Trash), false) {
             self.remove_theme(ui.ctx, &theme.id);
         }
     }

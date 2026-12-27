@@ -1094,5 +1094,7 @@
  "Change a copy": "Ubah salinannya",
  "Line around panels": "Garis di sekitar panel",
  "Ready-made looks, and those you make.": "Tampilan siap pakai, dan buatan Anda.",
- "My {name}": "{name} saya"
+ "My {name}": "{name} saya",
+ "Copy theme": "Salin tema",
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema disalin. Orang lain menempelkannya ke Mystify dengan Ctrl+V."
 }

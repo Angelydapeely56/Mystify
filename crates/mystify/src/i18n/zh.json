@@ -1094,5 +1094,7 @@
  "Change a copy": "修改副本",
  "Line around panels": "面板边框线",
  "Ready-made looks, and those you make.": "现成的外观，以及你自己制作的。",
- "My {name}": "我的 {name}"
+ "My {name}": "我的 {name}",
+ "Copy theme": "复制主题",
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "主题已复制。其他人在 Mystify 中按 Ctrl+V 即可粘贴。"
 }

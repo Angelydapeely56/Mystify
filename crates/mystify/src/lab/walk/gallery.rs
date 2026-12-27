@@ -38,6 +38,15 @@ async fn a_theme_is_picked_and_copied() {
     assert!(source.contains("@name My Terminal") && source.contains("--accent: #39ff6a") && !source.contains("@author Mystify"), "{source}");
     w.scroll_to("Theme name", 60.).await;
     w.save("4-editor");
+    // From one listener to another, as text.
+    w.scroll_to("Copy theme", 400.).await;
+    w.click("Copy theme");
+    w.wait().await;
+    w.save("4-shared");
+    w.at(Vec2::ZERO);
+    w.events(&[E::Paste(format!("```css\n{}\n```", source.replace("My Terminal", "Sent")))]);
+    w.wait().await;
+    assert_eq!((w.desk().theme_name().as_str(), w.desk().themes.own("file:my-theme-2.css").is_some()), ("Sent", true));
     // Back to a layout without any theme.
     w.app.0.set_theme(&mut w.host.ctx, "gallery:vinyl");
     w.wait().await;

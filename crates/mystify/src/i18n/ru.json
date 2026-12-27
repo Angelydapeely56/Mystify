@@ -1094,5 +1094,7 @@
  "Change a copy": "Изменить копию",
  "Line around panels": "Линия вокруг панелей",
  "Ready-made looks, and those you make.": "Готовые стили и те, что вы создадите.",
- "My {name}": "Мой {name}"
+ "My {name}": "Мой {name}",
+ "Copy theme": "Скопировать тему",
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Тема скопирована. Другие вставят её в Mystify через Ctrl+V."
 }

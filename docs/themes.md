@@ -25,6 +25,11 @@ Take that ending away to get the theme back.
 
 ## Share a theme
 
+The quick way is **Copy theme** below your theme. Paste it into a chat or a post. Whoever wants it copies
+that text and presses **Ctrl+V** in Mystify.
+
+A wallpaper doesn't fit into text, so send the files of a theme that has one:
+
 1. Choose **Themes folder** in **Settings → Appearance**.
 2. Send the `.css` file of your theme and the picture.
 

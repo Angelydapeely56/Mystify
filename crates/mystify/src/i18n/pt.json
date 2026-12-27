@@ -1094,5 +1094,7 @@
  "Change a copy": "Alterar uma cópia",
  "Line around panels": "Linha em volta dos painéis",
  "Ready-made looks, and those you make.": "Visuais prontos e os que você cria.",
- "My {name}": "Meu {name}"
+ "My {name}": "Meu {name}",
+ "Copy theme": "Copiar tema",
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema copiado. Os outros o colam no Mystify com Ctrl+V."
 }

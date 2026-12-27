@@ -1094,5 +1094,7 @@
  "Change a copy": "Bir kopyayı değiştir",
  "Line around panels": "Panellerin çevresindeki çizgi",
  "Ready-made looks, and those you make.": "Hazır görünümler ve sizin yaptıklarınız.",
- "My {name}": "Benim {name}"
+ "My {name}": "Benim {name}",
+ "Copy theme": "Temayı kopyala",
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema kopyalandı. Başkaları Ctrl+V ile Mystify'a yapıştırır."
 }

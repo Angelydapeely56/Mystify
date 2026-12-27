@@ -1094,5 +1094,7 @@
  "Change a copy": "コピーを編集",
  "Line around panels": "パネルの枠線",
  "Ready-made looks, and those you make.": "用意されたデザインと、自分で作ったもの。",
- "My {name}": "マイ {name}"
+ "My {name}": "マイ {name}",
+ "Copy theme": "テーマをコピー",
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "テーマをコピーしました。ほかの人は Mystify で Ctrl+V を押して貼り付けます。"
 }
