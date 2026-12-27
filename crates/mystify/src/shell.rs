@@ -100,7 +100,7 @@ impl Desk {
         } else if self.v.search_history_open {
             self.v.search_history_open = false;
             ctx.set_focus(None)
-        } else if self.v.collection_tools.lyrics.open && (self.v.expanded || self.v.pane == Pane::Lyrics) {
+        } else if self.v.collection_tools.lyrics.open && (self.v.expanded || self.v.lyrics_open || self.v.pane == Pane::Lyrics) {
             self.v.collection_tools.lyrics = Default::default();
             ctx.set_focus(None)
         } else if self.v.playlist_find_typing {
@@ -119,6 +119,8 @@ impl Desk {
             self.v.fullscreen = false
         } else if self.v.pane != Pane::None {
             self.v.pane = Pane::None
+        } else if self.v.lyrics_open {
+            self.v.lyrics_open = false
         } else if self.v.expanded {
             self.v.expanded = false
         } else if self.v.library_search {
@@ -551,8 +553,25 @@ impl Desk {
             if list_find { list_find_rect } else { Rect::default() },
             if auto_hide && hover_t > 0.05 { shelf } else { Rect::default() },
         ];
-        self.content(ctx, page, (1. - expand * 2.).max(0.), (inset, bar_h + gap + 20.), (28., 72.), lang_alpha, lang_slide);
-        self.v.page_targets = self.v.right_targets.len();
+        let glass_lyrics = self.v.lyrics_open && expand < 0.5;
+        if let (true, Some(song)) = (glass_lyrics, self.audio.now_playing.clone()) {
+            let lyrics_box = Rect {
+                min: vec2(page.left(), inset),
+                max: vec2(page.right(), (bar.top() - 12.).max(inset + 120.)),
+            };
+            region(ctx, "glass-lyrics-page", lyrics_box, |ui| {
+                ui.opacity = (1. - expand * 2.).max(0.) * lang_alpha;
+                let pad = if lyrics_box.width() < 700. { 16. } else { 44. };
+                self.verse(ui, lyrics_box.shrink2(vec2(pad, 8.)), &song, self.audio.position_ms, lyrics_box.width() >= 640.);
+                if icon(ui, "close-glass-lyrics", sub(lyrics_box, lyrics_box.width() - 40., 4., 36., 36.), Icon::Close, tr("Close panel"), false) {
+                    self.v.lyrics_open = false;
+                }
+            });
+            self.v.page_targets = self.v.right_targets.len();
+        } else {
+            self.content(ctx, page, (1. - expand * 2.).max(0.), (inset, bar_h + gap + 20.), (28., 72.), lang_alpha, lang_slide);
+            self.v.page_targets = self.v.right_targets.len();
+        }
         if auto_hide {
             if hover_t > 0.005 {
                 let overlay_mat = Material { dark_range: (0.06, 0.22), ..ctx.theme.thick };

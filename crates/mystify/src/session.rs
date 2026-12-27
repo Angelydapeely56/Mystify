@@ -757,6 +757,7 @@ impl Desk {
     }
     /// Closes the lyrics where they lie over the page.
     fn uncover(&mut self) {
+        self.v.lyrics_open = false;
         if css::spotify() && self.v.pane == Pane::Lyrics {
             self.v.pane = Pane::None
         }
@@ -1970,7 +1971,7 @@ impl Desk {
             35
         } else if !self.audio.is_playing() {
             if ctx.input.focused { 2000 } else { 3000 }
-        } else if self.v.expanded || matches!(self.v.pane, Pane::Lyrics | Pane::Details) {
+        } else if self.v.expanded || self.v.lyrics_open || matches!(self.v.pane, Pane::Lyrics | Pane::Details) {
             if ctx.input.focused { 125 } else { 250 }
         } else if ctx.input.focused {
             200
