@@ -160,7 +160,64 @@ fn format_lyrics_text_skips_blank_and_instrumental_lines() {
     assert_eq!(format_lyrics_text(&l), "First line\nSecond line");
 }
 
+const LARGEST_OFFSET: i32 = 30_000;
+
+#[test]
+fn a_song_keeps_its_own_timing() {
+    let mut extra = Extras { offset: 200, ..Default::default() };
+    set_song_offset(&mut extra, "spotify:track:a", -1500);
+    set_song_offset(&mut extra, "spotify:track:b", 90_000);
+    let again: Extras = serde_json::from_str(&serde_json::to_string(&extra).unwrap()).unwrap();
+    assert_eq!(["a", "b", "c"].map(|n| lyric_offset(&again, &format!("spotify:track:{n}"))), [-1300, 30_200, 200]);
+    set_song_offset(&mut extra, "spotify:track:a", 0);
+    assert!(!extra.lyric_offsets.contains_key("spotify:track:a"));
+}
+
+/// How much earlier the lines of a song come, in milliseconds.
+fn lyric_offset(extra: &Extras, uri: &str) -> i64 {
+    extra.offset as i64 + extra.lyric_offsets.get(uri).copied().unwrap_or(0) as i64
+}
+fn set_song_offset(extra: &mut Extras, uri: &str, ms: i32) {
+    match ms.clamp(-LARGEST_OFFSET, LARGEST_OFFSET) {
+        0 => { extra.lyric_offsets.remove(uri); }
+        ms => { extra.lyric_offsets.insert(uri.to_owned(), ms); }
+    }
+}
+
 impl Desk {
+    pub fn lyric_offset(&self, uri: &str) -> i64 {
+        lyric_offset(&self.extra, uri)
+    }
+    /// Moves the lines of one song. The one in Settings stays as it is for the others.
+    fn song_timing(&mut self, ui: &mut Ui, a: Rect, song: &Track) {
+        let now = self.extra.lyric_offsets.get(&song.uri).copied().unwrap_or(0);
+        let mut next = now;
+        let chip_at = |x: f32| sub(a, x, 6., 42., 24.);
+        if chip(ui, "second-later", chip_at(0.), "−1 s", false) { next -= 1000; }
+        if icon(ui, "later", sub(a, 44., 3., 30., 30.), Icon::Minus, tr("Delay by 100 ms"), false) { next -= 100; }
+        let label = if now == 0 { "0.0 s".to_owned() } else { format!("{:+.1} s", now as f32 / 1000.).replace('-', "−") };
+        let value = sub(a, 76., 3., 62., 30.);
+        if now == 0 {
+            center(ui, value, &label, 13.5, Weight::Semibold, MUTED);
+        } else {
+            let (r, h) = hit(ui, "no-timing", value, tr("Reset"));
+            ui.painter().fill(value, 15., Color::white(0.1 + 0.07 * h));
+            center(ui, value, &label, 13.5, Weight::Semibold, WHITE);
+            if r.hovered { rust_glass::widgets::popup::tooltip(ui.ctx, r.id, value, tr("Reset")); }
+            if r.clicked() { next = 0; }
+        }
+        if icon(ui, "earlier", sub(a, 140., 3., 30., 30.), Icon::Plus, tr("Advance by 100 ms"), false) { next += 100; }
+        if chip(ui, "second-earlier", chip_at(172.), "+1 s", false) { next += 1000; }
+        let rest = sub(a, 226., 0., a.width() - 226., a.height());
+        if ui.ctx.measure(tr("Timing of this song"), 13., Weight::Medium).x <= rest.width() {
+            text(ui, rest, tr("Timing of this song"), 13., Weight::Medium, MUTED);
+        }
+        if next != now {
+            set_song_offset(&mut self.extra, &song.uri, next);
+            self.save();
+            ui.ctx.request_repaint();
+        }
+    }
     /// Find in the current lyrics only. Never fetch a second copy or submit the query.
     fn find_lyrics(&mut self, ui: &mut Ui, b: Rect, song: &Track, l: &lyrics::Lyrics, synced: bool) -> bool {
         let search = &mut self.v.collection_tools.lyrics;
@@ -169,6 +226,14 @@ impl Desk {
         }
         let foot = rect(b.left(), b.bottom() + 2., b.width(), 36.);
         let toggle = sub(foot, 0., 0., 34., 36.);
+        if search.timing {
+            if icon(ui, "close-timing", toggle, Icon::Close, tr("Close"), false) {
+                search.timing = false;
+                ui.ctx.request_repaint();
+            }
+            self.song_timing(ui, sub(foot, 40., 0., foot.width() - 40., 36.), song);
+            return false;
+        }
         if !search.open {
             if icon(ui, "find-lyrics", toggle, Icon::Search, tr("Find in lyrics"), false) {
                 search.open = true;
@@ -176,10 +241,15 @@ impl Desk {
                 ui.ctx.request_repaint();
             }
             if has_copyable_lyrics(l)
-                && icon(ui, "copy-lyrics", sub(foot, 38., 0., 34., 36.), Icon::Copy, tr("Copy full lyrics"), false)
+                && icon(ui, "copy-lyrics", sub(foot, 34., 0., 34., 36.), Icon::Copy, tr("Copy full lyrics"), false)
             {
                 ui.ctx.copy_text(format_lyrics_text(l));
                 ui.ctx.toast(Some(Icon::Check), tr("Copied lyrics"));
+            }
+            let moved = self.extra.lyric_offsets.contains_key(&song.uri);
+            if synced && icon(ui, "song-timing", sub(foot, 68., 0., 34., 36.), Icon::Clock, tr("Timing of this song"), moved) {
+                search.timing = true;
+                ui.ctx.request_repaint();
             }
             return false;
         }
@@ -237,7 +307,7 @@ impl Desk {
             search.open = false;
             search.query.clear();
             ui.ctx.set_focus(None);
-            self.seek_active(lyric_position(ms, self.extra.offset as i64));
+            self.seek_active(lyric_position(ms, self.lyric_offset(&song.uri)));
             ui.ctx.request_repaint();
         } else if let Some(line) = copy_menu {
             self.popup(ui.ctx, menus::Menu::Lyric { line, full: format_lyrics_text(l) });
@@ -266,10 +336,14 @@ impl Desk {
         let (furigana, latin) = readings::wanted(l.lines.iter().map(|l| l.words.as_str()));
         let chips = [(furigana, tr("Furigana"), &mut self.extra.no_furigana, false), (latin, tr("Romanization"), &mut self.extra.lyric_latin, true)];
         let chips: Vec<_> = chips.into_iter().filter(|c| c.0).map(|c| (c.1, ui.ctx.measure(c.1, 12., Weight::Semibold).x + 20., c.2, c.3)).collect();
-        let taken = chips.iter().map(|c| c.1 + 6.).sum::<f32>();
+        let mut taken = chips.iter().map(|c| c.1 + 6.).sum::<f32>();
+        // Three buttons stand next to them.
+        let tight = if taken > a.width() { 6. } else { 0. };
+        taken -= tight * 2. * chips.len() as f32;
         let mut x = if flat { a.width() - taken } else { (a.width() - taken) * 0.5 };
         let mut pressed = false;
         for (label, w, flag, on) in chips {
+            let w = w - tight * 2.;
             if chip(ui, label, sub(a, x + 6., a.height() * 0.5 - 12., w, 24.), label, *flag == on) {
                 *flag ^= true;
                 pressed = true
@@ -346,7 +420,8 @@ impl Desk {
         let b = rect(a.center().x - width * 0.5, a.top(), width, (a.height() - 40.).max(1.));
         if !l.lines.is_empty() && self.find_lyrics(ui, b, song, l, synced) { return; }
         let done = ui.in_rect(("verse", &song.uri, big), b, |ui| {
-            let now = clock(ui, pos, playing).saturating_add_signed(self.extra.offset as i64);
+            let offset = self.lyric_offset(&song.uri);
+            let now = clock(ui, pos, playing).saturating_add_signed(offset);
             let source = (Arc::as_ptr(page.as_ref().unwrap()) as usize, found.as_ref().map_or(0, |r| Arc::as_ptr(r) as usize));
             let id = ui.make_id(("metric", wrap.to_bits(), size.to_bits(), source, show, song.duration_ms));
             let pad = size * 0.78;
@@ -453,7 +528,7 @@ impl Desk {
                     let words = &lyric.words;
                     let (response, h) = hit(ui, i, r, words);
                     if response.clicked() && synced {
-                        self.seek_active(lyric_position(line.from, self.extra.offset as i64));
+                        self.seek_active(lyric_position(line.from, offset));
                         ui.ctx.set(manual, 0.01f64)
                     } else if response.secondary_clicked {
                         self.popup(ui.ctx, menus::Menu::Lyric { line: words.clone(), full: format_lyrics_text(l) });
@@ -560,8 +635,9 @@ impl Desk {
             center(ui, a, tr("Instrumental"), 22., Weight::Bold, MUTED);
             return;
         }
-        if (furigana || latin) && !self.v.collection_tools.lyrics.open {
-            self.verse_foot(ui, rect(b.left() + 76., b.bottom() + 6., (width - 76.).max(1.), 26.), l, flat)
+        let foot = &self.v.collection_tools.lyrics;
+        if (furigana || latin) && !foot.open && !foot.timing {
+            self.verse_foot(ui, rect(b.left() + 102., b.bottom() + 6., (width - 102.).max(1.), 26.), l, flat)
         }
     }
 }

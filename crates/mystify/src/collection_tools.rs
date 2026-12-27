@@ -47,6 +47,8 @@ pub struct LyricSearch {
     pub query: String,
     pub open: bool,
     pub focus: bool,
+    /// The buttons for the timing are shown instead.
+    pub timing: bool,
 }
 
 pub struct Jump {

@@ -756,6 +756,9 @@ pub struct Extras {
     #[serde(default = "normal_size")]
     pub lyric_size: usize,
     pub offset: i32,
+    /// The same for single songs, on top of it.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub lyric_offsets: HashMap<String, i32>,
     pub lyric_mode: LyricMode,
     /// Kana above kanji.
     #[serde(default)]
