@@ -1654,7 +1654,17 @@ impl Desk {
             }
             None => "Mystify".into(),
         };
-        tray::status(&tip, a.is_playing());
+        let playing = a.is_playing();
+        if self
+            .v
+            .last_tray
+            .as_ref()
+            .is_some_and(|(last_tip, last_playing)| last_tip == &tip && *last_playing == playing)
+        {
+            return;
+        }
+        tray::status(&tip, playing);
+        self.v.last_tray = Some((tip, playing));
     }
     pub fn start(&mut self, label: &str, uri: &str, ts: &[Track], idx: usize) {
         if ts.is_empty() {

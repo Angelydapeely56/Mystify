@@ -955,6 +955,7 @@ impl StripInertia {
 }
 #[derive(Default)]
 pub struct View {
+    pub last_tray: Option<(String, bool)>,
     pub everyday: everyday::View,
     pub device_profiles: device_profiles::Monitor,
     pub collection_tools: collection_tools::View,

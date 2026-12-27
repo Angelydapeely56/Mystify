@@ -300,6 +300,19 @@ impl Desk {
         });
     }
 
+    /// Drops non-essential cached pages when the window is minimized or hidden.
+    pub fn trim_idle_pages(&mut self) {
+        let active_lyrics = self.audio.now_playing.as_ref().map(|t| t.uri.as_str());
+        let local_lyrics = self.local.now_playing.as_ref().map(|t| t.uri.as_str());
+        self.pages.retain(|k, _| {
+            *k == self.route
+                || matches!(k, Route::Profile | Route::Home(_) | Route::Library(_) | Route::Releases)
+                || matches!(k, Route::Lyrics(u) if active_lyrics == Some(u.as_str()) || local_lyrics == Some(u.as_str()))
+                || k.uri() == LIKED
+        });
+        self.pages.shrink_to_fit();
+    }
+
     fn remember_likes(&mut self, list: &PlaylistPage) {
         self.likes = list.tracks.iter().map(|t| t.uri.clone()).collect();
     }

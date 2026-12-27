@@ -46,11 +46,16 @@ fn license_restricted(err: &SpotifyError) -> bool {
     matches!(err, SpotifyError::Status { status, .. } if *status == 403)
 }
 
-/// Typical tracks are decoded from memory so disk contention cannot stall the
-/// playback worker; long files above the limit stay file-backed.
-const CACHE_MEMORY_LIMIT: u64 = 64 * 1024 * 1024;
+/// Only small tracks are buffered completely in RAM. Larger tracks (all Ogg
+/// 320 kbps and Lossless FLAC files) stream directly from the OS-cached file
+/// so playback and crossfade pre-opening do not hold 20-45 MB copies in heap.
+const CACHE_MEMORY_LIMIT: u64 = 2 * 1024 * 1024;
 
-fn cached_decoder(uri: &str, mut file: std::fs::File) -> Result<StreamDecoder, String> {
+fn cached_decoder(
+    uri: &str,
+    mut file: std::fs::File,
+    reopen: impl FnOnce() -> Option<std::fs::File>,
+) -> Result<StreamDecoder, String> {
     use std::io::{Read, Seek, SeekFrom};
     let len = file.metadata().map(|m| m.len()).unwrap_or(u64::MAX);
     if len <= CACHE_MEMORY_LIMIT {
@@ -65,7 +70,14 @@ fn cached_decoder(uri: &str, mut file: std::fs::File) -> Result<StreamDecoder, S
             return Err("audio cache seek failed".into());
         }
     }
-    StreamDecoder::cached(file)
+    let mut decoder = StreamDecoder::cached(file)?;
+    decoder.loudness = decoder.loudness.or_else(|| {
+        measured(uri, || {
+            let fresh = reopen().ok_or_else(|| "audio cache reopen failed".to_string())?;
+            StreamDecoder::cached(fresh)
+        })
+    });
+    Ok(decoder)
 }
 
 fn local_decoder(uri: &str, path: &std::path::Path) -> Result<StreamDecoder, String> {
