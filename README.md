@@ -31,10 +31,11 @@ Mystify puts your music, synced lyrics, queue, Friend Activity, and listening st
 >
 > [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-## What's new in 0.8.3
+## What's new in 0.8.4
 
 | Highlight | How it works |
 | --- | --- |
+| **Smart shuffle & playbar shuffle icons** | Pick **Smart shuffle** as a 4th shuffle style to mix Spotify-recommended similar tracks into shuffled playlists with sparkle badges in the queue. **Random**, **Balanced**, **Fresh**, and **Smart shuffle** each show their own distinct playbar icon. |
 | **Lower RAM & smoother UPnP / Sonos casting** | Streams cached tracks directly from disk instead of buffering whole songs in RAM, shares the live cache limit, advances the queue automatically at track end, and retries speaker discovery after Wi-Fi hiccups. |
 | **Accurate & tightly synced lyrics** | Cross-checks multi-source community lyrics against Spotify's official lyrics (text, ending alignment, and automatic master-offset sync), rejects wrong-song/tribute/remix mismatches, and keeps static lyrics cleanly unsynced. |
 | **Cleaner Desktop Glass & tray idle memory** | Frees desktop capture buffers and offscreen cover VRAM when minimized or hidden to tray, and stops capture cleanly without UI stalls. |
@@ -54,7 +55,7 @@ See [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full changelog.
 1. Open [the latest release](https://github.com/Angelydapeely56/Mystify/releases/latest). Download **Mystify-\*-Setup.exe** to install or **Mystify-\*-Portable.exe** to run without installing.
 2. Windows builds are unsigned. In PowerShell, verify the download by comparing its hash with the matching line in **SHA256SUMS.txt** on the release page (discard the file if they differ):
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.8.3-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.8.4-Setup.exe'
    ```
 3. Run the verified file, sign in with Spotify, and select **This computer** in Devices for local playback. Some features require Spotify Premium.
 
@@ -109,13 +110,14 @@ Hover over **Next** to preview the upcoming track or over the progress bar to sc
 
 ### Choose a shuffle style
 
-**Right-click Shuffle in the player bar** to pick between three shuffle styles (left-click or press **Ctrl+S** to toggle shuffle):
+**Right-click Shuffle in the player bar** to pick between four shuffle styles (left-click or press **Ctrl+S** to toggle shuffle). Each style displays its own icon in the playbar so you can see which one is active:
 
 | Style | How Mystify chooses the next songs |
 | --- | --- |
 | **Random** | Shuffles the remaining songs in no particular order. |
 | **Balanced** | Spaces out songs by the same artist whenever the playlist allows it. |
 | **Fresh** | Favors tracks you haven't played recently on this computer using local listening history. |
+| **Smart shuffle** | Mixes Spotify-recommended similar tracks into your shuffled playlist and marks them with a sparkle badge in the queue. |
 
 You can switch styles mid-playlist without interrupting the current track or manually queued songs. The same setting is available under **Settings → Audio → Everyday listening**. Other Spotify Connect devices control their own playback order.
 

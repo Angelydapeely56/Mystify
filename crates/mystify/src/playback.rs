@@ -721,12 +721,21 @@ impl Desk {
         })
     }
     fn shuffle_button(&mut self, ui: &mut Ui, key: impl Hash, b: Rect) -> bool {
+        use mystify_player::ShuffleMode;
         self.v.right_targets.push((b, Menu::ShuffleStyle));
-        icon_hover(ui, key, b, Icon::Shuffle, tr("Shuffle"), self.audio.shuffle, |ui, r| {
+        let mode = self.shuffle_mode();
+        let glyph = Self::shuffle_style_icon(mode);
+        let tip = match mode {
+            ShuffleMode::Random => tr("Shuffle · Right-click to choose a style"),
+            ShuffleMode::Balanced => tr("Balanced shuffle · Right-click to choose a style"),
+            ShuffleMode::Fresh => tr("Fresh shuffle · Right-click to choose a style"),
+            ShuffleMode::Smart => tr("Smart shuffle · Right-click to choose a style"),
+        };
+        icon_hover(ui, key, b, glyph, tr("Shuffle"), self.audio.shuffle, |ui, r| {
             if r.secondary_clicked {
                 self.popup(ui.ctx, Menu::ShuffleStyle);
             } else {
-                tooltip(ui.ctx, r.id, b, tr("Shuffle · Right-click to choose a style"));
+                tooltip(ui.ctx, r.id, b, tip);
             }
         })
     }
@@ -842,6 +851,7 @@ impl Desk {
     fn tool_label(&self, tool: BarTool) -> (Icon, &'static str) {
         match tool {
             BarTool::Full if self.v.fullscreen => (Icon::ArrowsOut, "Leave full screen"),
+            BarTool::Shuffle => (Self::shuffle_style_icon(self.shuffle_mode()), "Shuffle"),
             BarTool::Repeat if self.audio.repeat == RepeatMode::Track => (Icon::RepeatOne, "Repeat this song"),
             _ => {
                 let (glyph, name, _) = tool.info();
@@ -1200,6 +1210,7 @@ impl Desk {
                 return;
             }
             let t = &entry.item.track;
+            let is_smart = matches!(entry.item.source, UpcomingSource::SmartShuffle(_));
             let hovered = ui
                 .ctx
                 .input
@@ -1213,7 +1224,13 @@ impl Desk {
             }
             if flat {
                 let b = if can_edit { queue_row_body(b) } else { b };
-                return self.side_row(ui, b, &recent_item_from_track(t), t.explicit, h, false);
+                self.side_row(ui, b, &recent_item_from_track(t), t.explicit, h, false);
+                if is_smart {
+                    let badge = Rect::from_center_size(vec2(b.left() + 47.4, b.center().y + 18.6), Vec2::splat(16.));
+                    ui.painter().fill(badge, Corner::Capsule, Color::black(0.82));
+                    ui.painter().icon(badge.center(), 11., Icon::Sparkles, accent_color());
+                }
+                return;
             }
             ui.painter().fill(b, 12., Color::white(0.085 * h));
             self.cover(ui, sub(b, 4., 5., 38., 38.), &t.art, false, Icon::Music);
@@ -1229,11 +1246,14 @@ impl Desk {
                 Weight::Semibold,
                 WHITE,
             );
-            let artist_x = if t.explicit {
-                54. + explicit_badge(ui, sub(b, 54., 25., 14., 18.))
-            } else {
-                54.
-            };
+            let mut artist_x = 54.;
+            if is_smart {
+                ui.painter().icon(vec2(b.left() + artist_x + 6., b.top() + 34.), 12., Icon::Sparkles, accent_color());
+                artist_x += 16.;
+            }
+            if t.explicit {
+                artist_x += explicit_badge(ui, sub(b, artist_x, 25., 14., 18.));
+            }
             text(
                 ui,
                 sub(b, artist_x, 25., (b.width() - artist_x - 52.).max(10.), 18.),
@@ -1381,7 +1401,7 @@ impl Desk {
         for entry in entries {
             match entry.item.source {
                 UpcomingSource::UserQueue(_) => user.push(entry),
-                UpcomingSource::Context(_) => context.push(entry),
+                UpcomingSource::Context(_) | UpcomingSource::SmartShuffle(_) => context.push(entry),
                 UpcomingSource::Autoplay(_) => autoplay.push(entry),
             }
         }
