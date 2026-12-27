@@ -44,6 +44,8 @@ pub enum Event {
     Cache(Option<u64>),
     ArtistYear(String, Option<u32>),
     DjAccess(Option<bool>),
+    /// Genres and moods of songs, and whether these are the last. `None` when it failed.
+    Tags(Option<HashMap<String, Vec<String>>>, bool),
     /// Songs for the round of Quick discover with this number.
     Discover(u64, Result<Vec<Track>, &'static str>),
     Radio(String, String, u64, Result<Vec<Track>, &'static str>),
@@ -432,6 +434,25 @@ impl Jobs {
                 let failed = tempos.is_none();
                 let _ = tx.send(mixer::Loaded::Tempos(tempos));
                 if failed {
+                    break;
+                }
+            }
+        });
+    }
+    pub fn tags(&self, uris: Vec<String>) {
+        let j = self.clone();
+        let sp = SpClient::new(self.api.clone());
+        tokio::spawn(async move {
+            #[cfg(feature = "lab")]
+            if lab::fixture::active() {
+                return j.send(Event::Tags(Some(lab::fixture::tags(&uris)), true));
+            }
+            let mut batches = uris.chunks(mystify_core::tags::TAG_BATCH).peekable();
+            while let Some(batch) = batches.next() {
+                let tags = sp.tags(batch).await.ok();
+                let last = tags.is_none() || batches.peek().is_none();
+                j.send(Event::Tags(tags, last));
+                if last {
                     break;
                 }
             }

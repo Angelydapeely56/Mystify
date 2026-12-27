@@ -43,7 +43,7 @@ Mystify puts your music, synced lyrics, queue, Friend Activity, and listening st
 | **Desktop behind the glass (Windows)** | Turn on **Settings → Appearance → Desktop behind the glass** to make Mystify live frosted glass over whatever is behind the window in both layouts and the mini player. |
 | **Supporting vocals & multi-source lyrics** | Word-level synced backing vocals render cleanly beneath lead lines, powered by concurrent Spotify, LyricsPlus, BiniLyrics, and LRCLIB fetching. |
 | **Liquid Glass Recently played & Previous after restart** | Browse **Recently played** right inside the Liquid Glass queue (including other devices), and step back with **Previous** even after restarting Mystify. |
-| **Full Artist discography & Liked Songs by artist** | Artist pages now paginate complete **Albums**, **Singles & EPs**, **Compilations**, and **Features** shelves and show an expandable **Liked Songs** card for each artist. |
+| **Full Artist discography & Liked Songs by artist** | Artist pages now paginate complete **Albums**, **Singles & EPs**, **Compilations**, and **Features** shelves and have a **Liked Songs by** card that opens your liked songs of that artist as a list you can play. |
 | **Lyrics + Queue open together** | Keep synced **Lyrics** and **Queue** open side-by-side in both flat Mystify and Liquid Glass. |
 | **Faster startup, Startup display & stability fixes** | Instant cached Home & Library on Frame 1, remembered window position + **Startup display** selector, fixed shuffle queue re-adding, and rock-solid **Settings → Sound** layout when skipping tracks. |
 | **Local files in Spotify playlists & rich local playback** | Add PC local files to Spotify playlists, read track/disc tags, folder art, and embedded/sidecar lyrics, and tune the live cache limit slider (`128 MB` to `10 GB`). |
@@ -100,6 +100,8 @@ These controls work when playing on this computer and are supported in both layo
 | **Play one request** | Right-click a song and choose **Play once**. When it finishes, your previous song resumes where you left off. |
 | **Snooze a song** | Right-click it and choose **Snooze song** for 1, 7, or 30 days. Automatic playback skips it until you choose **Stop snoozing**. |
 | **Undo a mistake** | Press **Ctrl+Z** within 30 seconds of removing a song from a playlist or Liked Songs. |
+| **Find songs for a mood** | Open **Liked Songs** and pick a genre, a mood, or an activity above the list. **Play** and **Shuffle** then take only those songs. |
+| **Fix the timing of one song** | Lyrics too early or too late? Click the clock below them and move the lines, or type the seconds. Mystify remembers it for that song. |
 | **Search & copy lyrics** | Press **L** to view synced lyrics, use **Find in lyrics**, click any synced line to seek, copy full lyrics with one click, or right-click a line to copy it. |
 
 Hover over **Next** to preview the upcoming track or over the progress bar to scrub with a timestamp preview. Click the track duration on the right to toggle remaining time, scroll over the player bar to adjust volume, and click song titles or album art in **Details** to jump straight to the album or single.

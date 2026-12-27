@@ -22,6 +22,7 @@ impl Desk {
             Event::SearchMore(r, group, offset, result) => self.search_more_loaded(ctx, r, group, offset, result),
             Event::Known(r, id, page) => self.page_known(ctx, r, id, page),
             Event::Page(r, id, result) => self.page_loaded(ctx, r, id, result),
+            Event::Tags(tags, last) => self.v.moods.loaded(tags, last),
             Event::Art(u, img, cached) => self.art.insert_with(ctx, u, img, cached),
             Event::Canvas(u, token, result) => self.canvas_found(ctx, &u, token, result),
             Event::Movie(u, token, frames) => self.canvas_decoded(ctx, &u, token, frames),

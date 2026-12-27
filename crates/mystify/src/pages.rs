@@ -160,7 +160,7 @@ fn choice_widths(ui: &mut Ui, labels: &[&str]) -> Vec<f32> {
 fn columns(ui: &Ui) -> usize {
     (ui.available_width() / 310.).floor().clamp(2., 4.) as usize
 }
-fn is_liked(uri: &str) -> bool {
+pub fn is_liked(uri: &str) -> bool {
     uri == LIKED || uri == LIKED_SONGS_URI
 }
 /// The pointer is in the visible part of `a`, whichever widget there takes the press.
@@ -405,7 +405,8 @@ impl Desk {
         if let Page::List(l) = p {
             liked_list = l.uri == LIKED || l.uri == LIKED_SONGS_URI || self.route.uri() == LIKED;
             let sort = self.playlist_sort_for(&l.uri, liked_list);
-            order = Some(self.cached_list_order(&l.tracks, sort, &l.uri));
+            let full = self.cached_list_order(&l.tracks, sort, &l.uri);
+            order = Some(if liked_list { self.narrowed_likes(&l.tracks, full) } else { full });
         }
         let Some(h) = Head::of(p) else { return };
         ui.spacing = 0.;
@@ -457,9 +458,13 @@ impl Desk {
             Page::Track(t) => self.song(ui, t, h.rows),
             Page::List(l) => {
                 let picked = self.playlist_sort_control(ui, &l.uri, liked_list);
-                let full = self.cached_list_order(&l.tracks, picked, &l.uri);
+                let mut full = self.cached_list_order(&l.tracks, picked, &l.uri);
                 self.mix_tools(ui, l, own);
-                if !css::spotify() {
+                if liked_list {
+                    ui.space(8.);
+                    self.mood_chips(ui, &l.tracks, &full);
+                    full = self.narrowed_likes(&l.tracks, full);
+                } else if !css::spotify() {
                     ui.space(8.)
                 }
                 let query = if self.v.playlist_find_open {
@@ -486,7 +491,7 @@ impl Desk {
                     full.clone()
                 };
                 if self.v.playlist_find_open && !self.v.rendering_old {
-                    let total = l.tracks.len();
+                    let total = full.len();
                     if filtering {
                         self.v.playlist_find_matches = Some((list_order.len(), total));
                     } else {
@@ -505,7 +510,8 @@ impl Desk {
                     }
                 } else {
                     let art = h.rows.art && ui.available_width() >= TIGHT;
-                    self.rows_with_order(ui, Rows { art, order: Some(list_order.as_slice()), ..h.rows }, Some(full.as_slice()));
+                    let (name, uri) = self.likes_context(h.rows.name, h.rows.uri);
+                    self.rows_with_order(ui, Rows { name: &name, uri: &uri, art, order: Some(list_order.as_slice()), ..h.rows }, Some(full.as_slice()));
                 }
             }
             _ => {
@@ -897,20 +903,21 @@ impl Desk {
             }
         };
         let len = order.map_or(raw.len(), <[usize]>::len);
-        let on = self.audio.is_context_active(uri);
+        let (label, context) = self.likes_context(name, uri);
+        let on = self.audio.is_context_active(&context);
         let (flat, z) = (css::spotify(), a.height());
         let mid = |x: f32, w: f32, h: f32| sub(a, x, (z - h) * 0.5, w, h);
         // Buttons without words, and the step from one to the next.
         let (side, step) = if flat { (48., 52.) } else { (40., 44.) };
         let mut x = 0.;
         if len > 0 {
-            let pressed = if flat && self.mixes(uri) {
+            let pressed = if flat && self.mixes(&context) {
                 mixer::mix_play(ui, mid(0., z, z), on && self.audio.is_playing(), on && self.audio.audio_loading)
             } else {
                 play(ui, "context", mid(0., z, z), on && self.audio.is_playing(), on && self.audio.audio_loading)
             };
             if pressed {
-                if on { self.toggle() } else { self.start_collection(name, uri, &tracks(), None) }
+                if on { self.toggle() } else { self.start_collection(&label, &context, &tracks(), None) }
             }
             x = z + if flat { 20. } else { 14. };
             // Episodes have an order, and one song has nothing to shuffle.
@@ -918,10 +925,10 @@ impl Desk {
                 if icon(ui, "random", mid(x - 4., side, side), Self::shuffle_style_icon(self.shuffle_mode()), tr("Shuffle"), on && self.audio.shuffle) {
                     if on {
                         self.toggle_shuffle_active()
-                    } else if flat && self.mixes(uri) {
+                    } else if flat && self.mixes(&context) {
                         self.request_mix_action(mixer::MixAction::ShuffleList(name.into(), uri.into(), tracks().into_owned(), ui.ctx.frame as usize % len), ui.ctx);
                     } else {
-                        self.start_collection(name, uri, &tracks(), Some(ui.ctx.frame as usize % len));
+                        self.start_collection(&label, &context, &tracks(), Some(ui.ctx.frame as usize % len));
                     }
                 }
                 x += if flat { step } else { 46. }

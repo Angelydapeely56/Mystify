@@ -59,6 +59,9 @@ impl Route {
     }
     pub fn link(raw: &str) -> Option<Self> {
         let raw = raw.trim();
+        if raw.starts_with(moods::CONTEXT) {
+            return Some(Self::item(LIKED));
+        }
         if let Some(artist) = raw.strip_prefix(LIKED_BY) {
             let id = artist.strip_prefix("spotify:artist:")?;
             return (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric()))
@@ -996,6 +999,7 @@ pub struct View {
     pub library_focus: bool,
     pub library_query: String,
     /// On-demand Ctrl+F filter inside a playlist (hidden until Ctrl+F is pressed).
+    pub moods: moods::Moods,
     pub playlist_find_open: bool,
     pub playlist_find_focus: bool,
     pub playlist_find_typing: bool,

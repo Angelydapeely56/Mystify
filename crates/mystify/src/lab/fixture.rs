@@ -387,6 +387,14 @@ pub fn tempos(uris: &[String]) -> HashMap<String, mystify_core::mix::Tempo> {
     };
     uris.iter().map(|u| (u.clone(), of(u))).collect()
 }
+pub fn tags(uris: &[String]) -> HashMap<String, Vec<String>> {
+    const WORDS: [&str; 14] = ["chill", "indie rock", "sad", "electronic", "workout", "focus", "ambient", "happy", "party", "folk", "dream pop", "late night", "road trip", "acoustic"];
+    let of = |u: &String| {
+        let n = u.bytes().fold(7usize, |n, b| n.wrapping_mul(31).wrapping_add(b as usize));
+        [n % 5, n / 5 % 14, n / 70 % 14].map(|i| WORDS[i].to_owned()).to_vec()
+    };
+    uris.iter().map(|u| (u.clone(), of(u))).collect()
+}
 pub fn grid(uri: &str) -> mystify_core::mix::Grid {
     let beat = 60_000. / tempos(&[uri.into()])[uri].bpm;
     let length = all_tracks().iter().find(|t| t.uri == uri).map_or(180_000, |t| t.duration_ms) as f32;
