@@ -1098,5 +1098,19 @@
  "Moving background": "Hareketli arka plan",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Pencere öndeyken çalan şarkının renkleri yavaşça hareket eder. GPU'yu daha çok kullanır.",
  "Copy theme": "Temayı kopyala",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema kopyalandı. Başkaları Ctrl+V ile Mystify'a yapıştırır."
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema kopyalandı. Başkaları Ctrl+V ile Mystify'a yapıştırır.",
+ "Arrangement": "Yerleşim",
+ "Place of the player": "Oynatıcının yeri",
+ "Bottom": "Altta",
+ "Top": "Üstte",
+ "Frame around the player": "Oynatıcının çerçevesi",
+ "Names on panels": "Panellerde adlar",
+ "Song lists": "Şarkı listeleri",
+ "Plain": "Sade",
+ "Lines": "Çizgiler",
+ "Stripes": "Şeritler",
+ "Letters of titles": "Başlık harfleri",
+ "Cover in the player": "Oynatıcıdaki kapak",
+ "Square": "Kare",
+ "Record": "Plak"
 }

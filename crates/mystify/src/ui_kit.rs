@@ -590,7 +590,7 @@ pub fn draw_bio(
 
 pub fn heading(ui: &mut Ui, s: &str) {
     let a = row(ui, 35.);
-    text(ui, a, s, 22., Weight::Bold, WHITE)
+    text(ui, a, &css::cased(s), 22., Weight::Bold, WHITE)
 }
 pub fn para(ui: &mut Ui, s: &str) {
     note(ui, s, muted_color())
@@ -981,7 +981,7 @@ pub fn section_size() -> f32 {
 }
 pub fn section_title(ui: &mut Ui, s: &str) {
     let a = row(ui, 32.);
-    text(ui, a, s, section_size(), Weight::Bold, WHITE)
+    text(ui, a, &css::cased(s), section_size(), Weight::Bold, WHITE)
 }
 
 /// A small choice in a line of choices. The chosen one is filled.

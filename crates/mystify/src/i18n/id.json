@@ -1098,5 +1098,19 @@
  "Moving background": "Latar belakang bergerak",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Warna lagu yang diputar bergerak perlahan saat jendela ada di depan. Memakai GPU lebih banyak.",
  "Copy theme": "Salin tema",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema disalin. Orang lain menempelkannya ke Mystify dengan Ctrl+V."
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema disalin. Orang lain menempelkannya ke Mystify dengan Ctrl+V.",
+ "Arrangement": "Susunan",
+ "Place of the player": "Letak pemutar",
+ "Bottom": "Bawah",
+ "Top": "Atas",
+ "Frame around the player": "Bingkai di sekitar pemutar",
+ "Names on panels": "Nama di panel",
+ "Song lists": "Daftar lagu",
+ "Plain": "Polos",
+ "Lines": "Garis",
+ "Stripes": "Belang",
+ "Letters of titles": "Huruf judul",
+ "Cover in the player": "Sampul di pemutar",
+ "Square": "Persegi",
+ "Record": "Piringan hitam"
 }

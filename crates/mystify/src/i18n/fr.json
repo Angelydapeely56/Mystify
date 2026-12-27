@@ -1098,5 +1098,19 @@
  "Moving background": "Arrière-plan animé",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Les couleurs du titre en cours dérivent lentement quand la fenêtre est au premier plan. Sollicite davantage le GPU.",
  "Copy theme": "Copier le thème",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "Thème copié. Les autres le collent dans Mystify avec Ctrl+V."
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Thème copié. Les autres le collent dans Mystify avec Ctrl+V.",
+ "Arrangement": "Agencement",
+ "Place of the player": "Place du lecteur",
+ "Bottom": "En bas",
+ "Top": "En haut",
+ "Frame around the player": "Cadre autour du lecteur",
+ "Names on panels": "Noms sur les panneaux",
+ "Song lists": "Listes de titres",
+ "Plain": "Simples",
+ "Lines": "Lignes",
+ "Stripes": "Bandes",
+ "Letters of titles": "Casse des titres",
+ "Cover in the player": "Pochette dans le lecteur",
+ "Square": "Carrée",
+ "Record": "Vinyle"
 }

@@ -1098,5 +1098,19 @@
  "Moving background": "Fondo en movimiento",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Los colores de la canción que suena se mueven despacio mientras la ventana está delante. Usa más la GPU.",
  "Copy theme": "Copiar tema",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema copiado. Los demás lo pegan en Mystify con Ctrl+V."
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema copiado. Los demás lo pegan en Mystify con Ctrl+V.",
+ "Arrangement": "Disposición",
+ "Place of the player": "Lugar del reproductor",
+ "Bottom": "Abajo",
+ "Top": "Arriba",
+ "Frame around the player": "Marco alrededor del reproductor",
+ "Names on panels": "Nombres en los paneles",
+ "Song lists": "Listas de canciones",
+ "Plain": "Simples",
+ "Lines": "Líneas",
+ "Stripes": "Franjas",
+ "Letters of titles": "Letras de los títulos",
+ "Cover in the player": "Portada en el reproductor",
+ "Square": "Cuadrada",
+ "Record": "Vinilo"
 }

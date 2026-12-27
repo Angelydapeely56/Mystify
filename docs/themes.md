@@ -1,7 +1,7 @@
 # Make a theme
 
-A theme changes the colors, corners, spacing, sizes, font and wallpaper of Mystify. You can make one
-in Settings without any code, or write the file yourself.
+A theme changes the colors, corners, spacing, sizes, font and wallpaper of Mystify, and where some of
+its parts are. You can make one in Settings without any code, or write the file yourself.
 
 ## Pick a ready-made theme
 
@@ -15,7 +15,7 @@ starts with everything the original has.
 
 1. Open **Settings → Appearance** and choose **New theme**. It starts with the look you have now.
 2. Give it a name, and pick the layout it is for.
-3. Open **Colors** and **Shapes and sizes** and change what you like. The app follows right away.
+3. Open **Colors**, **Shapes and sizes** and **Arrangement** and change what you like. The app follows right away.
 4. For another font, type its name under **Font**. It has to be installed on your computer.
 
 Mystify saves as you go. Your theme comes first in the gallery, so you can switch at any time.
@@ -125,6 +125,23 @@ keep one color, or `transparent` for no glow.
 
 Values outside these limits are set to the nearest one, so pages always have room.
 
+### Arrangement
+
+These change where things are and how they are drawn. The first value is the usual one.
+
+| Variable | Values | What it does |
+| --- | --- | --- |
+| `--player` | `bottom`, `top` | Where the player is. `top` puts it below the search |
+| `--player-frame` | `off`, `on` | A panel of its own around the player |
+| `--panel-titles` | `off`, `on` | The name of each panel on its upper edge, as in a terminal |
+| `--lists` | `plain`, `lines`, `stripes` | Lines between songs, or every second one shaded |
+| `--title-case` | `normal`, `upper`, `lower` | The letters of page and section titles |
+| `--player-cover` | `square`, `record` | `record` turns the cover in the player into a record that spins while it plays |
+| `--page-tint` | `0%` to `100%` | How much of the cover's color shows at the top of a page |
+
+`--player`, `--player-frame`, `--panel-titles` and `--page-tint` belong to the Mystify layout. In
+Settings, all but the last are under **Arrangement**.
+
 ### Glass
 
 | Variable | Sets |
@@ -146,7 +163,8 @@ wallpaper of the theme.
 
 ## What a theme can't change
 
-Mystify is not a web page, so other CSS has no effect. A theme can't move buttons, hide parts of the app or add new ones. Some of that is in Settings:
+Mystify is not a web page, so other CSS has no effect. Apart from what is under
+[Arrangement](#arrangement), a theme can't move buttons, hide parts of the app or add new ones. Some of that is in Settings:
 
 - **Settings → Appearance** has the layout, the zoom, the columns of song lists and a library that
   shows only covers.

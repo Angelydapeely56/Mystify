@@ -1523,6 +1523,11 @@ impl Desk {
             let on = available && self.current(&t.uri);
             let pickable = offline::can_download(t);
             let picked = choosing && pickable && self.v.selected_tracks.contains(&t.uri);
+            match css::active().parts.get(css::Part::Lists) {
+                1 => ui.painter().fill(rect(b.left(), b.bottom() - 1., b.width(), 1.), 0., muted_color().fade(0.18)),
+                2 if i % 2 == 0 => ui.painter().fill(b, if flat { 4. } else { h * 0.24 }, text_color().fade(0.045)),
+                _ => (),
+            }
             if flat {
                 let base = Color::white(0.1 * play_hover);
                 ui.painter().fill(b, 4., base.lerp(accent_color().fade(0.2), if picked { 1. } else { 0. }));

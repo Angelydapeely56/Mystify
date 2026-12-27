@@ -532,6 +532,9 @@ impl Desk {
         let Some(t) = self.audio.now_playing.clone() else {
             return self.cover(ui, a, &ImageSet::default(), false, Icon::Heart);
         };
+        if css::active().parts.get(css::Part::PlayerCover) == 1 && t.narration.is_none() {
+            return self.record(ui, a, &t);
+        }
         let x = self.track_change(ui);
         let old = self.v.bar_old.clone().filter(|_| x < 0.5);
         if x >= 1. {
@@ -542,6 +545,29 @@ impl Desk {
         let mid = a.center() + vec2(side * a.width() * 0.10 * angle.sin(), 0.);
         let b = Rect::from_center_size(mid, vec2(a.width() * angle.cos().max(0.03), a.height() * (1. - 0.05 * angle.sin())));
         self.cover_squashed(ui, b, &old.unwrap_or(t).art, false, Icon::Music, 1., angle.sin() * 0.4)
+    }
+    /// The cover as the label of a record, which turns while the song plays.
+    fn record(&mut self, ui: &mut Ui, a: Rect, t: &Track) {
+        let id = Id::new("record");
+        let (mut angle, last): (f32, f64) = ui.ctx.get(id);
+        if self.audio.is_playing() && ui.ctx.input.focused && !ui.ctx.theme.reduce_motion && ui.ctx.quality != Quality::Low {
+            // 33⅓ turns a minute.
+            angle = (angle + (ui.ctx.time - last).clamp(0., 0.1) as f32 * 3.49) % std::f32::consts::TAU;
+            ui.ctx.request_repaint_after(Duration::from_millis(33));
+        }
+        let now = ui.ctx.time;
+        ui.ctx.set(id, (angle, now));
+        let (mid, r) = (a.center(), a.width() * 0.5);
+        let ring = |k: f32| Rect::from_center_size(mid, Vec2::splat(r * 2. * k));
+        ui.painter().fill(a, Corner::Capsule, Color::hex(0x0b0b0c));
+        for k in [0.94, 0.86, 0.78, 0.7] {
+            ui.painter().stroke(ring(k), Corner::Capsule, 1., Color::white(0.07));
+        }
+        for turn in [0., std::f32::consts::PI] {
+            ui.painter().arc(mid, r * 0.92, r * 0.26, angle + turn, 0.55, Color::white(0.), Color::white(0.16));
+        }
+        self.cover(ui, ring(0.6), &t.art, true, Icon::Music);
+        ui.painter().fill(ring(0.09), Corner::Capsule, Color::hex(0x0b0b0c));
     }
     /// Title over artists for the current track. Without one it offers Liked Songs.
     pub fn track_line(&mut self, ui: &mut Ui, a: Rect, size: f32) {

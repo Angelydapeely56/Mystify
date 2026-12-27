@@ -43,6 +43,17 @@ const SIZES: [Size; 8] = [
     Size { label: "Glass blur", variable: "--blur", field: |t| t.blur, usual: |l| l.blur, range: 0.0..=48. },
 ];
 
+/// Labels for [`css::PARTS`] and their values, in the same order.
+const PARTS: [(&str, &[&str]); css::PARTS.len()] = [
+    ("Place of the player", &["Bottom", "Top"]),
+    ("Frame around the player", &["Off", "On"]),
+    ("Names on panels", &["Off", "On"]),
+    ("Song lists", &["Plain", "Lines", "Stripes"]),
+    ("Letters of titles", &["Normal", "AA", "aa"]),
+    ("Cover in the player", &["Square", "Record"]),
+];
+const ONLY_FLAT: [&str; 3] = [PARTS[0].0, PARTS[1].0, PARTS[2].0];
+
 fn css_color(c: Color) -> String {
     let alpha = (c.a.clamp(0., 1.) * 255.).round() as u8;
     if alpha == 255 { format!("#{:06x}", c.to_hex()) } else { format!("#{:06x}{alpha:02x}", c.to_hex()) }
@@ -52,7 +63,9 @@ pub fn written(theme: &CustomTheme) -> String {
     let glow = theme.bg_glow.map(|c| ("--bg-glow", css_color(c)));
     let hues = HUES.iter().filter_map(|(_, variable, field, _)| Some((*variable, css_color(field(theme)?))));
     let sizes = SIZES.iter().filter_map(|s| Some((s.variable, format!("{}px", (s.field)(theme)?))));
-    hues.chain(glow).chain(sizes).map(|(variable, value)| format!("  {variable}: {value};\n")).collect()
+    let tint = theme.page_tint.map(|t| ("--page-tint", format!("{:.0}%", t * 100.)));
+    let parts = theme.parts.written().map(|(variable, value)| (variable, value.to_owned()));
+    hues.chain(glow).chain(sizes).chain(tint).chain(parts).map(|(variable, value)| format!("  {variable}: {value};\n")).collect()
 }
 
 impl Desk {
@@ -139,6 +152,19 @@ impl Desk {
                     right(ui, sub(b, b.width() - 44., 0., 44., 34.), &format!("{value:.0}"), 13.5, Weight::Semibold, WHITE);
                     if r.changed() {
                         next.set(s.variable, &format!("{value:.0}px"));
+                    }
+                }
+            });
+        }
+        if self.fold(ui, "theme-parts", tr("Arrangement"), "") {
+            self.fold_body(ui, |this, ui| {
+                for (n, (label, choices)) in PARTS.iter().enumerate().filter(|p| css::spotify() || !ONLY_FLAT.contains(&p.1.0)) {
+                    let b = this.setting(ui, tr(label));
+                    let mut on = now.parts.at(n);
+                    let labels: Vec<_> = choices.iter().map(|c| tr(c)).collect();
+                    let (variable, values) = css::PARTS[n];
+                    if ui.in_rect(variable, b, |ui| ui.add(Segmented::new(&mut on, &labels).width(b.width()))).changed() {
+                        next.set(variable, values[on]);
                     }
                 }
             });

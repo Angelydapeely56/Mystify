@@ -765,7 +765,7 @@ impl Desk {
         self.hero_cover(ui, sub(a, 0., 0., z, z), h.art, h.round, if h.liked { Icon::Heart } else { Icon::Music });
         let b = Rect { min: vec2(a.left() + z + gap, a.top()), max: a.max };
         let w = b.width();
-        self.head_title(ui, sub(b, 0., 0., w, line), h.title, size, h.verified);
+        self.head_title(ui, sub(b, 0., 0., w, line), &css::cased(h.title), size, h.verified);
         let mut y = line;
         if !h.artists.is_empty() {
             let t = Track { artists: h.artists.to_vec(), ..Default::default() };
@@ -1725,7 +1725,7 @@ impl Desk {
             let names = if css::spotify() { 36. } else if ui.available_width() - left - 24. > 640. { 26. } else { 0. };
             let tall = names + 4. * row_h - 2.;
             let a = row(ui, 40. + (names + n as f32 * row_h).max(tall));
-            text(ui, sub(a, 0., 0., left, 32.), tr("Best match"), section_size(), Weight::Bold, WHITE);
+            text(ui, sub(a, 0., 0., left, 32.), &css::cased(tr("Best match")), section_size(), Weight::Bold, WHITE);
             self.best(ui, sub(a, 0., 40., left, tall), c);
             ui.in_rect("songs", sub(a, left + 24., 0., a.width() - left - 24., a.height()), |ui| {
                 ui.spacing = 0.;
@@ -1901,7 +1901,7 @@ impl Desk {
     fn cards_page(&mut self, ui: &mut Ui, p: &CardPage) {
         ui.spacing = 0.;
         let title = row(ui, 36.);
-        text(ui, title, tr(&p.title), section_size(), Weight::Bold, WHITE);
+        text(ui, title, &css::cased(tr(&p.title)), section_size(), Weight::Bold, WHITE);
         if !p.subtitle.is_empty() {
             let sub = row(ui, 22.);
             text(ui, sub, &p.subtitle, 12.5, Weight::Regular, MUTED);
@@ -2032,7 +2032,7 @@ impl Desk {
             return false;
         }
         let mut near = false;
-        text(ui, sub(head, 0., 0., head.width() - 96., 32.), tr(title), section_size(), Weight::Bold, WHITE);
+        text(ui, sub(head, 0., 0., head.width() - 96., 32.), &css::cased(tr(title)), section_size(), Weight::Bold, WHITE);
         if let Some(note) = subtitle {
             text(ui, sub(head, 0., 28., head.width() - 96., 20.), note, 11.5, Weight::Regular, MUTED);
         }

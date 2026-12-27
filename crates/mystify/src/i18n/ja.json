@@ -1098,5 +1098,19 @@
  "Moving background": "動く背景",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "ウィンドウが手前にある間、再生中の曲の色がゆっくり動きます。GPU の使用量が増えます。",
  "Copy theme": "テーマをコピー",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "テーマをコピーしました。ほかの人は Mystify で Ctrl+V を押して貼り付けます。"
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "テーマをコピーしました。ほかの人は Mystify で Ctrl+V を押して貼り付けます。",
+ "Arrangement": "配置",
+ "Place of the player": "プレーヤーの位置",
+ "Bottom": "下",
+ "Top": "上",
+ "Frame around the player": "プレーヤーの枠",
+ "Names on panels": "パネルの名前",
+ "Song lists": "曲のリスト",
+ "Plain": "シンプル",
+ "Lines": "線",
+ "Stripes": "縞",
+ "Letters of titles": "見出しの文字",
+ "Cover in the player": "プレーヤーのジャケット",
+ "Square": "四角",
+ "Record": "レコード"
 }

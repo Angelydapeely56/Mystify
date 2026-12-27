@@ -23,4 +23,7 @@
   --gap: 4px;
   --row-height: 38px;
   --cover-size: 120px;
+
+  --lists: stripes;
+  --page-tint: 0%;
 }

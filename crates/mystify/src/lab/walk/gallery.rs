@@ -107,3 +107,30 @@ async fn the_background_moves_while_a_song_plays() {
     w.scroll_to("Moving background", 400.).await;
     w.save("drift-5-settings");
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs MYSTIFY_FIXTURE and a GPU"]
+async fn parts_are_where_the_theme_puts_them() {
+    let mut w = Walk::playing(NORMAL).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Spotify);
+    w.wait().await;
+    assert!(w.find("Expand player").unwrap().y > 700.);
+    w.app.0.set_theme(&mut w.host.ctx, "gallery:terminal");
+    w.go(list("m_road")).await;
+    w.desk().v.pane = Pane::Queue;
+    w.wait().await;
+    assert!(w.find("Expand player").unwrap().y < 200.);
+    w.save("parts-0-queue");
+    w.click("More controls");
+    w.wait().await;
+    w.save("parts-1-menu");
+    w.tap(Key::Escape);
+    w.desk().v.pane = Pane::None;
+    w.app.0.set_theme(&mut w.host.ctx, "gallery:vinyl");
+    play_sound(&mut w, "water").await;
+    w.go(Route::home()).await;
+    w.save("parts-2-record");
+    w.click("Expand player");
+    w.wait().await;
+    w.save("parts-3-stage");
+}

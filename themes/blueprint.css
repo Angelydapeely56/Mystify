@@ -25,4 +25,10 @@
   --gap: 10px;
   --row-height: 46px;
   --cover-size: 164px;
+
+  --player: top;
+  --player-frame: on;
+  --lists: lines;
+  --title-case: upper;
+  --page-tint: 0%;
 }

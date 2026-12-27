@@ -1098,5 +1098,19 @@
  "Moving background": "चलती पृष्ठभूमि",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "विंडो सामने रहने पर बज रहे गाने के रंग धीरे-धीरे चलते हैं। GPU का उपयोग बढ़ता है।",
  "Copy theme": "थीम कॉपी करें",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "थीम कॉपी हो गई। दूसरे इसे Ctrl+V से Mystify में पेस्ट करें।"
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "थीम कॉपी हो गई। दूसरे इसे Ctrl+V से Mystify में पेस्ट करें।",
+ "Arrangement": "व्यवस्था",
+ "Place of the player": "प्लेयर की जगह",
+ "Bottom": "नीचे",
+ "Top": "ऊपर",
+ "Frame around the player": "प्लेयर के चारों ओर फ़्रेम",
+ "Names on panels": "पैनल पर नाम",
+ "Song lists": "गानों की सूचियाँ",
+ "Plain": "सादा",
+ "Lines": "रेखाएँ",
+ "Stripes": "धारियाँ",
+ "Letters of titles": "शीर्षकों के अक्षर",
+ "Cover in the player": "प्लेयर में कवर",
+ "Square": "चौकोर",
+ "Record": "रिकॉर्ड"
 }

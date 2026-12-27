@@ -1098,5 +1098,19 @@
  "Moving background": "Движущийся фон",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Цвета играющей песни медленно плывут, пока окно на переднем плане. Сильнее нагружает видеокарту.",
  "Copy theme": "Скопировать тему",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "Тема скопирована. Другие вставят её в Mystify через Ctrl+V."
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "Тема скопирована. Другие вставят её в Mystify через Ctrl+V.",
+ "Arrangement": "Расположение",
+ "Place of the player": "Место плеера",
+ "Bottom": "Снизу",
+ "Top": "Сверху",
+ "Frame around the player": "Рамка вокруг плеера",
+ "Names on panels": "Названия на панелях",
+ "Song lists": "Списки песен",
+ "Plain": "Обычные",
+ "Lines": "Линии",
+ "Stripes": "Полосы",
+ "Letters of titles": "Буквы в заголовках",
+ "Cover in the player": "Обложка в плеере",
+ "Square": "Квадрат",
+ "Record": "Пластинка"
 }

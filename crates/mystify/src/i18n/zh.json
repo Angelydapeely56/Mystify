@@ -1098,5 +1098,19 @@
  "Moving background": "动态背景",
  "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "窗口位于前台时，当前歌曲的颜色会缓慢流动。会占用更多 GPU。",
  "Copy theme": "复制主题",
- "Theme copied. Others paste it into Mystify with Ctrl+V.": "主题已复制。其他人在 Mystify 中按 Ctrl+V 即可粘贴。"
+ "Theme copied. Others paste it into Mystify with Ctrl+V.": "主题已复制。其他人在 Mystify 中按 Ctrl+V 即可粘贴。",
+ "Arrangement": "布置",
+ "Place of the player": "播放器位置",
+ "Bottom": "底部",
+ "Top": "顶部",
+ "Frame around the player": "播放器边框",
+ "Names on panels": "面板名称",
+ "Song lists": "歌曲列表",
+ "Plain": "简洁",
+ "Lines": "线条",
+ "Stripes": "条纹",
+ "Letters of titles": "标题字母",
+ "Cover in the player": "播放器封面",
+ "Square": "方形",
+ "Record": "唱片"
 }

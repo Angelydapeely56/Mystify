@@ -24,4 +24,7 @@
   --row-height: 56px;
   --cover-size: 210px;
   --title-font: "Georgia";
+
+  --player-cover: record;
+  --page-tint: 45%;
 }
