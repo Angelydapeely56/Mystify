@@ -1095,6 +1095,8 @@
  "Line around panels": "Panellerin çevresindeki çizgi",
  "Ready-made looks, and those you make.": "Hazır görünümler ve sizin yaptıklarınız.",
  "My {name}": "Benim {name}",
+ "Moving background": "Hareketli arka plan",
+ "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Pencere öndeyken çalan şarkının renkleri yavaşça hareket eder. GPU'yu daha çok kullanır.",
  "Copy theme": "Temayı kopyala",
  "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema kopyalandı. Başkaları Ctrl+V ile Mystify'a yapıştırır."
 }

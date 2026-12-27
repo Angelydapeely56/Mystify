@@ -1095,6 +1095,8 @@
  "Line around panels": "Garis di sekitar panel",
  "Ready-made looks, and those you make.": "Tampilan siap pakai, dan buatan Anda.",
  "My {name}": "{name} saya",
+ "Moving background": "Latar belakang bergerak",
+ "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Warna lagu yang diputar bergerak perlahan saat jendela ada di depan. Memakai GPU lebih banyak.",
  "Copy theme": "Salin tema",
  "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema disalin. Orang lain menempelkannya ke Mystify dengan Ctrl+V."
 }

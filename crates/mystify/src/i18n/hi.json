@@ -1095,6 +1095,8 @@
  "Line around panels": "पैनल के चारों ओर रेखा",
  "Ready-made looks, and those you make.": "तैयार लुक, और आपके बनाए हुए।",
  "My {name}": "मेरा {name}",
+ "Moving background": "चलती पृष्ठभूमि",
+ "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "विंडो सामने रहने पर बज रहे गाने के रंग धीरे-धीरे चलते हैं। GPU का उपयोग बढ़ता है।",
  "Copy theme": "थीम कॉपी करें",
  "Theme copied. Others paste it into Mystify with Ctrl+V.": "थीम कॉपी हो गई। दूसरे इसे Ctrl+V से Mystify में पेस्ट करें।"
 }

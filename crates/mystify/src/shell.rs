@@ -390,6 +390,7 @@ impl Desk {
             g,
             hint.or(color).unwrap_or(0x9a60ac),
             self.look.light,
+            self.extra.moving_background.then(|| self.audio.is_playing()),
         );
     }
     pub fn shell(&mut self, ctx: &mut Context, g: ImageId) {

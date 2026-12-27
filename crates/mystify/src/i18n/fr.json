@@ -1095,6 +1095,8 @@
  "Line around panels": "Trait autour des panneaux",
  "Ready-made looks, and those you make.": "Des styles prêts à l’emploi, et les vôtres.",
  "My {name}": "Mon {name}",
+ "Moving background": "Arrière-plan animé",
+ "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Les couleurs du titre en cours dérivent lentement quand la fenêtre est au premier plan. Sollicite davantage le GPU.",
  "Copy theme": "Copier le thème",
  "Theme copied. Others paste it into Mystify with Ctrl+V.": "Thème copié. Les autres le collent dans Mystify avec Ctrl+V."
 }

@@ -1095,6 +1095,8 @@
  "Line around panels": "面板边框线",
  "Ready-made looks, and those you make.": "现成的外观，以及你自己制作的。",
  "My {name}": "我的 {name}",
+ "Moving background": "动态背景",
+ "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "窗口位于前台时，当前歌曲的颜色会缓慢流动。会占用更多 GPU。",
  "Copy theme": "复制主题",
  "Theme copied. Others paste it into Mystify with Ctrl+V.": "主题已复制。其他人在 Mystify 中按 Ctrl+V 即可粘贴。"
 }

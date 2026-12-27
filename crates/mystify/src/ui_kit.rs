@@ -1088,6 +1088,55 @@ const MAX_PENDING_ART: usize = 32;
 /// GPUs round textures with mipmaps up to one: 640 pixels take as much memory as 1024.
 pub const COVER_PX: u32 = 512;
 
+/// Lights in the colors of the song that wander over the background.
+#[derive(Default)]
+struct Drift {
+    /// Seconds they have moved for. They rest while nothing plays.
+    phase: f32,
+    last: f64,
+    /// How much of them shows.
+    shown: f32,
+    color: Option<Color>,
+}
+impl Drift {
+    /// `moving` is `None` when the listener didn't turn them on.
+    fn step(&mut self, ctx: &mut Context, moving: Option<bool>, color: u32) {
+        self.shown = ctx.animate_bool(Id::new("background-drift"), moving.is_some(), Tuning::SMOOTH);
+        let dt = (ctx.time - self.last).clamp(0., 0.1) as f32;
+        self.last = ctx.time;
+        // As with [`bars`], nothing moves in the background or with energy saver.
+        let moves = moving == Some(true) && ctx.input.focused && !ctx.theme.reduce_motion && ctx.quality != Quality::Low;
+        let target = Color::hex(color);
+        if moves {
+            self.phase += dt;
+            self.color = Some(self.color.unwrap_or(target).lerp(target, 1. - (-dt * 2.5).exp()));
+            ctx.request_repaint_after(Duration::from_millis(33));
+        } else {
+            self.color = Some(target)
+        }
+    }
+    /// A place between -1 and 1 on a slow path of its own.
+    fn wander(&self, n: f32) -> Vec2 {
+        vec2((self.phase * (0.21 + n * 0.05) + n * 2.1).sin(), (self.phase * (0.17 + n * 0.04) + n * 1.3).cos())
+    }
+    /// The part of the blurred cover to show.
+    fn crop(&self) -> Rect {
+        let (size, at) = (vec2(0.94, 0.88) * (1. - 0.24 * self.shown), self.wander(3.));
+        let room = vec2(1., 1.) - size;
+        Rect::from_center_size(vec2(0.5 + at.x * room.x * 0.45 * self.shown, 0.5 + at.y * room.y * 0.45 * self.shown), size)
+    }
+    fn paint(&self, p: &mut rust_glass::paint::Painter, s: Rect, glow: ImageId) {
+        let Some(color) = self.color.filter(|_| self.shown > 0.002) else { return };
+        let (hue, sat, _) = color.to_hsv();
+        for (n, (x, y, turn, strength)) in [(0.24, 0.3, -0.07, 0.42), (0.76, 0.42, 0.08, 0.38), (0.5, 0.86, 0., 0.34)].into_iter().enumerate() {
+            let at = self.wander(n as f32);
+            let mid = vec2(s.width() * (x + 0.2 * at.x), s.height() * (y + 0.24 * at.y));
+            let c = Color::from_hsv(hue + turn, sat.clamp(0.35, 0.8), 0.9).fade(strength * self.shown);
+            p.image(Rect::from_center_size(mid, vec2(s.width() * 0.95, s.height() * 1.15)), 0., glow, UV, c);
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Art {
     images: HashMap<String, ImageEntry>,
@@ -1103,6 +1152,7 @@ pub struct Art {
     wall: Option<ImageId>,
     previous: Option<ImageId>,
     since: f64,
+    drift: Drift,
 }
 fn url_hash(url: &str) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
@@ -1368,7 +1418,7 @@ impl Art {
         true
     }
     /// `light` is the brightest the picture may get behind text, from 0 to 255.
-    pub fn wallpaper(&mut self, ctx: &mut Context, art: Option<&ImageSet>, g: ImageId, color: u32, light: f32) {
+    pub fn wallpaper(&mut self, ctx: &mut Context, art: Option<&ImageSet>, g: ImageId, color: u32, light: f32, moving: Option<bool>) {
         let id = art.and_then(|art| {
             urls(art).find_map(|u| {
                 self.images.get_mut(&*u).and_then(|e| {
@@ -1413,9 +1463,12 @@ impl Art {
         {
             background(ctx, g, color)
         }
+        // A theme with a glow of its own keeps that color.
+        let own = theme.bg_glow.map(|c| if c.a > 0.001 { c.to_hex() } else { 0 });
+        self.drift.step(ctx, moving.filter(|_| own != Some(0)), own.unwrap_or(color));
         let s = ctx.screen;
         let mut p = ctx.background();
-        let uv = rect(0.03, 0.06, 0.94, 0.88);
+        let uv = self.drift.crop();
         if wall_alpha > 0.001 {
             if let Some(old) = self.previous {
                 p.image(
@@ -1435,6 +1488,9 @@ impl Art {
                     Color::white(t * t * (3. - 2. * t) * wall_alpha),
                 )
             }
+        }
+        self.drift.paint(&mut p, s, g);
+        if wall_alpha > 0.001 {
             if self.wall.is_some() || self.previous.is_some() {
                 let ov = theme.bg_overlay_opacity.unwrap_or(1.);
                 p.gradient(

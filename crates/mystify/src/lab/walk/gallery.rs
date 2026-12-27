@@ -70,3 +70,40 @@ async fn every_theme_of_the_gallery() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs MYSTIFY_FIXTURE and a GPU"]
+async fn the_background_moves_while_a_song_plays() {
+    let mut w = Walk::playing(NORMAL).await;
+    w.app.0.set_skin(&mut w.host.ctx, Skin::Glass);
+    play_sound(&mut w, "water").await;
+    w.go(Route::home()).await;
+    // Away from everything that is drawn over the background.
+    let moved = |w: &mut Walk| {
+        let strip = |w: &mut Walk| w.host.pixels()[..(NORMAL.0 * 4 * 40) as usize].to_vec();
+        let before = strip(w);
+        w.frames(400);
+        before.iter().zip(strip(w)).filter(|(a, b)| a.abs_diff(*b) > 2).count() > 5_000
+    };
+    w.save("drift-0-off");
+    assert!(!moved(&mut w));
+    w.desk().extra.moving_background = true;
+    w.frames(60);
+    for n in 1..4 {
+        assert!(moved(&mut w));
+        w.save(&format!("drift-{n}"));
+    }
+    w.desk().extra.reduce = true;
+    w.frames(60);
+    assert!(!moved(&mut w));
+    w.desk().extra.reduce = false;
+    w.app.0.set_theme(&mut w.host.ctx, "gallery:aurora");
+    w.frames(60);
+    assert!(moved(&mut w));
+    w.save("drift-4-theme");
+    w.go(Route::Settings).await;
+    w.click("Appearance");
+    w.wait().await;
+    w.scroll_to("Moving background", 400.).await;
+    w.save("drift-5-settings");
+}

@@ -1095,6 +1095,8 @@
  "Line around panels": "Línea alrededor de los paneles",
  "Ready-made looks, and those you make.": "Aspectos ya hechos y los que tú crees.",
  "My {name}": "Mi {name}",
+ "Moving background": "Fondo en movimiento",
+ "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Los colores de la canción que suena se mueven despacio mientras la ventana está delante. Usa más la GPU.",
  "Copy theme": "Copiar tema",
  "Theme copied. Others paste it into Mystify with Ctrl+V.": "Tema copiado. Los demás lo pegan en Mystify con Ctrl+V."
 }

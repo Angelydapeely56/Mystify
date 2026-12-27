@@ -690,6 +690,9 @@ pub struct Extras {
     pub crossfade_length: u8,
     pub canvas: bool,
     pub reduce: bool,
+    /// The colors of the background drift while a song plays.
+    #[serde(default)]
+    pub moving_background: bool,
     /// The library is folded to covers.
     pub compact: bool,
     /// Auto-hide the left library sidebar and reveal it as an overlay when hovering the left edge.

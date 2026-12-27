@@ -327,6 +327,13 @@ impl Desk {
 
     pub fn background_settings(&mut self, ui: &mut Ui) {
         ui.space(6.);
+        if !css::spotify() && self.extra.graphics != Graphics::Off && !self.has_background() {
+            if self.setting_switch(ui, tr("Moving background"), self.extra.moving_background) {
+                self.extra.moving_background ^= true;
+                self.save()
+            }
+            settings::setting_hint(ui, tr("The colors of the playing song drift slowly while the window is in front. Uses more of the GPU."));
+        }
         self.desktop_settings(ui);
 
         // Custom background image (works in both Liquid Glass and Spotify themes).

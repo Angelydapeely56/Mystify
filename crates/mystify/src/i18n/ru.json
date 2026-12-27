@@ -1095,6 +1095,8 @@
  "Line around panels": "Линия вокруг панелей",
  "Ready-made looks, and those you make.": "Готовые стили и те, что вы создадите.",
  "My {name}": "Мой {name}",
+ "Moving background": "Движущийся фон",
+ "The colors of the playing song drift slowly while the window is in front. Uses more of the GPU.": "Цвета играющей песни медленно плывут, пока окно на переднем плане. Сильнее нагружает видеокарту.",
  "Copy theme": "Скопировать тему",
  "Theme copied. Others paste it into Mystify with Ctrl+V.": "Тема скопирована. Другие вставят её в Mystify через Ctrl+V."
 }
