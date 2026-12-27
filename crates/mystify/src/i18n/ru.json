@@ -1119,5 +1119,8 @@
  "Edit code": "Изменить код",
  "Change without code": "Изменить без кода",
  "To make a theme of your own, switch to the Mystify layout.": "Чтобы создать свою тему, перейдите на макет Mystify.",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "«Новая тема» открывает файл с текущим видом. Приложение меняется при каждом сохранении. Чтобы добавить чужую тему, перетащите её файл в это окно."
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "«Новая тема» открывает файл с текущим видом. Приложение меняется при каждом сохранении. Чтобы добавить чужую тему, перетащите её файл в это окно.",
+ "Place of the library": "Место медиатеки",
+ "Left": "Слева",
+ "Right": "Справа"
 }

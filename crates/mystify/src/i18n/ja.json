@@ -1119,5 +1119,8 @@
  "Edit code": "コードを編集",
  "Change without code": "コードなしで変更",
  "To make a theme of your own, switch to the Mystify layout.": "自分のテーマを作るには、Mystify レイアウトに切り替えてください。",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "「新しいテーマ」は現在の見た目が入ったファイルを開きます。保存するたびにアプリに反映されます。ほかの人のテーマは、ファイルをこのウィンドウにドロップすると追加できます。"
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "「新しいテーマ」は現在の見た目が入ったファイルを開きます。保存するたびにアプリに反映されます。ほかの人のテーマは、ファイルをこのウィンドウにドロップすると追加できます。",
+ "Place of the library": "ライブラリの位置",
+ "Left": "左",
+ "Right": "右"
 }

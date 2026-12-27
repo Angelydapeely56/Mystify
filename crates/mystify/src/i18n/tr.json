@@ -1119,5 +1119,8 @@
  "Edit code": "Kodu düzenle",
  "Change without code": "Kod yazmadan değiştir",
  "To make a theme of your own, switch to the Mystify layout.": "Kendi temanızı yapmak için Mystify düzenine geçin.",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“Yeni tema”, şimdiki görünümle bir dosya açar. Her kaydettiğinizde uygulama değişir. Başkasının temasını eklemek için dosyasını bu pencereye bırakın."
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“Yeni tema”, şimdiki görünümle bir dosya açar. Her kaydettiğinizde uygulama değişir. Başkasının temasını eklemek için dosyasını bu pencereye bırakın.",
+ "Place of the library": "Kitaplığın yeri",
+ "Left": "Sol",
+ "Right": "Sağ"
 }

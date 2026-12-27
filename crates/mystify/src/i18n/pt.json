@@ -1119,5 +1119,8 @@
  "Edit code": "Editar código",
  "Change without code": "Mudar sem código",
  "To make a theme of your own, switch to the Mystify layout.": "Para criar seu próprio tema, mude para o layout Mystify.",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“Novo tema” abre um arquivo com a aparência atual. O app acompanha cada vez que você salva. Para adicionar o tema de outra pessoa, solte o arquivo nesta janela."
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“Novo tema” abre um arquivo com a aparência atual. O app acompanha cada vez que você salva. Para adicionar o tema de outra pessoa, solte o arquivo nesta janela.",
+ "Place of the library": "Lugar da biblioteca",
+ "Left": "Esquerda",
+ "Right": "Direita"
 }

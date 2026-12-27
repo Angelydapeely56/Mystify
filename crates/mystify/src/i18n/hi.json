@@ -1119,5 +1119,8 @@
  "Edit code": "कोड बदलें",
  "Change without code": "बिना कोड के बदलें",
  "To make a theme of your own, switch to the Mystify layout.": "अपनी थीम बनाने के लिए Mystify लेआउट पर जाएँ।",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "नई थीम मौजूदा रूप वाली फ़ाइल खोलती है। हर बार सहेजने पर ऐप बदल जाता है। किसी और की थीम जोड़ने के लिए उसकी फ़ाइल इस विंडो पर छोड़ें।"
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "नई थीम मौजूदा रूप वाली फ़ाइल खोलती है। हर बार सहेजने पर ऐप बदल जाता है। किसी और की थीम जोड़ने के लिए उसकी फ़ाइल इस विंडो पर छोड़ें।",
+ "Place of the library": "लाइब्रेरी की जगह",
+ "Left": "बाएँ",
+ "Right": "दाएँ"
 }

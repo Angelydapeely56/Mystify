@@ -144,6 +144,7 @@ These change where things are and how they are drawn. The first value is the usu
 | Variable | Values | What it does |
 | --- | --- | --- |
 | `--player` | `bottom`, `top` | Where the player is. `top` puts it below the search |
+| `--library` | `left`, `right` | The side of the window where the library is. One that hides itself always comes from the left edge |
 | `--player-frame` | `off`, `on` | A panel of its own around the player |
 | `--panel-titles` | `off`, `on` | The name of each panel on its upper edge, as in a terminal |
 | `--lists` | `plain`, `lines`, `stripes` | Lines between songs, or every second one shaded |
@@ -153,8 +154,8 @@ These change where things are and how they are drawn. The first value is the usu
 | `--backdrop` | `none`, `cover`, `moving` | The blurred cover of the song behind see-through panels. `moving` lets it drift while music plays |
 | `--page-tint` | `0%` to `100%` | How much of the cover's color shows at the top of a page |
 
-`--player`, `--player-frame`, `--panel-titles`, `--backdrop` and `--page-tint` belong to the Mystify
-layout. Liquid Glass always has the cover behind it. In Settings, all but the last are under **Change without code → Arrangement**.
+`--player`, `--library`, `--player-frame`, `--panel-titles`, `--backdrop` and `--page-tint` belong to the
+Mystify layout. Liquid Glass always has the cover behind it. In Settings, all but the last are under **Change without code → Arrangement**.
 
 ### Glass
 
@@ -240,7 +241,7 @@ an extension may do, and nobody is asked about a theme.
 ## What a theme can't change
 
 Mystify is not a web page, so other CSS has no effect. Apart from what is under
-[Arrangement](#arrangement), a theme can't move or hide parts of the app. Some of that is in Settings:
+[Arrangement](#arrangement), a theme can't move parts of the app, or hide them. Some of that is in Settings:
 
 - **Settings → Appearance** has the layout, the zoom, the columns of song lists and a library that
   shows only covers.

@@ -1119,5 +1119,8 @@
  "Edit code": "Edytuj kod",
  "Change without code": "Zmień bez kodu",
  "To make a theme of your own, switch to the Mystify layout.": "Aby stworzyć własny motyw, przełącz na układ Mystify.",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "„Nowy motyw” otwiera plik z obecnym wyglądem. Aplikacja zmienia się przy każdym zapisie. Aby dodać czyjś motyw, upuść jego plik na to okno."
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "„Nowy motyw” otwiera plik z obecnym wyglądem. Aplikacja zmienia się przy każdym zapisie. Aby dodać czyjś motyw, upuść jego plik na to okno.",
+ "Place of the library": "Miejsce biblioteki",
+ "Left": "Po lewej",
+ "Right": "Po prawej"
 }

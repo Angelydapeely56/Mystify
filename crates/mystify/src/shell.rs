@@ -754,6 +754,10 @@ impl Desk {
     }
     /// Resizes the library while its edge is held, or with the arrow keys. A press without a drag
     /// opens a folded one.
+    /// Whether the theme puts the library on the right. One that hides itself comes from the left edge.
+    pub fn library_on_right(&self) -> bool {
+        css::spotify() && css::active().parts.get(css::Part::Library) == 1 && !self.extra.auto_hide_sidebar
+    }
     fn pull_library(&mut self, ctx: &mut Context, room: f32) -> Response {
         let id = Id::new("library-edge");
         let layer = ctx.layer(id, Order::Bar);
@@ -766,17 +770,18 @@ impl Desk {
         if r.pressed {
             self.v.library_pull = now
         } else if r.held && r.delta.x != 0. {
-            self.v.library_pull += r.delta.x;
+            self.v.library_pull += if self.library_on_right() { -r.delta.x } else { r.delta.x };
             to = Some(self.v.library_pull)
         } else if r.released && folded {
             unfold = (self.v.library_pull - RAIL).abs() < 4.
         }
-        if r.focused && folded && (ctx.input.take_key(Key::Right) || ctx.input.take_key(Key::Enter)) {
+        let (wider, narrower) = if self.library_on_right() { (Key::Left, Key::Right) } else { (Key::Right, Key::Left) };
+        if r.focused && folded && (ctx.input.take_key(wider) || ctx.input.take_key(Key::Enter)) {
             unfold = true
         } else if r.focused && !folded {
-            if ctx.input.take_key(Key::Right) {
+            if ctx.input.take_key(wider) {
                 to = Some(now + 20.)
-            } else if ctx.input.take_key(Key::Left) {
+            } else if ctx.input.take_key(narrower) {
                 // A step below the narrowest is as far as the covers.
                 to = Some(if now > SHELF_MIN { (now - 20.).max(SHELF_MIN) } else { RAIL })
             }
@@ -799,13 +804,14 @@ impl Desk {
     /// The gap between the library and the page. It shows a line while it can be dragged.
     pub fn library_edge(&mut self, ctx: &mut Context, shelf: Rect, r: Option<Response>, room: f32) {
         let gap = self.look.gap;
-        let a = rect(shelf.right() - 4., shelf.top(), gap + 4., shelf.height());
+        let on_right = self.library_on_right();
+        let a = rect(if on_right { shelf.left() - gap } else { shelf.right() - 4. }, shelf.top(), gap + 4., shelf.height());
         self.v.library_edge = if r.is_some() { a } else { Rect::default() };
         let Some(r) = r else { return };
         let layer = ctx.layer(r.id, Order::Bar);
         let mut ui = Ui::new(ctx, layer, r.id, a);
         let t = ui.ctx.animate_bool(r.id.with("hover"), r.hovered || r.held, Tuning::SNAP);
-        let line = Rect::from_center_size(vec2(shelf.right() + gap * 0.5, a.center().y), vec2(3., a.height() - 2. * self.look.radius));
+        let line = Rect::from_center_size(vec2(if on_right { shelf.left() - gap * 0.5 } else { shelf.right() + gap * 0.5 }, a.center().y), vec2(3., a.height() - 2. * self.look.radius));
         ui.painter().fill(line, Corner::Capsule, tone(0.32 * t));
         ui.focus_ring(r.id, line, 5.);
         if let Some(p) = r.pointer.filter(|_| r.hovered && self.v.rail) {

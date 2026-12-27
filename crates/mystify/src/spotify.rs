@@ -119,35 +119,45 @@ impl Desk {
         };
         let shelf = if auto_hide {
             rect(gap - (shelf_w + gap + 8.) * (1. - hover_t), top, shelf_w, h)
+        } else if self.library_on_right() {
+            rect(s.right() - gap - shelf_w, top, shelf_w, h)
         } else {
             rect(gap, top, shelf_w, h)
+        };
+        // Where the panels next to the library end on the right, and where the page starts.
+        let (end, start) = if self.library_on_right() {
+            (s.right() - (shelf_w + gap) * (1. - expand), gap)
+        } else {
+            (s.right(), if auto_hide { gap } else { shelf.right() + gap })
         };
         // Without room for a page next to it the side panel lies on top of the page.
         let covers = s.width() - RAIL - side_w - 4. * gap < PAGE_MIN;
         let side_top = lerp(top, strip + gap, expand);
-        let side = Rect { min: vec2(s.right() - (side_w + gap) * pane, side_top), max: vec2(s.right() - (side_w + gap) * pane + side_w, lerp(bottom, s.bottom() - gap, expand)) };
-        let max_mix = (s.width() - (if auto_hide { gap } else { shelf.right() }) - 3. * gap - 310.).clamp(296., 560.);
+        let side = Rect { min: vec2(end - (side_w + gap) * pane, side_top), max: vec2(end - (side_w + gap) * pane + side_w, lerp(bottom, s.bottom() - gap, expand)) };
+        let max_mix = (s.width() - (if auto_hide { gap } else { gap + shelf_w }) - 3. * gap - 310.).clamp(296., 560.);
         let panel_w = self.mixer.panel_width.unwrap_or(s.width() * 0.23).clamp(296., max_mix);
         let base_mix = Rect {
-            min: vec2(s.right() - gap - panel_w * mix_t, top),
-            max: vec2(s.right() - gap, bottom),
+            min: vec2(end - gap - panel_w * mix_t, top),
+            max: vec2(end - gap, bottom),
         };
         let full_mix = Rect { min: vec2(gap, top), max: vec2(s.right() - gap, bottom) };
         let mix_rect = Rect {
             min: vec2(lerp(base_mix.min.x, full_mix.min.x, mix_full), lerp(base_mix.min.y, full_mix.min.y, mix_full)),
             max: vec2(lerp(base_mix.max.x, full_mix.max.x, mix_full), lerp(base_mix.max.y, full_mix.max.y, mix_full)),
         };
-        let overlay = mix_editor && base_mix.left() - (if auto_hide { gap } else { shelf.right() }) - 2. * gap < 310.;
-        let right = if full_page || overlay {
+        let overlay = mix_editor && base_mix.left() - (if auto_hide { gap } else { start - gap }) - 2. * gap < 310.;
+        let right = if full_page {
             s.right()
+        } else if overlay {
+            end
         } else if mix_editor {
             base_mix.left()
         } else if covers {
-            s.right()
+            end
         } else {
             side.left()
         };
-        let main = Rect { min: vec2(if auto_hide { gap } else { shelf.right() + gap }, top), max: vec2(right - gap, bottom) };
+        let main = Rect { min: vec2(start, top), max: vec2(right - gap, bottom) };
         let list_find = self.v.playlist_find_open && self.can_find() && expand < 0.5 && !full_page && !lyrics_mode;
         let list_find_w = (main.width() - 2. * SIDE).clamp(240., 400.);
         let list_find_rect = rect(main.right() - list_find_w - SIDE, main.top() + 12., list_find_w, 44.);
@@ -256,6 +266,8 @@ impl Desk {
         }
         if pane > 0.001 && !mix_editor {
             slab("inspector", side).show(ctx, |ui| {
+                // It slides out from the library when that is on the right.
+                ui.clip = ui.clip.intersect(Rect { min: side.min, max: vec2(end, side.bottom()) });
                 face(ui, side, t.radius, has_bg);
                 self.side_panel(ui)
             });

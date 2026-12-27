@@ -32,8 +32,10 @@ pub enum Part {
     PlayerAlbum,
     /// The blurred cover behind the panels of the Mystify layout.
     Backdrop,
+    /// The side of the window where the library is.
+    Library,
 }
-pub const PARTS: [(&str, &[&str]); 8] = [
+pub const PARTS: [(&str, &[&str]); 9] = [
     ("--player", &["bottom", "top"]),
     ("--player-frame", &["off", "on"]),
     ("--panel-titles", &["off", "on"]),
@@ -42,6 +44,7 @@ pub const PARTS: [(&str, &[&str]); 8] = [
     ("--player-cover", &["square", "record"]),
     ("--player-album", &["off", "on"]),
     ("--backdrop", &["none", "cover", "moving"]),
+    ("--library", &["left", "right"]),
 ];
 /// Which value of [`PARTS`] is set, for each of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

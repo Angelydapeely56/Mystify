@@ -155,6 +155,32 @@ async fn scripts_bring_themes_to_life() {
         assert_eq!(w.desk().extensions.error(&format!("theme-gallery-{id}")), None);
         assert_ne!(accent_color(), w.desk().themes.find(&format!("gallery:{id}")).unwrap().colors.accent.unwrap(), "{id}");
     }
+    // The library is on the right there. Its edge makes it wider, and the queue opens next to it.
+    let wide = |w: &mut Walk| w.host.ctx.screen.right() - w.desk().v.library_edge.left();
+    let before = wide(&mut w);
+    let edge = w.desk().v.library_edge.center();
+    w.at(edge);
+    w.events(&[E::PointerDown]);
+    w.at(edge - vec2(60., 0.));
+    w.events(&[E::PointerUp]);
+    w.wait().await;
+    let after = wide(&mut w);
+    assert!((after - before - 60.).abs() < 4., "{before} {after}");
+    w.desk().v.pane = Pane::Queue;
+    seconds(&mut w, 0.4).await;
+    assert!(w.find("Create").unwrap().x > NORMAL.0 as f32 * 0.7);
+    w.save("script-spectrum-queue");
+    seconds(&mut w, 2.).await;
+    w.save("script-spectrum-queue-open");
+    w.desk().v.pane = Pane::None;
+    w.desk().extra.compact = true;
+    seconds(&mut w, 2.).await;
+    w.save("script-spectrum-covers");
+    w.click("Mix");
+    seconds(&mut w, 2.5).await;
+    w.save("script-spectrum-mix");
+    w.desk().extra.compact = false;
+    w.go(Route::home()).await;
     w.app.0.set_theme(&mut w.host.ctx, "gallery:dynamic");
     w.go(Route::home()).await;
     seconds(&mut w, 1.).await;

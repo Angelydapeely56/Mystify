@@ -1119,5 +1119,8 @@
  "Edit code": "Edit kode",
  "Change without code": "Ubah tanpa kode",
  "To make a theme of your own, switch to the Mystify layout.": "Untuk membuat tema sendiri, beralihlah ke tata letak Mystify.",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "Tema baru membuka file dengan tampilan saat ini. Aplikasi mengikuti setiap kali Anda menyimpannya. Untuk menambahkan tema orang lain, lepaskan filenya di jendela ini."
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "Tema baru membuka file dengan tampilan saat ini. Aplikasi mengikuti setiap kali Anda menyimpannya. Untuk menambahkan tema orang lain, lepaskan filenya di jendela ini.",
+ "Place of the library": "Posisi pustaka",
+ "Left": "Kiri",
+ "Right": "Kanan"
 }

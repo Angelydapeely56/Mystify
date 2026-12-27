@@ -1119,5 +1119,8 @@
  "Edit code": "编辑代码",
  "Change without code": "无需代码更改",
  "To make a theme of your own, switch to the Mystify layout.": "要制作自己的主题，请切换到 Mystify 布局。",
- "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“新主题”会打开包含当前外观的文件。每次保存后应用都会随之改变。要添加他人的主题，请将其文件拖放到此窗口。"
+ "New theme opens a file with the look you have now. The app follows each time you save it. To add a theme from someone else, drop its file on this window.": "“新主题”会打开包含当前外观的文件。每次保存后应用都会随之改变。要添加他人的主题，请将其文件拖放到此窗口。",
+ "Place of the library": "音乐库的位置",
+ "Left": "左侧",
+ "Right": "右侧"
 }
