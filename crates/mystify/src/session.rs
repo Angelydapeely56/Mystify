@@ -419,7 +419,7 @@ impl PreloadedDesk {
                     .or_else(|| Route::link(&prefs.last_track_uri))
             };
             if let Some(r) = r {
-                if !loading.contains_key(&r) {
+                if r.loads() && !loading.contains_key(&r) {
                     serial += 1;
                     loading.insert(r.clone(), serial);
                     jobs.load(r.clone(), serial, true);
@@ -713,6 +713,9 @@ impl Desk {
             self.reload(Route::Profile);
             return;
         }
+        if matches!(r, Route::LikedBy(_)) {
+            return self.reload(Route::item(LIKED));
+        }
         if matches!(r, Route::Listening | Route::Discover) { return; }
         if matches!(r, Route::Extensions(_)) {
             self.extensions.scanned = None;
@@ -864,7 +867,9 @@ impl Desk {
         }
         self.ensure(&r);
         self.route = r;
-        if is_refreshable_playlist(&self.route) {
+        if matches!(self.route, Route::LikedBy(_)) {
+            self.refresh_playlist_if_stale(&Route::item(LIKED));
+        } else if is_refreshable_playlist(&self.route) {
             let playlist = self.route.clone();
             self.refresh_playlist_if_stale(&playlist);
         }
@@ -1806,9 +1811,11 @@ impl Desk {
         else {
             return;
         };
-        if self.loading.contains_key(&r) {
+        // A saved artist-specific context is rebuilt from the same Liked Songs page as the UI.
+        let source = if matches!(r, Route::LikedBy(_)) { Route::item(LIKED) } else { r.clone() };
+        if self.loading.contains_key(&source) {
             // What is known already plays at once, if it has the song to go on with.
-            let enough = self.pages.get(&r).and_then(|p| p.playback()).is_some_and(|(.., ts)| {
+            let enough = self.pages.get(&source).and_then(|p| p.playback()).is_some_and(|(.., ts)| {
                 !ts.is_empty() && (!restore || self.v.pending_play.is_some() || ts.iter().any(|t| t.uri == self.prefs.last_track_uri))
             });
             if !enough {
@@ -1817,22 +1824,23 @@ impl Desk {
         }
         self.v.pending_play = None;
         self.v.restore = None;
-        let p = self.pages.get(&r).cloned();
-        let data = match p.as_deref() {
-            Some(Page::List(l)) => Some((
-                l.title.clone(),
-                l.uri.clone(),
-                self.playlist_tracks_ordered(l),
-            )),
-            Some(Page::Episode(e)) => {
+        let data = self.pages.get(&source).cloned().and_then(|page| match page.as_ref() {
+            Page::List(l) => {
+                if let Route::LikedBy(artist) = &r {
+                    let likes = self.v.collection_tools.artist_likes(artist, &page)?;
+                    Some((likes.title(), likes.context(), likes.tracks(l)))
+                } else {
+                    Some((l.title.clone(), l.uri.clone(), self.playlist_tracks_ordered(l)))
+                }
+            }
+            Page::Episode(e) => {
                 let t = e.as_track();
                 Some((t.title.clone(), t.uri.clone(), vec![t]))
             }
-            Some(other) => other
+            other => other
                 .playback()
                 .map(|(l, u, ts)| (l.to_string(), u.to_string(), ts.to_vec())),
-            None => None,
-        };
+        });
         if restore {
             if let Some((_, _, ts)) = data.as_ref() {
                 if let Some(idx) = ts.iter().position(|t| t.uri == self.prefs.last_track_uri) {
@@ -1862,7 +1870,7 @@ impl Desk {
             ctx.toast(
                 Some(Icon::Info),
                 self.errors
-                    .get(&r)
+                    .get(&source)
                     .copied()
                     .unwrap_or(tr("No audio available for this item")),
             )

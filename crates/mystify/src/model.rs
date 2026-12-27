@@ -3,6 +3,8 @@ pub use crate::i18n::Language;
 pub use mystify_core::spclient::AudioQuality;
 
 pub const LIKED: &str = COLLECTION_TRACKS_URI;
+/// Local playback context followed by the full URI of the credited artist.
+pub const LIKED_BY: &str = "mystify:liked:";
 pub const LOCAL: &str = "mystify:files";
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Route {
@@ -10,6 +12,8 @@ pub enum Route {
     Search(String),
     Library(String),
     Item(String, u64),
+    /// A view of Liked Songs, keyed by artist URI.
+    LikedBy(String),
     Recents(u64),
     /// Loaded for the home page, which shows them in a section.
     Releases,
@@ -44,7 +48,7 @@ impl Route {
     }
     /// Whether it shows a [`Page`] that has to be loaded. The others draw what the app knows.
     pub fn loads(&self) -> bool {
-        !matches!(self, Self::Settings | Self::Listening | Self::Discover | Self::Extensions(_))
+        !matches!(self, Self::Settings | Self::Listening | Self::Discover | Self::Extensions(_) | Self::LikedBy(_))
     }
     pub fn uri(&self) -> &str {
         match self {
@@ -55,6 +59,11 @@ impl Route {
     }
     pub fn link(raw: &str) -> Option<Self> {
         let raw = raw.trim();
+        if let Some(artist) = raw.strip_prefix(LIKED_BY) {
+            let id = artist.strip_prefix("spotify:artist:")?;
+            return (!id.is_empty() && id.chars().all(|c| c.is_ascii_alphanumeric()))
+                .then(|| Self::LikedBy(artist.into()));
+        }
         let uri = if let Some(link) = raw.strip_prefix("https://open.spotify.com/") {
             let mut parts = link
                 .split(['?', '#'])
