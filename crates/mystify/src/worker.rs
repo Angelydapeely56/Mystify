@@ -69,6 +69,8 @@ pub enum Event {
     UpnpError(String, String),
     UpnpStopped(String),
     PictureShared(listening::picture::Shared),
+    /// Songs played before a restart, the latest first.
+    Earlier(Vec<Track>),
     /// Songs for an extension: its run, its request, and what they are for.
     ExtensionTracks(u64, u64, Vec<Track>, extensions::TrackUse),
     /// Friend Activity feed entries (or a short error message).
@@ -654,6 +656,27 @@ impl Jobs {
             .map_err(|_| tr("Request timed out. Try again."))
             .and_then(|x| x.map_err(|_| tr("Couldn't load credits.")));
             j.send(Event::Credits(uri, result));
+        });
+    }
+    /// What Previous goes back to after a restart: `here` and what the account played elsewhere.
+    pub fn earlier(&self, here: Vec<RecentItem>) {
+        const SONGS: usize = 20;
+        let j = self.clone();
+        tokio::spawn(async move {
+            let page = j.fetch(&Route::Recents(0)).await;
+            let account = match &page {
+                Ok(Page::Recent(r)) => r.items.as_slice(),
+                _ => &[],
+            };
+            let mut uris: Vec<String> = sidebar::merge_played(&here, account).into_iter().map(|i| i.uri).collect();
+            uris.retain(|u| u.starts_with("spotify:track:"));
+            uris.truncate(SONGS);
+            let mut found = j.tracks_of(&uris).await;
+            found.sort_by_key(|t| uris.iter().position(|u| *u == t.uri));
+            // Without a connection the songs played here have to do.
+            if !found.is_empty() {
+                j.send(Event::Earlier(found))
+            }
         });
     }
     pub fn connect_tracks(&self, uris: Vec<String>) {
