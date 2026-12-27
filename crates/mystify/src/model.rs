@@ -1038,6 +1038,8 @@ pub struct View {
     pub settings_find: settings::Find,
     pub settings_tab: settings::SettingsTab,
     pub all_themes: bool,
+    /// Whole themes are shown in Settings while none of them is chosen.
+    pub gallery: bool,
     pub color_dirty: bool,
     /// The sizes that the theme set in the last frame.
     pub theme_shape: [Option<f32>; 4],

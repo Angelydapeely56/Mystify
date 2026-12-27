@@ -614,16 +614,33 @@ impl Desk {
             tr("Appearance"),
             tr("Layout, theme, zoom, and track list columns"),
             |this, ui| {
-                let a = row(ui, skin::cards_height(ui.available_width()));
-                if let Some(skin) = skin::cards(ui, a, this.extra.skin.or(Some(Skin::Glass))) {
-                    this.set_skin(ui.ctx, skin)
+                use skin::Choice;
+                let a = row(ui, skin::cards_height(ui.available_width(), Choice::ALL.len()));
+                let whole = this.whole_theme() || this.v.gallery;
+                let on = if whole { Choice::Themes } else { Choice::Layout(this.extra.skin.unwrap_or_default()) };
+                match skin::cards(ui, a, &Choice::ALL, Some(on)) {
+                    Some(Choice::Layout(skin)) => this.leave_gallery(ui.ctx, skin),
+                    Some(Choice::Themes) => this.v.gallery = true,
+                    None => (),
                 }
-                ui.space(4.);
-                let a = row(ui, 34.);
-                this.v.settings_find.mark(ui, a, tr("Theme"));
-                text(ui, a, tr("Theme"), 15., Weight::Semibold, WHITE);
-                right(ui, a, &this.theme_name(), 14., Weight::Medium, MUTED);
-                this.theme_settings(ui);
+                let searching = !this.v.settings_find.query.is_empty();
+                let head = |this: &mut Self, ui: &mut Ui, label: &str| {
+                    ui.space(4.);
+                    let a = row(ui, 34.);
+                    this.v.settings_find.mark(ui, a, label);
+                    text(ui, a, label, 15., Weight::Semibold, WHITE);
+                    right(ui, a, &this.theme_name(), 14., Weight::Medium, MUTED);
+                };
+                let gallery = whole || searching;
+                if gallery {
+                    head(this, ui, tr("Themes"));
+                    this.theme_gallery(ui);
+                }
+                if !gallery || searching {
+                    head(this, ui, tr("Colors"));
+                    this.theme_settings(ui);
+                }
+                this.background_settings(ui);
                 ui.space(4.);
                 this.zoom_level(ui);
                 // The bar of the other version always reaches over the whole window.

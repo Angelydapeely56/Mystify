@@ -1088,5 +1088,11 @@
  "{what} in your library for “{q}”": "“{q}” के लिए आपकी लाइब्रेरी में {what}",
  "{what} in your library yet": "आपकी लाइब्रेरी में अभी {what}",
  "“{name}” has stopped. Settings shows why.": "“{name}” रुक गया है। कारण सेटिंग में देखें।",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← छोड़ें   ↑ पूरा चलाएँ   → पसंद   Esc रोकें"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← छोड़ें   ↑ पूरा चलाएँ   → पसंद   Esc रोकें",
+ "Themes": "थीम",
+ "Layout": "लेआउट",
+ "Change a copy": "कॉपी बदलें",
+ "Line around panels": "पैनल के चारों ओर रेखा",
+ "Ready-made looks, and those you make.": "तैयार लुक, और आपके बनाए हुए।",
+ "My {name}": "मेरा {name}"
 }

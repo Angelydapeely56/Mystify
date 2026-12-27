@@ -1088,5 +1088,11 @@
  "{what} in your library for “{q}”": "音乐库中与“{q}”相关的内容：{what}",
  "{what} in your library yet": "音乐库中还没有：{what}",
  "“{name}” has stopped. Settings shows why.": "“{name}”已停止。原因见设置。",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← 跳过   ↑ 完整播放   → 喜欢   Esc 停止"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← 跳过   ↑ 完整播放   → 喜欢   Esc 停止",
+ "Themes": "主题",
+ "Layout": "布局",
+ "Change a copy": "修改副本",
+ "Line around panels": "面板边框线",
+ "Ready-made looks, and those you make.": "现成的外观，以及你自己制作的。",
+ "My {name}": "我的 {name}"
 }

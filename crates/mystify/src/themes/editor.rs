@@ -5,14 +5,17 @@ use files::Theme;
 const GUIDE: &str = include_str!("../../../../docs/themes.md");
 pub const COLORS: &str = "theme-colors";
 type Hue = (&'static str, &'static str, fn(&CustomTheme) -> Option<Color>, Color);
+/// Only the Mystify layout draws it.
+const OUTLINE: &str = "Line around panels";
 /// Label, variable, field, and what is there without a theme.
-const HUES: [Hue; 13] = [
+const HUES: [Hue; 14] = [
     ("Background, top", "--bg-top", |t| t.bg_top, Color::hex(0x211c38)),
     ("Background, bottom", "--bg-bottom", |t| t.bg_bottom, Color::hex(0x090911)),
     ("Accent color", "--accent", |t| t.accent, ACCENT),
     ("Main text", "--text", |t| t.text, WHITE),
     ("Secondary text", "--muted", |t| t.muted, MUTED),
     ("Panels", "--panel", |t| t.panel, Color::hex(0x121212)),
+    (OUTLINE, "--panel-border", |t| t.panel_border, Color::hex(0x2a2a2a)),
     ("Cards on panels", "--raised", |t| t.raised, Color::hex(0x1f1f1f)),
     ("Cards under the pointer", "--hover", |t| t.hover, Color::hex(0x2a2a2a)),
     ("Menus and dialogs", "--popup", |t| t.popup, Color::hex(0x282828)),
@@ -72,8 +75,18 @@ impl Desk {
             css::open_folder(&guide);
         }
         settings::setting_hint(ui, tr("New theme starts with the look you have now. To share a theme, send its file. To add one, drop the file on this window."));
-        if let Some(theme) = self.themes.find(self.effective_theme()).cloned() {
+        let on = self.effective_theme();
+        if let Some(theme) = self.themes.own(on).cloned() {
             self.edit_theme(ui, theme);
+        } else if let Some(theme) = self.themes.find(on).cloned() {
+            let a = row(ui, 42.);
+            let label = tr("Change a copy");
+            let w = button_width(ui, label, 14., 40., 150.);
+            text(ui, sub(a, 0., 0., a.width() - w - 12., 22.), &theme.name, 15., Weight::Semibold, WHITE);
+            text(ui, sub(a, 0., 21., a.width() - w - 12., 20.), &theme.about, 13., Weight::Regular, MUTED);
+            if pill(ui, "copy-theme", sub(a, a.width() - w, 2., w, 38.), label, Some(Icon::Pencil), false) {
+                self.copy_theme(ui.ctx, &theme.id);
+            }
         }
     }
     fn edit_theme(&mut self, ui: &mut Ui, theme: Theme) {
@@ -89,10 +102,16 @@ impl Desk {
         if !theme.author.is_empty() {
             settings::setting_hint(ui, &tf("Made by {name}", &[("name", &theme.author)]));
         }
+        let b = self.setting(ui, tr("Layout"));
+        let mut layout = Skin::ALL.iter().position(|s| s.0 == self.extra.skin.unwrap_or_default()).unwrap_or(0);
+        if ui.in_rect("theme-layout", b, |ui| ui.add(Segmented::new(&mut layout, &Skin::ALL.map(|s| s.1)).width(b.width()))).changed() {
+            next.set_layout(Skin::ALL[layout].0);
+            self.set_skin(ui.ctx, Skin::ALL[layout].0);
+        }
         let now = Base::File(theme.colors).colors(self.extra.skin.unwrap_or_default());
         if self.fold(ui, COLORS, tr("Colors"), "") {
             self.fold_body(ui, |this, ui| {
-                for (label, variable, field, usual) in HUES {
+                for (label, variable, field, usual) in HUES.into_iter().filter(|h| h.0 != OUTLINE || css::spotify()) {
                     let label = tr(label);
                     let b = this.setting_with(ui, label, 140.);
                     let mut color = field(&now).unwrap_or(usual);

@@ -3,14 +3,22 @@
 A theme changes the colors, corners, spacing, sizes, font and wallpaper of Mystify. You can make one
 in Settings without any code, or write the file yourself.
 
+## Pick a ready-made theme
+
+**Settings → Appearance** starts with three choices: Liquid Glass, Mystify and **Themes**. The last
+one opens the gallery. A theme from there sets the whole look, including the layout it is made for.
+
+To use one as a starting point, pick it and choose **Change a copy**. You get a theme of your own that
+starts with everything the original has.
+
 ## In Settings
 
 1. Open **Settings → Appearance** and choose **New theme**. It starts with the look you have now.
-2. Give it a name.
+2. Give it a name, and pick the layout it is for.
 3. Open **Colors** and **Shapes and sizes** and change what you like. The app follows right away.
 4. For another font, type its name under **Font**. It has to be installed on your computer.
 
-Mystify saves as you go. Your theme sits next to the built-in ones, so you can switch at any time.
+Mystify saves as you go. Your theme comes first in the gallery, so you can switch at any time.
 
 **Remove theme** takes it off the list. Its file stays in the themes folder with `.bak` at the end.
 Take that ending away to get the theme back.
@@ -18,15 +26,14 @@ Take that ending away to get the theme back.
 ## Share a theme
 
 1. Choose **Themes folder** in **Settings → Appearance**.
-2. Send the `.css` file of your theme. If it has a wallpaper, send that picture too.
+2. Send the `.css` file of your theme and the picture.
 
 To use a theme somebody sent you, drop the `.css` file on the Mystify window, or choose
 **Add theme…**. Keep its wallpaper in the same folder when you do, and Mystify takes both.
 
 A theme can't run anything or reach the internet. It only changes how the app looks.
 
-To have your theme come with Mystify, [suggest it](https://github.com/Angelydapeely56/Mystify#suggest-a-feature)
-with the file and a screenshot.
+To have everybody find your theme in the gallery, see [Add a theme to the gallery](#add-a-theme-to-the-gallery).
 
 ## Write the file yourself
 
@@ -38,6 +45,7 @@ Mystify shows your changes about a second after you save.
  * @name Neon night
  * @author You
  * @layout spotify
+ * @about City lights after dark.
  */
 
 :root {
@@ -70,6 +78,7 @@ The lines at the top are optional:
 | `@name` | The name in Settings. Without it, the name of the file |
 | `@author` | Who made it |
 | `@layout` | `glass` or `spotify`. Switches to that layout when the theme is chosen |
+| `@about` | What it is like, in a short sentence. The gallery shows it |
 
 ## Variables
 
@@ -83,6 +92,7 @@ The lines at the top are optional:
 | `--text`, `--muted`, `--faint` | Text, from strongest to weakest |
 | `--ink` | Text and icons on top of bright colors |
 | `--panel`, `--raised`, `--hover` | Panels, the cards on them, and cards under the pointer |
+| `--panel-border` | A line around the panels of the Mystify layout. Without it there is none |
 | `--popup` | Menus and dialogs |
 | `--button-bg`, `--button-hover-bg`, `--button-color`, `--button-border` | Buttons |
 | `--button-active-bg`, `--button-active-color` | Selected buttons |
@@ -131,8 +141,7 @@ wallpaper of the theme.
 
 ## What a theme can't change
 
-Mystify is not a web page, so other CSS has no effect. A theme can't move buttons, hide parts of the
-app or add new ones. Some of that is in Settings:
+Mystify is not a web page, so other CSS has no effect. A theme can't move buttons, hide parts of the app or add new ones. Some of that is in Settings:
 
 - **Settings → Appearance** has the layout, the zoom, the columns of song lists and a library that
   shows only covers.
@@ -158,8 +167,22 @@ Mystify.theme.reset();
 
 This goes on top of the theme and `custom.css`. The font and wallpaper can't be set this way.
 
-## Add a theme to the app
+## Add a theme to the gallery
 
-Built-in themes are one line each in
+The themes of the gallery are the `.css` files in the
+[`themes`](https://github.com/Angelydapeely56/Mystify/tree/main/themes) folder of the repository.
+Yours can be the next one:
+
+1. Fill in `@name`, `@author`, `@layout` and `@about`.
+2. Set at least `--bg-top`, `--bg-bottom`, `--panel`, `--raised`, `--hover`, `--text`, `--muted` and
+   `--accent`. Leave out `--wallpaper`, because pictures don't come with the app.
+3. Put the file in `themes` and add its name to `FILES` in
+   [`gallery.rs`](https://github.com/Angelydapeely56/Mystify/blob/main/crates/mystify/src/themes/gallery.rs).
+4. Run `cargo test -p mystify gallery`. It tells you when a text would be hard to read on its background.
+5. Open a pull request with a screenshot.
+
+If you don't use Git, [suggest your theme](https://github.com/Angelydapeely56/Mystify#suggest-a-feature)
+with the file and a screenshot, and somebody can add it for you.
+
+The color sets below **Colors** are one line each in
 [`themes.rs`](https://github.com/Angelydapeely56/Mystify/blob/main/crates/mystify/src/themes.rs).
-[Change the app](https://github.com/Angelydapeely56/Mystify/blob/main/docs/app.md) has the steps.

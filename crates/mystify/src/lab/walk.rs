@@ -11,6 +11,7 @@ mod casting;
 mod discover;
 mod lyric_timing;
 mod own_sections;
+mod gallery;
 mod own_themes;
 
 const NORMAL: (u32, u32) = (1340, 844);

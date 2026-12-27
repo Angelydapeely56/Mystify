@@ -1088,5 +1088,11 @@
  "{what} in your library for “{q}”": "{what} в вашей библиотеке по запросу «{q}»",
  "{what} in your library yet": "{what} в вашей библиотеке",
  "“{name}” has stopped. Settings shows why.": "«{name}» остановлено. Причина указана в настройках.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Пропустить   ↑ Целиком   → Нравится   Esc Стоп"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Пропустить   ↑ Целиком   → Нравится   Esc Стоп",
+ "Themes": "Темы",
+ "Layout": "Раскладка",
+ "Change a copy": "Изменить копию",
+ "Line around panels": "Линия вокруг панелей",
+ "Ready-made looks, and those you make.": "Готовые стили и те, что вы создадите.",
+ "My {name}": "Мой {name}"
 }

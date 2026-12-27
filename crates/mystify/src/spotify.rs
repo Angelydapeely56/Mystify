@@ -35,6 +35,13 @@ fn slab(id: &str, a: Rect, radius: f32, has_bg: bool) -> Panel {
     Panel::new(id, a).padding(0.).corner(radius).material(plain)
 }
 
+/// The line that a theme draws around panels.
+fn outline(p: &mut rust_glass::paint::Painter, a: Rect, radius: f32, shown: f32) {
+    if let Some(line) = css::active().panel_border {
+        p.stroke(a, radius, 1., line.fade(shown));
+    }
+}
+
 impl Desk {
     pub fn spotify_layout(&mut self, ctx: &mut Context) {
         let (t, s) = (self.look, ctx.screen);
@@ -125,6 +132,7 @@ impl Desk {
             if !full_page && !auto_hide {
                 slab("library", shelf, t.radius, has_bg).presence(1. - expand).show(ctx, |ui| {
                     ui.clip = ui.clip.intersect(shelf);
+                    outline(&mut ui.painter(), shelf, t.radius, 1.);
                     if fold > 0.5 { self.spotify_rail(ui) } else { self.spotify_shelf(ui) }
                 });
                 self.library_edge(ctx, shelf, edge, room);
@@ -166,6 +174,7 @@ impl Desk {
                     .presence(hover_t * (1. - expand))
                     .show(ctx, |ui| {
                         ui.clip = ui.clip.intersect(shelf);
+                        outline(&mut ui.painter(), shelf, t.radius, 1.);
                         if fold > 0.5 { self.spotify_rail(ui) } else { self.spotify_shelf(ui) }
                     });
             } else {
@@ -188,6 +197,7 @@ impl Desk {
             }
             slab("mix-panel", mix_rect, t.radius, has_bg).presence(mix_t).padding(0.).show(ctx, |ui| {
                 ui.clip = ui.clip.intersect(mix_rect);
+                outline(&mut ui.painter(), mix_rect, t.radius, 1.);
                 self.spotify_mix_editor(ui);
             });
         }
@@ -208,7 +218,10 @@ impl Desk {
             self.stage(ctx, Rect { min: vec2(SIDE, strip + 16.), max: vec2(right - SIDE, s.bottom() - 16.) }, expand)
         }
         if pane > 0.001 && !mix_editor {
-            slab("inspector", side, t.radius, has_bg).show(ctx, |ui| self.side_panel(ui));
+            slab("inspector", side, t.radius, has_bg).show(ctx, |ui| {
+                outline(&mut ui.painter(), side, t.radius, 1.);
+                self.side_panel(ui)
+            });
         }
         self.inspector_edge(ctx, side, inspector_r.filter(|_| pane > 0.99 && !covers), inspector_room);
         self.playlist_find_bar(ctx, list_find_rect, list_find, 1.);
@@ -321,7 +334,8 @@ impl Desk {
             } else {
                 shade(0., 332., tint, panel_color())
             }
-        })
+        });
+        outline(&mut p, a, radius, shown);
     }
     fn top_bar(&mut self, ctx: &mut Context, a: Rect, shown: f32) {
         let has_bg = self.has_background();

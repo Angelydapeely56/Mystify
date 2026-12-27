@@ -1088,5 +1088,11 @@
  "{what} in your library for “{q}”": "“{q}” için kitaplığında {what}",
  "{what} in your library yet": "Kitaplığında henüz {what}",
  "“{name}” has stopped. Settings shows why.": "“{name}” durdu. Nedeni Ayarlar’da.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur",
+ "Themes": "Temalar",
+ "Layout": "Düzen",
+ "Change a copy": "Bir kopyayı değiştir",
+ "Line around panels": "Panellerin çevresindeki çizgi",
+ "Ready-made looks, and those you make.": "Hazır görünümler ve sizin yaptıklarınız.",
+ "My {name}": "Benim {name}"
 }

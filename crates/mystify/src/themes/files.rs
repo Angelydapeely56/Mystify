@@ -14,9 +14,9 @@ const DIM: u8 = 45;
 pub fn folder() -> PathBuf {
     user_data::data_dir().join("themes")
 }
-/// Whether the listener made this theme, in Settings or as a file.
+/// Whether this is a theme that brings a background of its own.
 pub fn is_own(id: &str) -> bool {
-    id == "custom" || id.starts_with(OWN)
+    id == "custom" || id.starts_with(OWN) || gallery::is_shipped(id)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -26,6 +26,8 @@ pub struct Theme {
     pub source: String,
     pub name: String,
     pub author: String,
+    /// What it is like, in a sentence.
+    pub about: String,
     /// The version of the interface it is made for. Without one it leaves the choice alone.
     pub layout: Option<Skin>,
     pub font: Option<String>,
@@ -50,6 +52,7 @@ impl Theme {
             file: file.to_owned(),
             name: about("name").unwrap_or_else(|| file.trim_end_matches(".css").to_owned()),
             author: about("author").unwrap_or_default(),
+            about: about("about").unwrap_or_default(),
             layout: about("layout").and_then(|l| match l.to_ascii_lowercase().as_str() {
                 "glass" => Some(Skin::Glass),
                 "spotify" => Some(Skin::Spotify),
@@ -83,11 +86,18 @@ impl Theme {
         self.replace(source);
     }
     pub fn rename(&mut self, name: &str) {
-        let name: String = name.chars().filter(|c| !c.is_control()).take(60).collect::<String>().replace("*/", "");
+        self.tell("name", name);
+    }
+    pub fn set_layout(&mut self, layout: Skin) {
+        self.tell("layout", layout_name(layout));
+    }
+    /// Sets one of the lines at the top.
+    pub fn tell(&mut self, key: &str, value: &str) {
+        let value: String = value.chars().filter(|c| !c.is_control()).take(60).collect::<String>().replace("*/", "");
         let mut source = self.source.clone();
-        match about(&source, "name") {
-            Some(at) => source.replace_range(at, &name),
-            None => source.insert_str(0, &format!("/*\n * @name {name}\n */\n")),
+        match about(&source, key) {
+            Some(at) => source.replace_range(at, &value),
+            None => source.insert_str(0, &format!("/*\n * @{key} {value}\n */\n")),
         }
         self.replace(source);
     }
@@ -96,6 +106,12 @@ impl Theme {
     }
 }
 
+fn layout_name(skin: Skin) -> &'static str {
+    match skin {
+        Skin::Glass => "glass",
+        Skin::Spotify => "spotify",
+    }
+}
 /// A file name without a way out of the folder.
 fn plain_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
@@ -156,7 +172,11 @@ impl Library {
         all.scan(&folder());
         all
     }
+    /// One of the listener's, or one that comes with the app.
     pub fn find(&self, id: &str) -> Option<&Theme> {
+        self.own(id).or_else(|| gallery::find(id))
+    }
+    pub fn own(&self, id: &str) -> Option<&Theme> {
         self.list.iter().find(|t| t.id == id)
     }
     pub fn base(&self, id: &str, palette: Palette) -> Base {
@@ -208,14 +228,19 @@ impl Library {
         self.scan(dir);
     }
     /// Makes a theme file and returns its id.
-    fn create(&mut self, dir: &std::path::Path, title: &str, colors: &CustomTheme) -> std::io::Result<String> {
+    fn create(&mut self, dir: &std::path::Path, title: &str, layout: Skin, colors: &CustomTheme) -> std::io::Result<String> {
+        let source = format!("/*\n * @name {title}\n * @layout {}\n */\n\n:root {{\n{}}}\n", layout_name(layout), editor::written(colors));
+        self.create_from(dir, title, source)
+    }
+    /// The same with everything that is in `source`.
+    fn create_from(&mut self, dir: &std::path::Path, title: &str, source: String) -> std::io::Result<String> {
         std::fs::create_dir_all(dir)?;
-        let taken = |file: &str| dir.join(file).exists();
-        let (name, file) = (1..)
-            .map(|n| if n == 1 { (title.to_owned(), "my-theme.css".to_owned()) } else { (format!("{title} {n}"), format!("my-theme-{n}.css")) })
-            .find(|(_, file)| !taken(file))
-            .expect("numbers do not end");
-        std::fs::write(dir.join(&file), format!("/*\n * @name {name}\n */\n\n:root {{\n{}}}\n", editor::written(colors)))?;
+        let numbered = |usual: &str, between: &str, n: u32| if n == 1 { usual.to_owned() } else { format!("{usual}{between}{n}") };
+        let file = (1..).map(|n| numbered("my-theme", "-", n) + ".css").find(|f| !dir.join(f).exists()).expect("numbers do not end");
+        let name = (1..).map(|n| numbered(title, " ", n)).find(|name| self.list.iter().all(|t| t.name != *name)).expect("numbers do not end");
+        let mut theme = Theme::parse(&file, source);
+        theme.rename(&name);
+        std::fs::write(dir.join(&file), &theme.source)?;
         self.scan(dir);
         Ok(format!("{OWN}{file}"))
     }
@@ -297,7 +322,20 @@ impl Desk {
     /// Makes a theme that starts with the look of now.
     pub fn new_theme(&mut self, ctx: &mut Context) {
         let title = tr("My theme");
-        match self.themes.create(&folder(), title, &css::active()) {
+        let made = self.themes.create(&folder(), title, self.extra.skin.unwrap_or_default(), &css::active());
+        self.edit_new(ctx, made);
+    }
+    /// Copies a theme that comes with the app, so that it can be changed.
+    pub fn copy_theme(&mut self, ctx: &mut Context, id: &str) {
+        let Some(theme) = self.themes.find(id).cloned() else { return };
+        let mut mine = theme.clone();
+        mine.tell("author", "");
+        let title = tf("My {name}", &[("name", &theme.name)]);
+        let made = self.themes.create_from(&folder(), &title, mine.source);
+        self.edit_new(ctx, made);
+    }
+    fn edit_new(&mut self, ctx: &mut Context, made: std::io::Result<String>) {
+        match made {
             Ok(id) => {
                 self.set_theme(ctx, &id);
                 self.v.unfolded.insert(editor::COLORS);
@@ -362,10 +400,11 @@ mod tests {
     fn themes_come_change_and_go_with_their_files() {
         let (dir, elsewhere) = (temp("own"), temp("from"));
         let mut all = Library::default();
-        let id = all.create(&dir, "My theme", &CustomTheme { accent: Some(Color::hex(0xff8800)), gap: Some(6.), ..Default::default() }).unwrap();
-        let second = all.create(&dir, "My theme", &CustomTheme::default()).unwrap();
+        let id = all.create(&dir, "My theme", Skin::Glass, &CustomTheme { accent: Some(Color::hex(0xff8800)), gap: Some(6.), ..Default::default() }).unwrap();
+        let second = all.create(&dir, "My theme", Skin::Spotify, &CustomTheme::default()).unwrap();
         assert_eq!((all.find(&id).unwrap().name.as_str(), all.find(&second).unwrap().name.as_str()), ("My theme", "My theme 2"));
         assert!(all.base(&id, Palette::default()) != Base::Plain);
+        assert_eq!([&id, &second].map(|id| all.find(id).unwrap().layout), [Some(Skin::Glass), Some(Skin::Spotify)]);
         assert_eq!((all.find(&id).unwrap().colors.accent, all.find(&id).unwrap().colors.gap), (Some(Color::hex(0xff8800)), Some(6.)));
 
         all.change(&id, |t| t.set("--accent", "#00ff00"));

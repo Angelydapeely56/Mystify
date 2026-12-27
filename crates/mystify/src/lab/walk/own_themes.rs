@@ -24,6 +24,8 @@ async fn a_theme_is_made_changed_and_added() {
     w.go(Route::Settings).await;
     w.click("Appearance");
     w.wait().await;
+    w.click("Themes");
+    w.wait().await;
     w.scroll_to("New theme", 300.).await;
     w.save("settings");
     w.click("New theme");

@@ -56,6 +56,8 @@ pub struct CustomTheme {
 
     /// Panels of the Spotify version.
     pub panel: Option<Color>,
+    /// A line around them.
+    pub panel_border: Option<Color>,
     /// Cards and fields on them.
     pub raised: Option<Color>,
     /// The same under the pointer.
@@ -157,7 +159,7 @@ impl CustomTheme {
             button_bg button_bg_bottom button_hover_bg button_color button_border button_opacity
             button_active_bg button_active_bg_bottom button_active_color play_bg play_bg_bottom play_color
             icon_color icon_hover_bg surface_bg surface_bg_bottom surface_border surface_opacity
-            glass_tint glass_opacity blur panel raised hover popup
+            glass_tint glass_opacity blur panel panel_border raised hover popup
             panel_radius card_radius button_radius cover_radius gap row_height cover_size)
     }
 }
@@ -959,6 +961,12 @@ fn apply_var(t: &mut CustomTheme, name: &str, val: &str) -> bool {
         "--panel" | "--panel-color" => {
             if let Some(c) = parse_color(val) {
                 t.panel = Some(c);
+                return true;
+            }
+        }
+        "--panel-border" => {
+            if let Some(c) = parse_color(val) {
+                t.panel_border = Some(c);
                 return true;
             }
         }

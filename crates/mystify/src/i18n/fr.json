@@ -1088,5 +1088,11 @@
  "{what} in your library for “{q}”": "{what} dans votre bibliothèque pour « {q} »",
  "{what} in your library yet": "{what} dans votre bibliothèque pour l’instant",
  "“{name}” has stopped. Settings shows why.": "« {name} » s’est arrêtée. Les réglages indiquent pourquoi.",
- "← Skip   ↑ Play in full   → Like   Esc Stop": "← Passer   ↑ Écouter en entier   → J’aime   Échap Arrêter"
+ "← Skip   ↑ Play in full   → Like   Esc Stop": "← Passer   ↑ Écouter en entier   → J’aime   Échap Arrêter",
+ "Themes": "Thèmes",
+ "Layout": "Disposition",
+ "Change a copy": "Modifier une copie",
+ "Line around panels": "Trait autour des panneaux",
+ "Ready-made looks, and those you make.": "Des styles prêts à l’emploi, et les vôtres.",
+ "My {name}": "Mon {name}"
 }
