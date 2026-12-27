@@ -10,6 +10,7 @@ use rust_glass::{accessibility::Node, headless::Headless, input::{Event as E, Mo
 mod casting;
 mod discover;
 mod lyric_timing;
+mod found;
 mod moods;
 mod own_sections;
 mod gallery;

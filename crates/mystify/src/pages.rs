@@ -406,7 +406,8 @@ impl Desk {
             liked_list = l.uri == LIKED || l.uri == LIKED_SONGS_URI || self.route.uri() == LIKED;
             let sort = self.playlist_sort_for(&l.uri, liked_list);
             let full = self.cached_list_order(&l.tracks, sort, &l.uri);
-            order = Some(if liked_list { self.narrowed_likes(&l.tracks, full) } else { full });
+            let full = if liked_list { self.narrowed_likes(&l.tracks, full) } else { full };
+            order = Some(if self.extra.search_plays_all { full } else { self.list_matches(ui.ctx, &l.tracks, &full) });
         }
         let Some(h) = Head::of(p) else { return };
         ui.spacing = 0.;
@@ -467,29 +468,8 @@ impl Desk {
                 } else if !css::spotify() {
                     ui.space(8.)
                 }
-                let query = if self.v.playlist_find_open {
-                    self.v.playlist_find_query.trim().to_owned()
-                } else {
-                    String::new()
-                };
-                let filtering = !query.is_empty();
-                // Search only narrows the table. Keep every row in the playback context.
-                let list_order = if filtering {
-                    type Filter = (std::rc::Rc<Vec<usize>>, String, std::rc::Rc<Vec<usize>>);
-                    let id = ui.make_id("playlist-matches");
-                    if let Some((_, _, matches)) = ui.ctx.try_get::<Filter>(id)
-                        .filter(|(order, q, _)| std::rc::Rc::ptr_eq(order, &full) && q == &query)
-                    {
-                        matches
-                    } else {
-                        let matches = std::rc::Rc::new(full.iter().copied()
-                            .filter(|&i| track_matches_filter(&l.tracks[i], &query)).collect::<Vec<_>>());
-                        ui.ctx.set(id, (full.clone(), query, matches.clone()));
-                        matches
-                    }
-                } else {
-                    full.clone()
-                };
+                let filtering = self.list_query().is_some();
+                let list_order = self.list_matches(ui.ctx, &l.tracks, &full);
                 if self.v.playlist_find_open && !self.v.rendering_old {
                     let total = full.len();
                     if filtering {
@@ -904,13 +884,17 @@ impl Desk {
         };
         let len = order.map_or(raw.len(), <[usize]>::len);
         let (label, context) = self.likes_context(name, uri);
+        let (label, context) = order.and_then(|_| self.found_context(&label, &context)).unwrap_or((label, context));
         let on = self.audio.is_context_active(&context);
         let (flat, z) = (css::spotify(), a.height());
         let mid = |x: f32, w: f32, h: f32| sub(a, x, (z - h) * 0.5, w, h);
         // Buttons without words, and the step from one to the next.
         let (side, step) = if flat { (48., 52.) } else { (40., 44.) };
         let mut x = 0.;
-        if len > 0 {
+        // A search may leave nothing to play. The buttons stay in their place.
+        if !raw.is_empty() {
+            let enabled = ui.enabled;
+            ui.enabled &= len > 0;
             let pressed = if flat && self.mixes(&context) {
                 mixer::mix_play(ui, mid(0., z, z), on && self.audio.is_playing(), on && self.audio.audio_loading)
             } else {
@@ -921,7 +905,7 @@ impl Desk {
             }
             x = z + if flat { 20. } else { 14. };
             // Episodes have an order, and one song has nothing to shuffle.
-            if len > 1 && !uri.starts_with("spotify:show:") {
+            if raw.len() > 1 && !uri.starts_with("spotify:show:") {
                 if icon(ui, "random", mid(x - 4., side, side), Self::shuffle_style_icon(self.shuffle_mode()), tr("Shuffle"), on && self.audio.shuffle) {
                     if on {
                         self.toggle_shuffle_active()
@@ -940,6 +924,7 @@ impl Desk {
                 }
                 x += if flat { step } else { 44. };
             }
+            ui.enabled = enabled;
         }
         if let Some(kind) = h.saves {
             let saved = self.saved(uri);

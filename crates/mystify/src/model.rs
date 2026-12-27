@@ -58,7 +58,7 @@ impl Route {
         }
     }
     pub fn link(raw: &str) -> Option<Self> {
-        let raw = raw.trim();
+        let raw = found::list_of(raw.trim());
         if raw.starts_with(moods::CONTEXT) {
             return Some(Self::item(LIKED));
         }
@@ -716,6 +716,8 @@ pub struct Extras {
     pub no_normalize: bool,
     pub volume_level: VolumeLevel,
     pub no_gapless: bool,
+    /// A search in a playlist only filters the view, and the rest still plays.
+    pub search_plays_all: bool,
     pub crossfade: bool,
     /// 0 is the usual length, see [`Extras::crossfade_secs`].
     pub crossfade_length: u8,

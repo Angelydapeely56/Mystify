@@ -560,6 +560,11 @@ impl Desk {
                     this.save()
                 }
                 setting_hint(ui, tr("Songs follow each other without a pause."));
+                if this.setting_switch(ui, tr("Play only the songs found in a playlist"), !this.extra.search_plays_all) {
+                    this.extra.search_plays_all ^= true;
+                    this.save()
+                }
+                setting_hint(ui, tr("When you search in a playlist, Play and Shuffle use only the songs that match."));
                 let enabled = ui.enabled;
                 if this.audio.context_uri == mystify_core::dj::URI {
                     setting_hint(ui, tr("DJ controls the order of this set. Your playback settings return when you play something else."));

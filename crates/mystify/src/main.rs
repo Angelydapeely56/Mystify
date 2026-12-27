@@ -31,6 +31,7 @@ mod media;
 mod mini;
 mod mixer;
 mod mix_ui;
+mod found;
 mod moods;
 mod model;
 mod stage;

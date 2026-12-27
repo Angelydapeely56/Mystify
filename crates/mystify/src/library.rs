@@ -1416,7 +1416,7 @@ impl Desk {
         let has_added = liked_page || sample().any(|t| !t.added_at.is_empty());
         let can_reorder = list.own.is_some()
             && self.playlist_sort_for(list.uri, liked_page).key == PlaylistSort::Custom
-            && !(self.v.playlist_find_open && !self.v.playlist_find_query.trim().is_empty());
+            && self.list_query().is_none();
         let text_x = if list.art { 46. + h } else { 46. };
         let cols = compute_track_columns(
             w,
@@ -1463,6 +1463,12 @@ impl Desk {
                 }
             }
         }
+        let found = playback.and_then(|_| self.found_context(list.name, list.uri));
+        // A search shows what it plays.
+        let (label, context, playback) = match &found {
+            Some((name, context)) => (name.as_str(), context.as_str(), list.order),
+            None => (list.name, list.uri, playback),
+        };
         let n = list.limit.min(len);
         // Between two songs there is their transition.
         let step = h + if mix { mixer::GAP } else { 0. };
@@ -1555,7 +1561,7 @@ impl Desk {
                     ui.painter().stroke(ring, Corner::Capsule, 1.6, text_color().fade(0.4 + 0.35 * hover));
                 }
             } else if play_hover > 0.01 {
-                let glyph = if self.audio.is_playing() && self.is_here(list.uri, t, i) { Icon::Pause } else { Icon::Play };
+                let glyph = if self.audio.is_playing() && self.is_here(context, t, i) { Icon::Pause } else { Icon::Play };
                 ui.painter().icon(index.center(), 15., glyph, text_color().fade(play_hover));
             }
             if on && play_hover < 0.99 && !(choosing && pickable) {
@@ -1669,7 +1675,7 @@ impl Desk {
                     } else {
                         ts
                     };
-                    self.play_index(list.name, list.uri, play_ts, start, ui.ctx.time)
+                    self.play_index(label, context, play_ts, start, ui.ctx.time)
                 }
             }
         }
