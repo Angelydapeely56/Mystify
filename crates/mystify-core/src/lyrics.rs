@@ -12,8 +12,15 @@ use std::time::Duration;
 
 /// LRCLIB asks clients to say who they are.
 const LRCLIB_AGENT: &str = concat!("Mystify/", env!("CARGO_PKG_VERSION"));
-/// How long LRCLIB may still take once Spotify has answered, with lyrics and without.
-const LRCLIB_WAIT: [Duration; 2] = [Duration::from_millis(2500), Duration::from_secs(5)];
+/// How long community lyrics may still take once Spotify has answered:
+/// `[word-synced, line-or-unsynced, spotify-errored]`.
+const COMMUNITY_WAIT: [Duration; 3] = [
+    Duration::from_millis(350),
+    Duration::from_millis(800),
+    Duration::from_millis(3500),
+];
+const MAX_LYRICS_API_BYTES: usize = 512 * 1024;
+const MAX_LYRICS_DOC_BYTES: usize = 256 * 1024;
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct LyricLine {
@@ -1006,6 +1013,55 @@ fn mark_rtl(l: &mut Lyrics) {
         .is_some_and(|c| ('\u{590}'..='\u{8ff}').contains(&c));
 }
 
+fn is_safe_public_https_url(url: &reqwest::Url) -> bool {
+    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+        return false;
+    }
+    let Some(raw_host) = url.host_str() else {
+        return false;
+    };
+    let unbracketed = raw_host
+        .strip_prefix('[')
+        .and_then(|h| h.strip_suffix(']'))
+        .unwrap_or(raw_host);
+    if let Ok(ip) = unbracketed.parse::<std::net::IpAddr>() {
+        return match ip {
+            std::net::IpAddr::V4(ip) => !(ip.is_loopback()
+                || ip.is_private()
+                || ip.is_link_local()
+                || ip.is_broadcast()
+                || ip.is_documentation()
+                || ip.is_unspecified()
+                || ip.is_multicast()
+                || (ip.octets()[0] == 100 && (ip.octets()[1] & 0xc0) == 64)),
+            std::net::IpAddr::V6(ip) => {
+                if let Some(v4) = ip.to_ipv4_mapped() {
+                    return !(v4.is_loopback()
+                        || v4.is_private()
+                        || v4.is_link_local()
+                        || v4.is_unspecified());
+                }
+                let seg0 = ip.segments()[0];
+                let unique_local = (seg0 & 0xfe00) == 0xfc00;
+                let link_local = (seg0 & 0xffc0) == 0xfe80;
+                !(ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip.is_multicast()
+                    || unique_local
+                    || link_local)
+            }
+        };
+    }
+    let lower = raw_host.trim_end_matches('.').to_ascii_lowercase();
+    !lower.is_empty()
+        && lower != "localhost"
+        && !lower.ends_with(".localhost")
+        && !lower.ends_with(".local")
+        && !lower.ends_with(".internal")
+        && !lower.ends_with(".lan")
+        && lower.contains('.')
+}
+
 async fn load_binilyrics(api: &ApiClient, title: &str, artist: &str, duration_ms: u64) -> Option<Lyrics> {
     let seconds = (duration_ms as f64 / 1000.).round().to_string();
     let url = reqwest::Url::parse_with_params(
@@ -1013,16 +1069,26 @@ async fn load_binilyrics(api: &ApiClient, title: &str, artist: &str, duration_ms
         [("track", title), ("artist", artist), ("duration", seconds.as_str())],
     )
     .ok()?;
-    let bytes = api.get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+    let bytes = api
+        .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
+        .await
+        .ok()?;
     let body: Value = serde_json::from_slice(&bytes).ok()?;
     let results = body.get("results")?.as_array()?;
     let hit = pick_bini_lyrics(results, title, artist, duration_ms)?;
     let lyrics_url = hit.get("lyricsUrl")?.as_str()?;
     let parsed_url = reqwest::Url::parse(lyrics_url).ok()?;
-    if parsed_url.scheme() != "https" || !parsed_url.username().is_empty() {
+    if !is_safe_public_https_url(&parsed_url) {
         return None;
     }
-    let raw = api.get_public_bytes(parsed_url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+    let raw = api
+        .get_public_bytes_limited(
+            parsed_url.as_str(),
+            &[("User-Agent", LRCLIB_AGENT)],
+            MAX_LYRICS_DOC_BYTES,
+        )
+        .await
+        .ok()?;
     let mut l = parse_lrc(true, &raw)?;
     mark_rtl(&mut l);
     l.provider = Some("binilyrics".into());
@@ -1149,7 +1215,10 @@ async fn load_lyricsplus(
         query.push(("album", album));
     }
     let url = reqwest::Url::parse_with_params("https://lyricsplus.binimum.org/v2/lyrics/get", query).ok()?;
-    let bytes = api.get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+    let bytes = api
+        .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
+        .await
+        .ok()?;
     let body: Value = serde_json::from_slice(&bytes).ok()?;
     parse_lyricsplus(&body, duration_ms)
 }
@@ -1164,12 +1233,26 @@ async fn load_lrclib(
     let seconds = (duration_ms as f64 / 1000.).round().to_string();
     let query = [("track_name", title), ("artist_name", artist), ("album_name", album), ("duration", &seconds)];
     let url = reqwest::Url::parse_with_params("https://lrclib.net/api/get", query).ok()?;
-    let bytes = api.get_public_bytes(url.as_str(), &[("User-Agent", LRCLIB_AGENT)]).await.ok()?;
+    let bytes = api
+        .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
+        .await
+        .ok()?;
     parse_lrclib(&serde_json::from_slice(&bytes).ok()?)
 }
 
-async fn load_community_lyrics(api: &ApiClient, track_uri: &str) -> Option<Lyrics> {
-    let t = load_track(&Pathfinder::new(api.clone()), track_uri).await.ok()?;
+async fn load_community_lyrics(
+    api: &ApiClient,
+    track_uri: &str,
+    track_hint: Option<&crate::catalog::Track>,
+) -> Option<Lyrics> {
+    let owned_track;
+    let t = match track_hint.filter(|t| !t.title.trim().is_empty() && !t.artist_names.trim().is_empty()) {
+        Some(hint) => hint,
+        None => {
+            owned_track = load_track(&Pathfinder::new(api.clone()), track_uri).await.ok()?;
+            &owned_track
+        }
+    };
     let artist = t.artists.first().map_or(&t.artist_names, |a| &a.name);
     let album = t.album.as_ref().map_or("", |a| &a.name);
     let lp = load_lyricsplus(api, &t.title, artist, album, t.duration_ms);
@@ -1228,17 +1311,38 @@ fn precision(l: &Lyrics) -> u8 {
 
 /// Loads the lyrics of a track (`spotify:track:<id>`) from whoever has them timed more closely.
 pub async fn load_lyrics(api: &ApiClient, track_uri: &str) -> Result<Lyrics, SpotifyError> {
-    let (spotify, community) = (load_spotify(api, track_uri), load_community_lyrics(api, track_uri));
+    load_lyrics_with_track(api, track_uri, None).await
+}
+
+/// Like [`load_lyrics`], reusing known track metadata to skip a redundant `getTrack` call.
+pub async fn load_lyrics_with_track(
+    api: &ApiClient,
+    track_uri: &str,
+    track_hint: Option<&crate::catalog::Track>,
+) -> Result<Lyrics, SpotifyError> {
+    let (spotify, community) = (
+        load_spotify(api, track_uri),
+        load_community_lyrics(api, track_uri, track_hint),
+    );
     tokio::pin!(spotify, community);
     let (spotify, early) = tokio::select! {
         spotify = &mut spotify => (spotify, None),
         community = &mut community => (spotify.await, Some(community)),
     };
-    let best = spotify.as_ref().is_ok_and(|l| precision(l) == 4);
+    let spotify_prec = spotify.as_ref().map(precision).unwrap_or(0);
     let community = match early {
         Some(community) => community,
-        None if best => None,
-        None => tokio::time::timeout(LRCLIB_WAIT[spotify.is_err() as usize], community).await.ok().flatten(),
+        None if spotify_prec >= 4 => None,
+        None => {
+            let wait = if spotify.is_err() {
+                COMMUNITY_WAIT[2]
+            } else if spotify_prec >= 3 {
+                COMMUNITY_WAIT[0]
+            } else {
+                COMMUNITY_WAIT[1]
+            };
+            tokio::time::timeout(wait, community).await.ok().flatten()
+        }
     };
     match (spotify, community) {
         (Ok(a), Some(b)) => Ok(if precision(&b) > precision(&a) { b } else { a }),
@@ -1546,5 +1650,21 @@ mod tests {
         assert_eq!(l.lines[0].background_syllables[0].start_ms, 16732);
         assert_eq!(l.lines[0].background_syllables[1].end_ms, Some(17660));
         assert_eq!(precision(&l), 4);
+    }
+
+    #[test]
+    fn rejects_unsafe_lyrics_urls() {
+        let ok = |u: &str| is_safe_public_https_url(&reqwest::Url::parse(u).unwrap());
+        assert!(ok("https://lrc.red/lyrics/123.lrc"));
+        assert!(ok("https://cdn.example.com/path/song.ttml"));
+        assert!(!ok("http://lrc.red/lyrics/123.lrc"));
+        assert!(!ok("https://user@lrc.red/lyrics/123.lrc"));
+        assert!(!ok("https://127.0.0.1/secret"));
+        assert!(!ok("https://192.168.1.1/admin"));
+        assert!(!ok("https://10.0.0.1/internal"));
+        assert!(!ok("https://169.254.169.254/latest/meta-data"));
+        assert!(!ok("https://[::1]/secret"));
+        assert!(!ok("https://localhost/secret"));
+        assert!(!ok("https://printer.local/status"));
     }
 }

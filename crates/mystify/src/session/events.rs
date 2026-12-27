@@ -278,9 +278,20 @@ impl Desk {
         if self.pages.len() <= 12 {
             return;
         }
+        let active_lyrics = self
+            .audio
+            .now_playing
+            .as_ref()
+            .map(|t| t.uri.as_str());
+        let local_lyrics = self
+            .local
+            .now_playing
+            .as_ref()
+            .map(|t| t.uri.as_str());
         self.pages.retain(|k, _| {
             *k == self.route
                 || matches!(k, Route::Profile | Route::Home(_) | Route::Library(_) | Route::Releases)
+                || matches!(k, Route::Lyrics(u) if active_lyrics == Some(u.as_str()) || local_lyrics == Some(u.as_str()))
                 || k.uri() == LIKED
                 || (matches!(k, Route::Search(_)) && (self.v.past.contains(k) || self.v.forward.contains(k)))
                 || Some(k) == self.v.restore.as_ref()

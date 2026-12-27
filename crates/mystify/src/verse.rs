@@ -113,6 +113,14 @@ fn lyric_position(start_ms: u64, offset: i64) -> u64 {
     start_ms.saturating_add_signed(-offset)
 }
 
+/// Zero-allocation check for whether `l` has any non-instrumental text worth copying.
+fn has_copyable_lyrics(l: &lyrics::Lyrics) -> bool {
+    l.lines.iter().any(|line| {
+        let w = line.words.trim();
+        !w.is_empty() && w != "♪" && w != "♫"
+    })
+}
+
 /// Joins all non-empty lyric lines into clean plain text for copying, skipping instrumental markers.
 pub fn format_lyrics_text(l: &lyrics::Lyrics) -> String {
     let mut out = Vec::with_capacity(l.lines.len());
@@ -167,11 +175,10 @@ impl Desk {
                 search.focus = true;
                 ui.ctx.request_repaint();
             }
-            let full = format_lyrics_text(l);
-            if !full.is_empty()
+            if has_copyable_lyrics(l)
                 && icon(ui, "copy-lyrics", sub(foot, 38., 0., 34., 36.), Icon::Copy, tr("Copy full lyrics"), false)
             {
-                ui.ctx.copy_text(full);
+                ui.ctx.copy_text(format_lyrics_text(l));
                 ui.ctx.toast(Some(Icon::Check), tr("Copied lyrics"));
             }
             return false;
@@ -278,6 +285,14 @@ impl Desk {
         let has_lyrics_source =
             song.uri.starts_with("spotify:track:") || local_files::is_local_uri(&song.uri);
         if has_lyrics_source {
+            if song.uri.starts_with("spotify:track:") {
+                if let Ok(mut map) = self.jobs.tracks.lock() {
+                    if map.len() > 256 {
+                        map.clear();
+                    }
+                    map.entry(song.uri.clone()).or_insert_with(|| song.clone());
+                }
+            }
             self.ensure(&key)
         }
         let page = self.pages.get(&key).cloned();

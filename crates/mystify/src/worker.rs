@@ -292,7 +292,10 @@ impl Jobs {
                     }
                 }
             }
-            Route::Lyrics(u) => Page::Lyrics(lyrics::load_lyrics(api, u).await?),
+            Route::Lyrics(u) => {
+                let hint = self.tracks.lock().ok().and_then(|m| m.get(u).cloned());
+                Page::Lyrics(lyrics::load_lyrics_with_track(api, u, hint.as_ref()).await?)
+            }
             Route::Cards(_) | Route::Listening | Route::Discover | Route::Extensions(_) => {
                 return Err(SpotifyError::Status {
                     status: 200,

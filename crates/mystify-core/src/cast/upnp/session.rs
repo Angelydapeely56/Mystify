@@ -11,9 +11,11 @@ use crate::cast::media_server::{MediaEntry, MediaServer};
 use crate::catalog::Track;
 use crate::spclient::SpClient;
 use crate::ApiClient;
-use std::collections::HashMap;
+use std::collections::VecDeque;
 use std::path::Path;
 use std::sync::Arc;
+
+const MAX_REGISTERED_MEDIA: usize = 2;
 
 /// Spotify format IDs 16 (FLAC 16-bit) and 22 (FLAC 24-bit) are raw FLAC streams;
 /// lower IDs are Ogg Vorbis.
@@ -69,8 +71,8 @@ pub fn encode_wav_16bit(sample_rate: u32, channels: u16, samples: &[f32]) -> Vec
 pub struct UpnpSession {
     server: MediaServer,
     controller: UpnpController,
-    /// Maps track URI -> registered MediaServer key so old items can be released.
-    registered: HashMap<String, String>,
+    /// Bounded `(track_uri, server_key)` ring so old tracks are unregistered promptly.
+    registered: VecDeque<(String, String)>,
     current_uri: Option<String>,
 }
 
@@ -81,7 +83,7 @@ impl UpnpSession {
         Ok(Self {
             server,
             controller,
-            registered: HashMap::new(),
+            registered: VecDeque::with_capacity(MAX_REGISTERED_MEDIA + 1),
             current_uri: None,
         })
     }
@@ -109,53 +111,73 @@ impl UpnpSession {
                 .map_err(|e| format!("open local audio: {e}"))?;
             (entry, mime.to_string(), ext, true)
         } else {
-            let (format, raw_bytes) = if let Some(cached) = cache.get(&track.uri) {
-                cached
-            } else {
+            let mut cached_file = cache.entry_path(&track.uri);
+            let mut fallback_bytes: Option<(u32, Vec<u8>)> = None;
+            if cached_file.is_none() {
                 let sp = SpClient::new(api.clone());
                 let (fmt, growing) = sp
                     .stream_audio(&track.uri, Some(cache), |_, _| {})
                     .await
                     .map_err(|e| format!("download track: {e}"))?;
-                let bytes = cache
-                    .get(&track.uri)
-                    .map(|(_, b)| b)
-                    .unwrap_or_else(|| growing.to_vec().unwrap_or_default());
-                (fmt, bytes)
-            };
+                cached_file = cache.entry_path(&track.uri);
+                if cached_file.is_none() {
+                    let bytes = growing.to_vec().unwrap_or_default();
+                    fallback_bytes = Some((fmt, bytes));
+                }
+            }
 
-            if is_flac_format(format) {
-                (
-                    MediaEntry::Bytes {
-                        data: Arc::new(raw_bytes),
-                        mime: "audio/flac".into(),
-                    },
-                    "audio/flac".into(),
-                    ".flac",
-                    false,
-                )
+            if let Some((format, path)) = cached_file {
+                cache.touch(&track.uri);
+                if is_flac_format(format) {
+                    let entry = MediaEntry::from_file(&path, "audio/flac")
+                        .map_err(|e| format!("open cached flac: {e}"))?;
+                    (entry, "audio/flac".into(), ".flac", false)
+                } else {
+                    let entry = MediaEntry::from_spotify_ogg(&path)?;
+                    (entry, "audio/ogg".into(), ".ogg", false)
+                }
             } else {
-                let (start, end) = mystify_audio::ogg::ogg_stream_bounds(&raw_bytes)?;
-                let sliced = raw_bytes[start..end].to_vec();
-                (
-                    MediaEntry::Bytes {
-                        data: Arc::new(sliced),
-                        mime: "audio/ogg".into(),
-                    },
-                    "audio/ogg".into(),
-                    ".ogg",
-                    false,
-                )
+                let (format, raw_bytes) = fallback_bytes.unwrap_or_default();
+                if is_flac_format(format) {
+                    (
+                        MediaEntry::Bytes {
+                            data: Arc::new(raw_bytes),
+                            mime: "audio/flac".into(),
+                        },
+                        "audio/flac".into(),
+                        ".flac",
+                        false,
+                    )
+                } else {
+                    let (start, end) = mystify_audio::ogg::ogg_stream_bounds(&raw_bytes)?;
+                    let sliced = raw_bytes[start..end].to_vec();
+                    (
+                        MediaEntry::Bytes {
+                            data: Arc::new(sliced),
+                            mime: "audio/ogg".into(),
+                        },
+                        "audio/ogg".into(),
+                        ".ogg",
+                        false,
+                    )
+                }
             }
         };
 
-        if let Some(old_key) = self.registered.remove(&track.uri) {
-            self.server.unregister(&old_key);
+        if let Some(pos) = self.registered.iter().position(|(u, _)| u == &track.uri) {
+            if let Some((_, old_key)) = self.registered.remove(pos) {
+                self.server.unregister(&old_key);
+            }
         }
         let (key, media_url) = self
             .server
             .register(entry, ext, self.controller.local_ip());
-        self.registered.insert(track.uri.clone(), key);
+        self.registered.push_back((track.uri.clone(), key));
+        while self.registered.len() > MAX_REGISTERED_MEDIA {
+            if let Some((_, evicted_key)) = self.registered.pop_front() {
+                self.server.unregister(&evicted_key);
+            }
+        }
 
         // Prefer public HTTPS cover URL for Spotify tracks (Sonos apps load HTTPS reliably).
         // For local files on Sonos, probe Sonos's `/getaa?u=...` embedded art endpoint.

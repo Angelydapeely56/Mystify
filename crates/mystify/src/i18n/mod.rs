@@ -86,6 +86,7 @@ impl Language {
         Self::ALL.get(i).copied().unwrap_or_default()
     }
 
+    #[cfg(any(not(windows), test))]
     pub fn from_locale(locale: &str) -> Self {
         let code = locale
             .trim()

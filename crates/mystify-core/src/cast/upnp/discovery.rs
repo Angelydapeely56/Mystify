@@ -7,11 +7,13 @@
 
 use super::soap::{describe, http_client, UpnpDevice};
 use mdns_sd::{ServiceDaemon, ServiceEvent};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+const FAILED_PROBE_RETRY: Duration = Duration::from_secs(15);
 
 const SSDP_ADDR: SocketAddrV4 = SocketAddrV4::new(Ipv4Addr::new(239, 255, 255, 250), 1900);
 const SONOS_MDNS: &str = "_sonos._tcp.local.";
@@ -132,7 +134,8 @@ pub fn search(
         .ok();
     let client = http_client();
 
-    let mut probed: HashSet<String> = HashSet::new();
+    // Maps location URL -> `None` when confirmed described, or `Some(failed_at)` to retry later.
+    let mut probed: HashMap<String, Option<Instant>> = HashMap::new();
     let mut found: BTreeMap<String, UpnpDevice> = BTreeMap::new();
     for dev in before {
         found.insert(dev.id.clone(), dev);
@@ -162,11 +165,16 @@ pub fn search(
             }
         }
 
+        let now = Instant::now();
         let pending: Vec<String> = {
             let mut guard = locations.lock().unwrap_or_else(|e| e.into_inner());
             guard
                 .drain(..)
-                .filter(|loc| probed.insert(loc.clone()))
+                .filter(|loc| match probed.get(loc) {
+                    None => true,
+                    Some(None) => false,
+                    Some(Some(failed_at)) => now.duration_since(*failed_at) >= FAILED_PROBE_RETRY,
+                })
                 .collect()
         };
 
@@ -175,8 +183,18 @@ pub fn search(
                 if stop.load(Ordering::Relaxed) {
                     break;
                 }
-                if let Ok(Some(dev)) = rt.block_on(describe(&client, &loc)) {
-                    found.insert(dev.id.clone(), dev);
+                match rt.block_on(describe(&client, &loc)) {
+                    Ok(Some(dev)) => {
+                        probed.insert(loc, None);
+                        found.insert(dev.id.clone(), dev);
+                    }
+                    Ok(None) => {
+                        // Valid XML that isn't a MediaRenderer; don't re-probe it repeatedly.
+                        probed.insert(loc, None);
+                    }
+                    Err(_) => {
+                        probed.insert(loc, Some(Instant::now()));
+                    }
                 }
             }
         }

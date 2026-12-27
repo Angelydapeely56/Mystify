@@ -96,6 +96,9 @@ impl Desktop {
         let Some(live) = &self.live else { return false };
         let Some(image) = live.image else { return false };
         let (x, y, w, h, step) = live.part;
+        if w == 0 || h == 0 || step == 0 {
+            return false;
+        }
         let (left, top) = live.capture.origin();
         // The glass at the edge bends what lies outside the window into view.
         let all = ctx.screen.expand(64.);

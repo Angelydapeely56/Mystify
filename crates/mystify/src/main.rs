@@ -246,6 +246,9 @@ impl Mystify {
                 self.login_since = None;
             }
         } else if hide {
+            if let Some(d) = self.desk.as_mut() {
+                d.art.trim_idle(ctx);
+            }
             ctx.hide_window();
             tray::set_visible(false);
         }

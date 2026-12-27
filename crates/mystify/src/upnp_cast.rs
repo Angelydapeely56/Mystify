@@ -38,6 +38,8 @@ pub struct ActiveUpnp {
     pub tx: async_mpsc::UnboundedSender<UpnpCmd>,
     pub connecting: bool,
     pub playing: bool,
+    pub track_started: bool,
+    pub auto_advanced: bool,
     pub position_ms: u64,
     pub duration_ms: u64,
     pub volume: f32,
@@ -145,6 +147,8 @@ impl Desk {
                 active.position_ms = 0;
                 active.duration_ms = track.duration_ms;
                 active.playing = true;
+                active.track_started = false;
+                active.auto_advanced = false;
                 let _ = active.tx.send(UpnpCmd::Play(track, local_path));
                 ctx.request_repaint();
             }
@@ -205,10 +209,7 @@ impl Desk {
             let _ = tx.send(UpnpCmd::Play(track, local_path));
         }
 
-        let cache = AudioCache::new(
-            AudioCache::default_dir().dir(),
-            self.prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024,
-        );
+        let cache = self.jobs.cache.clone();
         self.jobs.start_upnp_session(device.clone(), cache, rx);
 
         self.v.casting.upnp.active = Some(ActiveUpnp {
@@ -216,6 +217,8 @@ impl Desk {
             tx,
             connecting: true,
             playing: true,
+            track_started: false,
+            auto_advanced: false,
             position_ms: 0,
             duration_ms: initial_dur,
             volume: self.local.volume,
@@ -227,20 +230,55 @@ impl Desk {
     }
 
     pub fn upnp_update(&mut self, ctx: &mut Context, snap: UpnpSnapshot) {
-        let Some(active) = &mut self.v.casting.upnp.active else {
-            return;
-        };
-        if active.device.id != snap.device_id {
-            return;
+        let mut finished_track = false;
+        {
+            let Some(active) = &mut self.v.casting.upnp.active else {
+                return;
+            };
+            if active.device.id != snap.device_id {
+                return;
+            }
+            active.connecting = false;
+            let was_playing = active.playing;
+            let is_playing = snap.state.state == "PLAYING" || snap.state.state == "TRANSITIONING";
+            if snap.state.state == "PLAYING" {
+                active.track_started = true;
+                active.auto_advanced = false;
+            }
+            if snap.state.state == "STOPPED"
+                && was_playing
+                && active.track_started
+                && !active.auto_advanced
+            {
+                active.auto_advanced = true;
+                finished_track = true;
+            }
+            active.playing = is_playing;
+            active.position_ms = (snap.state.position_secs * 1000.0).round() as u64;
+            if snap.state.duration_secs > 0.0 {
+                active.duration_ms = (snap.state.duration_secs * 1000.0).round() as u64;
+            }
+            active.volume = (snap.volume as f32 / 100.0).clamp(0.0, 1.0);
+            active.last_poll_at = ctx.time;
         }
-        active.connecting = false;
-        active.playing = snap.state.state == "PLAYING" || snap.state.state == "TRANSITIONING";
-        active.position_ms = (snap.state.position_secs * 1000.0).round() as u64;
-        if snap.state.duration_secs > 0.0 {
-            active.duration_ms = (snap.state.duration_secs * 1000.0).round() as u64;
+        if finished_track {
+            if self.local.repeat == RepeatMode::Track {
+                if let Some(track) = self.local.now_playing.clone() {
+                    let local_path = local_files::is_local_uri(&track.uri)
+                        .then(|| local_files::path_for_uri(&track.uri))
+                        .flatten();
+                    if let Some(active) = &mut self.v.casting.upnp.active {
+                        active.playing = true;
+                        active.track_started = false;
+                        active.auto_advanced = false;
+                        active.position_ms = 0;
+                        let _ = active.tx.send(UpnpCmd::Play(track, local_path));
+                    }
+                }
+            } else if self.local.auto_advance {
+                self.player.next();
+            }
         }
-        active.volume = (snap.volume as f32 / 100.0).clamp(0.0, 1.0);
-        active.last_poll_at = ctx.time;
         ctx.request_repaint();
     }
 
@@ -356,6 +394,7 @@ pub async fn run_upnp_worker(
     }
 
     let mut ticker = tokio::time::interval(Duration::from_secs(1));
+    ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         tokio::select! {
             maybe_cmd = rx.recv() => {

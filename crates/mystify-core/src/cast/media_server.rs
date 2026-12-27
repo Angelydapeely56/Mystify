@@ -9,9 +9,12 @@ use std::fs::File;
 use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+
+const MAX_CONCURRENT_CLIENTS: usize = 16;
+const MAX_HEADER_BYTES: usize = 8 * 1024;
 
 #[derive(Clone, Debug)]
 pub enum MediaEntry {
@@ -52,12 +55,11 @@ impl MediaEntry {
     /// metadata pages and trailing zero padding so strict hardware decoders accept it.
     pub fn from_spotify_ogg(path: impl Into<PathBuf>) -> Result<Self, String> {
         let path = path.into();
-        let bytes = std::fs::read(&path).map_err(|e| format!("read ogg: {e}"))?;
-        let (start, end) = mystify_audio::ogg::ogg_stream_bounds(&bytes)?;
+        let (start, end) = mystify_audio::ogg::ogg_file_bounds(&path)?;
         Ok(Self::FileSlice {
             path,
-            start: start as u64,
-            len: (end - start) as u64,
+            start,
+            len: end - start,
             mime: "audio/ogg".into(),
         })
     }
@@ -67,7 +69,15 @@ struct ServerState {
     token: String,
     items: Mutex<HashMap<String, MediaEntry>>,
     hits: AtomicU64,
+    active_clients: AtomicUsize,
     stop: AtomicBool,
+}
+
+struct ClientGuard(Arc<ServerState>);
+impl Drop for ClientGuard {
+    fn drop(&mut self) {
+        self.0.active_clients.fetch_sub(1, Ordering::AcqRel);
+    }
 }
 
 pub struct MediaServer {
@@ -85,6 +95,7 @@ impl MediaServer {
             token: random_hex(16),
             items: Mutex::new(HashMap::new()),
             hits: AtomicU64::new(0),
+            active_clients: AtomicUsize::new(0),
             stop: AtomicBool::new(false),
         });
         let bg = state.clone();
@@ -192,40 +203,62 @@ fn random_hex(num_bytes: usize) -> String {
 }
 
 fn accept_loop(listener: TcpListener, state: Arc<ServerState>) {
-    for stream in listener.incoming().flatten() {
+    for mut stream in listener.incoming().flatten() {
         if state.stop.load(Ordering::Acquire) {
             break;
         }
-        let st = state.clone();
-        let _ = std::thread::Builder::new()
+        let acquired = state
+            .active_clients
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+                (n < MAX_CONCURRENT_CLIENTS).then_some(n + 1)
+            })
+            .is_ok();
+        if !acquired {
+            let _ = write!(
+                stream,
+                "HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n"
+            );
+            continue;
+        }
+        let guard = ClientGuard(state.clone());
+        let spawned = std::thread::Builder::new()
             .name("mystify-cast-req".into())
-            .spawn(move || handle_client(stream, &st));
+            .spawn(move || {
+                let _guard = guard;
+                handle_client(stream, &_guard.0);
+            });
+        if spawned.is_err() {
+            // `guard` was moved into closure only on success; if spawn failed, Rust drops it cleanly.
+        }
     }
 }
 
-fn handle_client(mut stream: TcpStream, state: &ServerState) {
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
-
-    let mut reader = BufReader::new(match stream.try_clone() {
-        Ok(s) => s,
-        Err(_) => return,
-    });
-
+fn read_bounded_headers(reader: &mut BufReader<TcpStream>) -> Result<(String, Option<String>), ()> {
     let mut request_line = String::new();
-    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
-        return;
-    }
-    let mut parts = request_line.split_whitespace();
-    let method = parts.next().unwrap_or("");
-    let raw_target = parts.next().unwrap_or("");
-    let path = raw_target.split('?').next().unwrap_or("");
+    let mut total_bytes = 0usize;
+    let mut read_capped = |r: &mut BufReader<TcpStream>, dst: &mut String| -> Result<usize, ()> {
+        dst.clear();
+        let remaining = MAX_HEADER_BYTES.saturating_sub(total_bytes);
+        if remaining == 0 {
+            return Err(());
+        }
+        let mut limited = r.take(remaining as u64 + 1);
+        let n = limited.read_line(dst).map_err(|_| ())?;
+        if n > remaining {
+            return Err(());
+        }
+        total_bytes += n;
+        Ok(n)
+    };
 
-    let mut range_header: Option<String> = None;
+    if read_capped(reader, &mut request_line)? == 0 {
+        return Err(());
+    }
+    let mut range_header = None;
     let mut line = String::new();
     for _ in 0..64 {
-        line.clear();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
+        let n = read_capped(reader, &mut line)?;
+        if n == 0 {
             break;
         }
         let trimmed = line.trim();
@@ -238,6 +271,29 @@ fn handle_client(mut stream: TcpStream, state: &ServerState) {
             }
         }
     }
+    Ok((request_line, range_header))
+}
+
+fn handle_client(mut stream: TcpStream, state: &ServerState) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
+
+    let mut reader = BufReader::new(match stream.try_clone() {
+        Ok(s) => s,
+        Err(_) => return,
+    });
+
+    let Ok((request_line, range_header)) = read_bounded_headers(&mut reader) else {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 431 Request Header Fields Too Large\r\nConnection: close\r\n\r\n"
+        );
+        return;
+    };
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let raw_target = parts.next().unwrap_or("");
+    let path = raw_target.split('?').next().unwrap_or("");
 
     let cors = "Access-Control-Allow-Origin: *\r\n\
                 Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n\
@@ -378,5 +434,14 @@ mod tests {
         let bad_url = url.replace(&server.state.token, "wrongtoken");
         let denied = client.get(&bad_url).send().await.unwrap();
         assert_eq!(denied.status(), 403);
+
+        // Oversized header without newline is rejected cleanly instead of growing unboundedly.
+        let mut raw = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port())).unwrap();
+        raw.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let junk = vec![b'A'; MAX_HEADER_BYTES + 256];
+        let _ = raw.write_all(&junk);
+        let mut resp = String::new();
+        let _ = raw.read_to_string(&mut resp);
+        assert!(resp.starts_with("HTTP/1.1 431"), "unexpected response: {resp}");
     }
 }

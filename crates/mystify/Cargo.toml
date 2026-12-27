@@ -18,7 +18,6 @@ rust-glass = { path = "../../vendor/rust-glass" }
 mystify-core = { path = "../mystify-core" }
 mystify-player = { path = "../mystify-player" }
 tokio = { workspace = true, features = ["time"] }
-rust_h264 = "0.6.1"
 serde.workspace = true
 serde_json.workspace = true
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
@@ -49,6 +48,12 @@ libc = "0.2"
 objc2-foundation = { version = "0.3", features = ["NSArray", "NSData", "NSDictionary", "NSGeometry", "NSObject", "NSString", "NSValue"] }
 objc2-media-player = { version = "0.3", features = ["MPMediaItem", "MPNowPlayingInfoCenter", "MPRemoteCommand", "MPRemoteCommandCenter", "MPRemoteCommandEvent", "block2", "objc2-app-kit", "objc2-core-foundation"] }
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSStatusBar", "NSStatusItem", "NSStatusBarButton", "NSButton", "NSControl", "NSImage", "NSResponder", "NSView", "NSMenu", "NSMenuItem", "NSToolbar", "NSWindow", "objc2-core-foundation"] }
+
+[target.'cfg(not(windows))'.dependencies]
+rust_h264 = "0.6.1"
+
+[dev-dependencies]
+rust_h264 = "0.6.1"
 
 [build-dependencies]
 protobuf-codegen = "3.7"

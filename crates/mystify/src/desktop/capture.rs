@@ -6,7 +6,7 @@ use rust_glass::context::Waker;
 use std::{
     sync::{
         atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::Relaxed},
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
     },
     thread::JoinHandle,
     time::{Duration, Instant},
@@ -67,24 +67,34 @@ pub fn before_move(hwnd: HWND, to: &WINDOWPOS) {
     if to.x <= -32_000 {
         return;
     }
-    *AIM.lock().unwrap() = Some((inside.left + to.x - now.left, inside.top + to.y - now.top));
+    *AIM.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some((inside.left + to.x - now.left, inside.top + to.y - now.top));
     unsafe {
         // Right after Windows has put the screen together, frame and move both make it into the
         // next picture. Later, one of them could miss it.
         let _ = DwmFlush();
         let _ = RedrawWindow(Some(hwnd), None, None, RDW_INTERNALPAINT | RDW_UPDATENOW);
     }
-    *AIM.lock().unwrap() = None;
+    *AIM.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 struct Shared {
     hwnd: isize,
     waker: Waker,
     stop: AtomicBool,
+    stop_wait: (Mutex<bool>, Condvar),
     half: AtomicBool,
     pause_us: AtomicU32,
     /// The newest picture, until the window takes it.
     next: Mutex<Option<Frame>>,
+}
+
+fn sleep_interruptible(s: &Shared, dur: Duration) {
+    let (lock, cv) = &s.stop_wait;
+    let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
+    if !*guard && !s.stop.load(Relaxed) {
+        let _ = cv.wait_timeout(guard, dur);
+    }
 }
 
 pub struct Capture {
@@ -100,6 +110,7 @@ impl Capture {
             hwnd,
             waker,
             stop: AtomicBool::new(false),
+            stop_wait: (Mutex::new(false), Condvar::new()),
             half: AtomicBool::new(false),
             pause_us: AtomicU32::new(16_666),
             next: Mutex::new(None),
@@ -117,11 +128,11 @@ impl Capture {
         self.shared.pause_us.store(pause.as_micros() as u32, Relaxed);
     }
     pub fn take(&self) -> Option<Frame> {
-        self.shared.next.lock().unwrap().take()
+        self.shared.next.lock().unwrap_or_else(|e| e.into_inner()).take()
     }
     /// Where the inside of the window starts on the desktop, in pixels, or is about to.
     pub fn origin(&self) -> (i32, i32) {
-        if let Some(aim) = *AIM.lock().unwrap() {
+        if let Some(aim) = *AIM.lock().unwrap_or_else(|e| e.into_inner()) {
             return aim;
         }
         let r = client(self.shared.hwnd);
@@ -133,6 +144,12 @@ impl Drop for Capture {
     fn drop(&mut self) {
         ACTIVE.store(0, Relaxed);
         self.shared.stop.store(true, Relaxed);
+        {
+            let (lock, cv) = &self.shared.stop_wait;
+            let mut stopped = lock.lock().unwrap_or_else(|e| e.into_inner());
+            *stopped = true;
+            cv.notify_all();
+        }
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
         }
@@ -192,7 +209,10 @@ fn run(s: &Shared) {
         let hidden = unsafe { !IsWindowVisible(window(s.hwnd)).as_bool() || IsIconic(window(s.hwnd)).as_bool() };
         if hidden {
             screens = Screens::default();
-            std::thread::sleep(Duration::from_millis(100));
+            pool.clear();
+            shown = None;
+            *s.next.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            sleep_interruptible(s, Duration::from_millis(100));
             continue;
         }
         let now = client(s.hwnd);
@@ -213,7 +233,7 @@ fn run(s: &Shared) {
             let Some(new) = screens.clip(wide).filter(|_| !screens.open.is_empty()) else {
                 // The lock screen and mode changes take the screens away for a while.
                 screens = Screens::default();
-                std::thread::sleep(Duration::from_millis(250));
+                sleep_interruptible(s, Duration::from_millis(250));
                 continue;
             };
             crop = new;
@@ -232,20 +252,30 @@ fn run(s: &Shared) {
             Ok(new) => dirty |= new,
             Err(_) => {
                 screens = Screens::default();
-                std::thread::sleep(RETRY);
+                sleep_interruptible(s, RETRY);
                 continue;
             }
         }
-        if !dirty || sent.is_some_and(|at| at.elapsed() < pause) || s.next.lock().unwrap().is_some() {
+        if !dirty
+            || sent.is_some_and(|at| at.elapsed() < pause)
+            || s.next.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+        {
             continue;
         }
         let step = if s.half.load(Relaxed) { 2 } else { 1 };
-        let (w, h) = ((crop.right - crop.left) as u32 / step, (crop.bottom - crop.top) as u32 / step);
+        let (w, h) = (
+            (crop.right - crop.left).max(0) as u32 / step,
+            (crop.bottom - crop.top).max(0) as u32 / step,
+        );
+        if w == 0 || h == 0 {
+            dirty = false;
+            continue;
+        }
         let mut pixels = spare(&mut pool, (w * h * 4) as usize);
         let out = Arc::get_mut(&mut pixels).expect("a buffer of its own");
         if screens.open.iter_mut().any(|s| s.read(crop, step, w, h, out).is_err()) {
             screens = Screens::default();
-            std::thread::sleep(RETRY);
+            sleep_interruptible(s, RETRY);
             continue;
         }
         pool.push(pixels.clone());
@@ -256,7 +286,8 @@ fn run(s: &Shared) {
             continue;
         }
         shown = Some((crop, step, pixels.clone()));
-        *s.next.lock().unwrap() = Some(Frame { x: crop.left, y: crop.top, w, h, step, pixels });
+        *s.next.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(Frame { x: crop.left, y: crop.top, w, h, step, pixels });
         s.waker.wake();
     }
 }

@@ -210,7 +210,7 @@ pub enum Submenu {
     Sleep,
     Snooze,
     Artists(Vec<ArtistRef>),
-    Pick(PickState),
+    Pick(Box<PickState>),
 }
 
 #[derive(Clone)]
@@ -621,7 +621,7 @@ impl Desk {
                     SubKind::Sleep => Submenu::Sleep,
                     SubKind::Snooze => Submenu::Snooze,
                     SubKind::Artists(a) => Submenu::Artists(a),
-                    SubKind::Pick(t) => Submenu::Pick(PickState::new(*t)),
+                    SubKind::Pick(t) => Submenu::Pick(Box::new(PickState::new(*t))),
                 };
                 let size = self.submenu_size(ctx, &sub);
                 self.v.submenu_pos = Self::submenu_pos(ctx, anchor, size);
