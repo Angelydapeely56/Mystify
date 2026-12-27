@@ -853,6 +853,7 @@ impl Desk {
             BarTool::Full if self.v.fullscreen => (Icon::ArrowsOut, "Leave full screen"),
             BarTool::Shuffle => (Self::shuffle_style_icon(self.shuffle_mode()), "Shuffle"),
             BarTool::Repeat if self.audio.repeat == RepeatMode::Track => (Icon::RepeatOne, "Repeat this song"),
+            BarTool::Like if !self.tool_active(tool) => (Icon::HeartOutline, "Liked"),
             _ => {
                 let (glyph, name, _) = tool.info();
                 (glyph, name)

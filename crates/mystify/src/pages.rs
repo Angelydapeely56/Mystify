@@ -2127,7 +2127,7 @@ impl Desk {
         }
         let c = if on { PINK.fade(0.86 + 0.14 * h) } else { muted_color().lerp(WHITE, h).fade(shown.max(h)) };
         let d = press(ui, &r);
-        ui.painter().icon(a.center(), 17. + h - d * 2., Icon::Heart, c);
+        ui.painter().icon(a.center(), 17. + h - d * 2., if on { Icon::Heart } else { Icon::HeartOutline }, c);
         if r.clicked() {
             self.like(ui.ctx, t)
         }
