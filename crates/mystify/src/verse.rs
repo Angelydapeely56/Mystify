@@ -318,7 +318,8 @@ impl Desk {
         };
         let found = self.readings(&song.uri, l);
         let show = [!self.extra.no_furigana, self.extra.lyric_latin];
-        let synced = l.sync_type != "UNSYNCED";
+        let synced = l.sync_type != "UNSYNCED"
+            && !(l.lines.len() >= 2 && l.lines.iter().all(|line| line.start_ms == l.lines[0].start_ms));
         let playing = self.audio.is_playing();
         let width = a.width().min(1380.);
         // Left aligned on the color of the cover, and what is sung stays white.

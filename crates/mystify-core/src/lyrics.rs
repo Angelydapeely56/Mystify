@@ -203,9 +203,13 @@ pub fn parse_openlyrics(bytes: &[u8]) -> Option<Lyrics> {
     })
 }
 
+fn has_real_line_timings(lines: &[LyricLine]) -> bool {
+    !(lines.len() >= 2 && lines.iter().all(|l| l.start_ms == lines[0].start_ms))
+}
+
 pub fn parse_lyrics(v: &Value) -> Option<Lyrics> {
     let l = v.get("lyrics")?;
-    let sync_type = l
+    let mut sync_type = l
         .get("syncType")
         .and_then(|s| s.as_str())
         .unwrap_or("UNSYNCED")
@@ -230,6 +234,13 @@ pub fn parse_lyrics(v: &Value) -> Option<Lyrics> {
                 words,
                 ..Default::default()
             });
+        }
+    }
+    if sync_type != "UNSYNCED" && !has_real_line_timings(&lines) {
+        sync_type = "UNSYNCED".into();
+        for line in &mut lines {
+            line.syllables.clear();
+            line.background_syllables.clear();
         }
     }
     Some(Lyrics {
@@ -575,9 +586,17 @@ pub fn parse_ttml(bytes: &[u8]) -> Option<Lyrics> {
         buf.clear();
     }
 
-    let synced = !lines.is_empty();
+    let mut synced = !lines.is_empty();
     if synced {
-        lines.sort_by_key(|l| l.start_ms);
+        if has_real_line_timings(&lines) {
+            lines.sort_by_key(|l| l.start_ms);
+        } else {
+            synced = false;
+            for line in &mut lines {
+                line.syllables.clear();
+                line.background_syllables.clear();
+            }
+        }
     } else {
         lines = plain;
     }
@@ -942,45 +961,177 @@ fn clean_search_artist(artist: &str) -> String {
     artist.trim().to_owned()
 }
 
+fn contains_phrase(haystack: &str, needle: &str) -> bool {
+    if haystack.is_empty() || needle.is_empty() {
+        return false;
+    }
+    if haystack == needle {
+        return true;
+    }
+    haystack.match_indices(needle).any(|(idx, _)| {
+        let left_ok = idx == 0 || haystack.as_bytes()[idx - 1] == b' ';
+        let end = idx + needle.len();
+        let right_ok = end == haystack.len() || haystack.as_bytes()[end] == b' ';
+        left_ok && right_ok
+    })
+}
+
+fn version_tags(raw: &str) -> Vec<&'static str> {
+    let norm = normalize_match_name(raw);
+    const TAGS: &[(&str, &str)] = &[
+        ("remix", "remix"),
+        ("mixed", "mixed"),
+        ("dj mix", "mixed"),
+        ("live", "live"),
+        ("acoustic", "acoustic"),
+        ("unplugged", "acoustic"),
+        ("instrumental", "instrumental"),
+        ("karaoke", "karaoke"),
+        ("sped up", "sped-up"),
+        ("speed up", "sped-up"),
+        ("nightcore", "sped-up"),
+        ("slowed", "slowed"),
+        ("chopped", "slowed"),
+        ("screwed", "slowed"),
+        ("demo", "demo"),
+        ("radio edit", "radio-edit"),
+        ("extended", "extended"),
+        ("acapella", "acapella"),
+        ("a cappella", "acapella"),
+        ("cover", "cover"),
+        ("tribute", "cover"),
+    ];
+    let mut out = Vec::new();
+    for &(phrase, tag) in TAGS {
+        if contains_phrase(&norm, phrase) && !out.contains(&tag) {
+            out.push(tag);
+        }
+    }
+    out
+}
+
+fn has_version_mismatch(wanted_title: &str, candidate_title: &str) -> bool {
+    version_tags(wanted_title) != version_tags(candidate_title)
+}
+
+fn titles_compatible(wanted_title: &str, candidate_title: &str) -> bool {
+    let want = normalize_match_name(&clean_search_title(wanted_title));
+    let got = normalize_match_name(&clean_search_title(candidate_title));
+    !want.is_empty() && want == got && !has_version_mismatch(wanted_title, candidate_title)
+}
+
+/// Splits a multi-artist credit string into normalized individual artist names
+/// (also keeping consecutive comma-joined pairs for names like "Tyler, The Creator").
+fn artist_names_set(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let full = normalize_match_name(raw);
+    if !full.is_empty() {
+        out.push(full);
+    }
+    let mut comma_parts: Vec<String> = Vec::new();
+    for comma_seg in raw.split([',', ';', '、']) {
+        let seg_norm = normalize_match_name(comma_seg);
+        if !seg_norm.is_empty() {
+            comma_parts.push(seg_norm);
+        }
+        // Further split on "&", "/", and featuring keywords.
+        let mut pieces = vec![comma_seg.to_owned()];
+        for sep in [" & ", " / ", " feat. ", " feat ", " ft. ", " ft ", " featuring ", " with ", " x ", " X "] {
+            let mut next = Vec::new();
+            for p in pieces {
+                let lower = p.to_ascii_lowercase();
+                let sep_lower = sep.to_ascii_lowercase();
+                let mut rest_p = p.as_str();
+                let mut rest_l = lower.as_str();
+                while let Some(idx) = rest_l.find(&sep_lower) {
+                    next.push(rest_p[..idx].to_owned());
+                    rest_p = &rest_p[idx + sep.len()..];
+                    rest_l = &rest_l[idx + sep_lower.len()..];
+                }
+                next.push(rest_p.to_owned());
+            }
+            pieces = next;
+        }
+        for p in pieces {
+            for sub in p.split(['&', '/']) {
+                let n = normalize_match_name(sub);
+                if !n.is_empty() && !out.contains(&n) {
+                    out.push(n);
+                }
+            }
+        }
+    }
+    for pair in comma_parts.windows(2) {
+        let joined = format!("{} {}", pair[0], pair[1]);
+        if !out.contains(&joined) {
+            out.push(joined);
+        }
+    }
+    out
+}
+
+fn artists_compatible(wanted_artist: &str, candidate_artist: &str) -> bool {
+    let want_set = artist_names_set(&clean_search_artist(wanted_artist));
+    if want_set.is_empty() {
+        return true;
+    }
+    let got_set = artist_names_set(candidate_artist);
+    if got_set.is_empty() {
+        return false;
+    }
+    want_set.iter().any(|w| got_set.iter().any(|g| g == w))
+}
+
+fn album_is_unwanted_variant(wanted_title: &str, wanted_album: &str, candidate_album: &str) -> bool {
+    if candidate_album.trim().is_empty() {
+        return false;
+    }
+    let cand_tags = version_tags(candidate_album);
+    let want_title_tags = version_tags(wanted_title);
+    let want_album_tags = version_tags(wanted_album);
+    for bad in ["mixed", "cover", "karaoke", "instrumental"] {
+        if cand_tags.contains(&bad)
+            && !want_title_tags.contains(&bad)
+            && !want_album_tags.contains(&bad)
+        {
+            return true;
+        }
+    }
+    false
+}
+
 /// Scores BiniLyrics search candidates by title, artist, duration delta, and timing quality.
+/// Strictly requires exact cleaned title match, exact artist match, no version/tribute/mixed
+/// mismatch, and duration within 5 seconds.
 fn pick_bini_lyrics<'a>(results: &'a [Value], title: &str, artist: &str, duration_ms: u64) -> Option<&'a Value> {
-    let want_title = normalize_match_name(&clean_search_title(title));
-    let want_artist = normalize_match_name(&clean_search_artist(artist));
     let want_sec = duration_ms as f64 / 1000.0;
     let mut best: Option<&Value> = None;
     let mut best_score = f64::NEG_INFINITY;
     for (i, hit) in results.iter().enumerate() {
         let Some(obj) = hit.as_object() else { continue };
-        let mut score = 0.0f64;
-        let name = normalize_match_name(&clean_search_title(
-            obj.get("track_name").and_then(Value::as_str).unwrap_or(""),
-        ));
-        if !want_title.is_empty() && name == want_title {
-            score += 4.0;
-        } else if !name.is_empty()
-            && !want_title.is_empty()
-            && (name.starts_with(&want_title) || want_title.starts_with(&name))
-        {
-            score += 2.0;
-        } else {
-            score -= 2.0;
+        let raw_name = obj.get("track_name").and_then(Value::as_str).unwrap_or("");
+        let raw_album = obj.get("album_name").and_then(Value::as_str).unwrap_or("");
+        if !titles_compatible(title, raw_name) {
+            continue;
         }
-        let by = normalize_match_name(obj.get("artist_name").and_then(Value::as_str).unwrap_or(""));
-        if !by.is_empty()
-            && !want_artist.is_empty()
-            && (by == want_artist || by.contains(&want_artist) || want_artist.contains(&by))
-        {
-            score += 2.0;
+        if album_is_unwanted_variant(title, "", raw_album) {
+            continue;
         }
+        let raw_artist = obj.get("artist_name").and_then(Value::as_str).unwrap_or("");
+        if !artists_compatible(artist, raw_artist) {
+            continue;
+        }
+        let mut score = 4.0f64;
         if duration_ms > 0 {
             if let Some(dur) = obj.get("duration").and_then(Value::as_f64) {
                 let diff = (dur - want_sec).abs();
-                if diff <= 2.0 {
+                if diff > 5.0 {
+                    continue;
+                }
+                if diff <= 1.5 {
                     score += 3.0;
-                } else if diff <= 5.0 {
-                    score += 1.0;
-                } else if diff > 15.0 {
-                    score -= 5.0;
+                } else if diff <= 3.0 {
+                    score += 1.5;
                 }
             }
         }
@@ -995,13 +1146,13 @@ fn pick_bini_lyrics<'a>(results: &'a [Value], title: &str, artist: &str, duratio
             Some("none") => -2.0,
             _ => 0.0,
         };
-        score -= i as f64 * 0.1;
+        score -= i as f64 * 0.05;
         if score > best_score {
             best_score = score;
             best = Some(hit);
         }
     }
-    (best_score > -1.0).then_some(best).flatten()
+    best
 }
 
 fn mark_rtl(l: &mut Lyrics) {
@@ -1096,13 +1247,109 @@ async fn load_binilyrics(api: &ApiClient, title: &str, artist: &str, duration_ms
     Some(l)
 }
 
+struct CommunityCandidate {
+    lyrics: Lyrics,
+    /// True when the provider returned matching track title + artist metadata
+    /// (or used an exact-match endpoint like LRCLIB `/api/get`).
+    /// Candidates without verified metadata are only accepted when cross-verified
+    /// against Spotify's official lyrics.
+    metadata_verified: bool,
+}
+
+fn parse_lyricsplus_duration_ms(meta: &serde_json::Map<String, Value>) -> Option<u64> {
+    if let Some(raw) = meta.get("totalDuration").and_then(Value::as_str) {
+        if let Some(ms) = parse_ttml_timestamp(raw) {
+            return Some(ms);
+        }
+    }
+    if let Some(dur) = meta.get("duration").and_then(Value::as_f64).filter(|d| d.is_finite() && *d > 0.0) {
+        return Some((if dur > 10_000.0 { dur } else { dur * 1000.0 }).round() as u64);
+    }
+    None
+}
+
+fn parse_lyricsplus_checked(
+    body: &Value,
+    wanted_title: &str,
+    wanted_artist: &str,
+    wanted_album: &str,
+    duration_ms: u64,
+) -> Option<CommunityCandidate> {
+    let mut has_title = false;
+    let mut has_artist = false;
+    if let Some(meta) = body.get("metadata").and_then(Value::as_object) {
+        if let Some(got_title) = meta.get("title").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            if !wanted_title.is_empty() && !titles_compatible(wanted_title, got_title) {
+                return None;
+            }
+            has_title = true;
+        }
+        if let Some(got_artist) = meta.get("artist").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            if !wanted_artist.is_empty() && !artists_compatible(wanted_artist, got_artist) {
+                return None;
+            }
+            has_artist = true;
+        }
+        if let Some(got_album) = meta.get("album").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            if album_is_unwanted_variant(wanted_title, wanted_album, got_album) {
+                return None;
+            }
+        }
+        if duration_ms > 0 {
+            if let Some(got_ms) = parse_lyricsplus_duration_ms(meta) {
+                if got_ms.abs_diff(duration_ms) > 5_000 {
+                    return None;
+                }
+            }
+        }
+    }
+    // Reject tracks whose lyrics extend far past the Spotify track's duration (different/longer song).
+    if duration_ms > 0 {
+        if let Some(raw) = body.get("lyrics").and_then(Value::as_array) {
+            let max_t = raw
+                .iter()
+                .filter_map(|item| item.get("time").and_then(Value::as_f64))
+                .filter(|t| t.is_finite() && *t >= 0.0)
+                .map(|t| t.round() as u64)
+                .max()
+                .unwrap_or(0);
+            if max_t > duration_ms + 8_000 {
+                return None;
+            }
+        }
+    }
+    let lyrics = parse_lyricsplus(body, duration_ms)?;
+    Some(CommunityCandidate {
+        lyrics,
+        metadata_verified: has_title && has_artist,
+    })
+}
+
+fn is_qq_credit_line(text: &str, start_ms: u64, end_ms: Option<u64>) -> bool {
+    let t = text.trim();
+    if start_ms > 2_000 {
+        return false;
+    }
+    let short_dur = end_ms.is_some_and(|e| e.saturating_sub(start_ms) <= 100);
+    if t.ends_with(':') || t.ends_with('：') {
+        return short_dur || start_ms <= 500;
+    }
+    short_dur && (t.contains("作词") || t.contains("作曲") || t.contains("编曲") || t.contains("制作人"))
+}
+
 fn parse_lyricsplus(body: &Value, duration_ms: u64) -> Option<Lyrics> {
     let raw = body.get("lyrics")?.as_array()?;
+    let static_type = body
+        .get("type")
+        .and_then(Value::as_str)
+        .is_some_and(|t| matches!(t.to_ascii_lowercase().as_str(), "static" | "none" | "plain" | "unsynced"));
     let mut lines = Vec::new();
     for item in raw {
         let Some(obj) = item.as_object() else { continue };
-        let Some(time_f) = obj.get("time").and_then(Value::as_f64).filter(|t| t.is_finite() && *t >= 0.0) else {
-            continue;
+        let time_f = match obj.get("time").and_then(Value::as_f64).filter(|t| t.is_finite() && *t >= 0.0) {
+            Some(t) => t,
+            None if static_type => 0.0,
+            None => continue,
         };
         let line_start = time_f.round() as u64;
         if duration_ms > 0 && line_start > duration_ms + 5000 {
@@ -1150,9 +1397,20 @@ fn parse_lyricsplus(body: &Value, duration_ms: u64) -> Option<Lyrics> {
         let lead_clean = lead_text.trim_end().to_owned();
         let bg_clean = bg_text.trim_end().to_owned();
         if !lead_clean.is_empty() {
+            let start_ms = lead_syls.first().map_or(line_start, |s| s.start_ms.min(line_start));
+            let end_ms = line_end.or_else(|| lead_syls.last().and_then(|s| s.end_ms));
+            if lines.len() < 3 && is_qq_credit_line(&lead_clean, start_ms, end_ms) {
+                continue;
+            }
+            if !lead_syls.windows(2).all(|w| w[0].start_ms <= w[1].start_ms) {
+                lead_syls.clear();
+            }
+            if !bg_syls.windows(2).all(|w| w[0].start_ms <= w[1].start_ms) {
+                bg_syls.clear();
+            }
             lines.push(LyricLine {
-                start_ms: lead_syls.first().map_or(line_start, |s| s.start_ms.min(line_start)),
-                end_ms: line_end.or_else(|| lead_syls.last().and_then(|s| s.end_ms)),
+                start_ms,
+                end_ms,
                 words: lead_clean,
                 syllables: lead_syls,
                 background_words: (!bg_clean.is_empty()).then_some(bg_clean),
@@ -1161,6 +1419,9 @@ fn parse_lyricsplus(body: &Value, duration_ms: u64) -> Option<Lyrics> {
                 translation: None,
             });
         } else if !bg_clean.is_empty() {
+            if !bg_syls.windows(2).all(|w| w[0].start_ms <= w[1].start_ms) {
+                bg_syls.clear();
+            }
             lines.push(LyricLine {
                 start_ms: bg_syls.first().map_or(line_start, |s| s.start_ms),
                 end_ms: bg_syls.last().and_then(|s| s.end_ms).or(line_end),
@@ -1173,7 +1434,7 @@ fn parse_lyricsplus(body: &Value, duration_ms: u64) -> Option<Lyrics> {
             });
         } else {
             let fallback = obj.get("text").and_then(Value::as_str).unwrap_or("").trim();
-            if !fallback.is_empty() {
+            if !fallback.is_empty() && !(lines.len() < 3 && is_qq_credit_line(fallback, line_start, line_end)) {
                 lines.push(LyricLine {
                     start_ms: line_start,
                     end_ms: line_end,
@@ -1190,9 +1451,17 @@ fn parse_lyricsplus(body: &Value, duration_ms: u64) -> Option<Lyrics> {
     if lines.is_empty() {
         return None;
     }
-    lines.sort_by_key(|l| l.start_ms);
+    let synced = !static_type && has_real_line_timings(&lines);
+    if synced {
+        lines.sort_by_key(|l| l.start_ms);
+    } else {
+        for line in &mut lines {
+            line.syllables.clear();
+            line.background_syllables.clear();
+        }
+    }
     let mut l = Lyrics {
-        sync_type: "LINE_SYNCED".into(),
+        sync_type: if synced { "LINE_SYNCED" } else { "UNSYNCED" }.into(),
         lines,
         provider: Some("lyricsplus".into()),
         provider_display_name: Some("LyricsPlus".into()),
@@ -1206,9 +1475,10 @@ async fn load_lyricsplus(
     api: &ApiClient,
     title: &str,
     artist: &str,
+    match_artists: &str,
     album: &str,
     duration_ms: u64,
-) -> Option<Lyrics> {
+) -> Option<CommunityCandidate> {
     let seconds = (duration_ms as f64 / 1000.).round().to_string();
     let mut query = vec![("title", title), ("artist", artist), ("duration", seconds.as_str())];
     if !album.is_empty() {
@@ -1220,7 +1490,7 @@ async fn load_lyricsplus(
         .await
         .ok()?;
     let body: Value = serde_json::from_slice(&bytes).ok()?;
-    parse_lyricsplus(&body, duration_ms)
+    parse_lyricsplus_checked(&body, title, match_artists, album, duration_ms)
 }
 
 async fn load_lrclib(
@@ -1229,7 +1499,7 @@ async fn load_lrclib(
     artist: &str,
     album: &str,
     duration_ms: u64,
-) -> Option<Lyrics> {
+) -> Option<CommunityCandidate> {
     let seconds = (duration_ms as f64 / 1000.).round().to_string();
     let query = [("track_name", title), ("artist_name", artist), ("album_name", album), ("duration", &seconds)];
     let url = reqwest::Url::parse_with_params("https://lrclib.net/api/get", query).ok()?;
@@ -1237,30 +1507,354 @@ async fn load_lrclib(
         .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
         .await
         .ok()?;
-    parse_lrclib(&serde_json::from_slice(&bytes).ok()?)
+    let lyrics = parse_lrclib(&serde_json::from_slice(&bytes).ok()?)?;
+    Some(CommunityCandidate {
+        lyrics,
+        metadata_verified: true,
+    })
 }
 
-async fn load_community_lyrics(
+fn strip_parens(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut depth = 0usize;
+    for ch in s.chars() {
+        match ch {
+            '(' | '[' | '（' | '【' => depth += 1,
+            ')' | ']' | '）' | '】' => depth = depth.saturating_sub(1),
+            _ if depth == 0 => out.push(ch),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn is_silent_lyric(words: &str) -> bool {
+    !words
+        .chars()
+        .any(|c| !c.is_whitespace() && !matches!(c, '♪' | '♫' | '♩' | '♬' | '•' | '·'))
+}
+
+fn lyric_tokens(text: &str) -> Vec<String> {
+    let norm = normalize_match_name(text);
+    if norm.is_empty() {
+        return Vec::new();
+    }
+    let mut tokens = Vec::new();
+    for word in norm.split_whitespace() {
+        if word.chars().any(|c| matches!(c, '\u{2e80}'..='\u{9fff}' | '\u{f900}'..='\u{faff}' | '\u{ac00}'..='\u{d7af}')) {
+            for ch in word.chars() {
+                tokens.push(ch.to_string());
+            }
+        } else {
+            tokens.push(word.to_owned());
+        }
+    }
+    tokens
+}
+
+fn token_overlap_ratio(a: &[String], b: &[String]) -> (f64, f64) {
+    if a.is_empty() || b.is_empty() {
+        return (0.0, 0.0);
+    }
+    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::with_capacity(b.len());
+    for tok in b {
+        *counts.entry(tok.as_str()).or_insert(0) += 1;
+    }
+    let mut matched = 0usize;
+    for tok in a {
+        if let Some(c) = counts.get_mut(tok.as_str()) {
+            if *c > 0 {
+                *c -= 1;
+                matched += 1;
+            }
+        }
+    }
+    (matched as f64 / a.len() as f64, matched as f64 / b.len() as f64)
+}
+
+fn lines_text_similar(sp_full: &str, sp_clean: &str, cand_full: &str, cand_clean: &str) -> bool {
+    if (!sp_full.is_empty() && sp_full == cand_full)
+        || (!sp_clean.is_empty() && sp_clean == cand_clean)
+        || (!sp_clean.is_empty() && sp_clean == cand_full)
+        || (!sp_full.is_empty() && sp_full == cand_clean)
+    {
+        return true;
+    }
+    let a = lyric_tokens(if sp_clean.is_empty() { sp_full } else { sp_clean });
+    let b = lyric_tokens(if cand_clean.is_empty() { cand_full } else { cand_clean });
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let (rec, prec) = token_overlap_ratio(&a, &b);
+    let dice = if rec + prec > 0.0 { 2.0 * rec * prec / (rec + prec) } else { 0.0 };
+    dice >= 0.72
+}
+
+#[derive(Clone, Copy, Debug)]
+struct SpotifyAlignment {
+    /// Median signed offset (`spotify_ms - candidate_ms`) to align the candidate's
+    /// master leading silence with Spotify's exact audio stream.
+    shift_ms: i64,
+    /// Median absolute residual error after applying `shift_ms`.
+    residual_ms: u64,
+}
+
+fn shift_lyrics(l: &mut Lyrics, shift_ms: i64) {
+    if shift_ms == 0 {
+        return;
+    }
+    let shift = |ms: &mut u64| *ms = ms.saturating_add_signed(shift_ms);
+    for line in &mut l.lines {
+        shift(&mut line.start_ms);
+        line.end_ms.iter_mut().for_each(shift);
+        line.end_ms = line.end_ms.filter(|&e| e > line.start_ms);
+        for cue in &mut line.syllables {
+            shift(&mut cue.start_ms);
+            cue.end_ms.iter_mut().for_each(shift);
+            cue.end_ms = cue.end_ms.filter(|&e| e > cue.start_ms);
+        }
+        for cue in &mut line.background_syllables {
+            shift(&mut cue.start_ms);
+            cue.end_ms.iter_mut().for_each(shift);
+            cue.end_ms = cue.end_ms.filter(|&e| e > cue.start_ms);
+        }
+    }
+}
+
+/// Checks whether a community lyrics candidate matches Spotify's official exact-track lyrics
+/// in both text and timestamps (across the whole song, including the final third and ending).
+/// Returns `Some(SpotifyAlignment)` when tightly aligned (up to a small constant master offset),
+/// or `None` if mismatched, jittery, or drifted.
+fn spotify_alignment(spotify: &Lyrics, candidate: &Lyrics) -> Option<SpotifyAlignment> {
+    if spotify.lines.is_empty() {
+        return Some(SpotifyAlignment { shift_ms: 0, residual_ms: 0 });
+    }
+    let sp_leads: Vec<(u64, String, String)> = spotify
+        .lines
+        .iter()
+        .filter(|l| !l.is_background && !is_silent_lyric(&l.words))
+        .map(|l| {
+            let full = normalize_match_name(&l.words);
+            let clean = normalize_match_name(&strip_parens(&l.words));
+            (l.start_ms, full, clean)
+        })
+        .filter(|(_, f, _)| !f.is_empty())
+        .collect();
+    let cand_leads: Vec<(u64, String, String)> = candidate
+        .lines
+        .iter()
+        .filter(|l| !l.is_background && !is_silent_lyric(&l.words))
+        .map(|l| {
+            let mut combined = l.words.clone();
+            if let Some(bg) = l.background_words.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                combined.push(' ');
+                combined.push_str(bg);
+            }
+            let full = normalize_match_name(&combined);
+            let clean = normalize_match_name(&strip_parens(&l.words));
+            (l.start_ms, full, clean)
+        })
+        .filter(|(_, f, _)| !f.is_empty())
+        .collect();
+
+    if sp_leads.is_empty() {
+        return Some(SpotifyAlignment { shift_ms: 0, residual_ms: 0 });
+    }
+    if cand_leads.is_empty() {
+        return None;
+    }
+
+    let sp_tokens: Vec<String> = sp_leads.iter().flat_map(|(_, f, _)| lyric_tokens(f)).collect();
+    let cand_tokens: Vec<String> = cand_leads.iter().flat_map(|(_, f, _)| lyric_tokens(f)).collect();
+    let (recall, prec) = token_overlap_ratio(&sp_tokens, &cand_tokens);
+    if recall < 0.55 || prec < 0.50 {
+        return None;
+    }
+
+    if spotify.sync_type == "UNSYNCED" || candidate.sync_type == "UNSYNCED" || sp_leads.len() < 3 {
+        return Some(SpotifyAlignment { shift_ms: 0, residual_ms: 0 });
+    }
+
+    let n = sp_leads.len().min(300);
+    let m = cand_leads.len().min(300);
+    let mut dp = vec![vec![0u16; m + 1]; n + 1];
+    for i in (0..n).rev() {
+        for j in (0..m).rev() {
+            let skip = dp[i + 1][j].max(dp[i][j + 1]);
+            let take = if lines_text_similar(&sp_leads[i].1, &sp_leads[i].2, &cand_leads[j].1, &cand_leads[j].2) {
+                dp[i + 1][j + 1] + 1
+            } else {
+                0
+            };
+            dp[i][j] = skip.max(take);
+        }
+    }
+
+    let mut pairs: Vec<(u64, u64)> = Vec::new();
+    let (mut i, mut j) = (0usize, 0usize);
+    while i < n && j < m {
+        if lines_text_similar(&sp_leads[i].1, &sp_leads[i].2, &cand_leads[j].1, &cand_leads[j].2)
+            && dp[i][j] == dp[i + 1][j + 1] + 1
+        {
+            let mut best_j = j;
+            let mut best_diff = sp_leads[i].0.abs_diff(cand_leads[j].0);
+            let mut k = j + 1;
+            while k < m && dp[i][k] == dp[i][j] {
+                if lines_text_similar(&sp_leads[i].1, &sp_leads[i].2, &cand_leads[k].1, &cand_leads[k].2)
+                    && dp[i][k] == dp[i + 1][k + 1] + 1
+                {
+                    let d = sp_leads[i].0.abs_diff(cand_leads[k].0);
+                    if d < best_diff {
+                        best_diff = d;
+                        best_j = k;
+                    }
+                }
+                k += 1;
+            }
+            pairs.push((sp_leads[i].0, cand_leads[best_j].0));
+            i += 1;
+            j = best_j + 1;
+        } else if dp[i + 1][j] >= dp[i][j + 1] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+
+    let min_anchors = (n * 3 / 10).max(3).min(n);
+    if pairs.len() < min_anchors {
+        return None;
+    }
+
+    // Compute median signed master offset (Spotify - candidate).
+    let mut deltas: Vec<i64> = pairs.iter().map(|&(s, c)| s as i64 - c as i64).collect();
+    deltas.sort_unstable();
+    let shift_ms = deltas[deltas.len() / 2];
+    if shift_ms.abs() > 2_500 {
+        return None;
+    }
+
+    // Check residual consistency after aligning any constant master offset
+    // (allowing Musixmatch's natural ~200-500ms human-tap variance while still
+    // rejecting drifted, AI-mangled, or wrong-edit timings).
+    let mut residuals: Vec<u64> = pairs
+        .iter()
+        .map(|&(s, c)| s.abs_diff(c.saturating_add_signed(shift_ms)))
+        .collect();
+    residuals.sort_unstable();
+    let res_median = residuals[residuals.len() / 2];
+    let res_p80 = residuals[(residuals.len() * 4 / 5).min(residuals.len() - 1)];
+    if res_median > 600 || res_p80 > 1_100 {
+        return None;
+    }
+
+    // Guard the final third and ending against gradual drift or shortened edits.
+    let tail_start = (pairs.len() * 2 / 3).min(pairs.len().saturating_sub(2));
+    let mut tail_res: Vec<u64> = pairs[tail_start..]
+        .iter()
+        .map(|&(s, c)| s.abs_diff(c.saturating_add_signed(shift_ms)))
+        .collect();
+    tail_res.sort_unstable();
+    let tail_median = tail_res[tail_res.len() / 2];
+    let last_res = pairs
+        .last()
+        .map_or(0, |&(s, c)| s.abs_diff(c.saturating_add_signed(shift_ms)));
+    if tail_median > 650 || last_res > 1_400 {
+        return None;
+    }
+
+    let sp_end = sp_leads.last().map_or(0, |l| l.0);
+    let cand_end = cand_leads.last().map_or(0, |l| l.0).saturating_add_signed(shift_ms);
+    if cand_end + 3_500 < sp_end || cand_end > sp_end + 5_000 {
+        return None;
+    }
+
+    Some(SpotifyAlignment {
+        shift_ms,
+        residual_ms: res_median,
+    })
+}
+
+fn pick_best_lyrics(
+    spotify: Result<Lyrics, SpotifyError>,
+    candidates: Vec<CommunityCandidate>,
+) -> Result<Lyrics, SpotifyError> {
+    match spotify {
+        Ok(sp) => {
+            let sp_prec = precision(&sp);
+            let mut best: Option<(u8, SpotifyAlignment, Lyrics)> = None;
+            for cand in candidates {
+                let p = precision(&cand.lyrics);
+                if p <= sp_prec {
+                    continue;
+                }
+                let Some(align) = spotify_alignment(&sp, &cand.lyrics) else {
+                    continue;
+                };
+                let better = best.as_ref().is_none_or(|(bp, ba, _)| {
+                    p > *bp
+                        || (p == *bp
+                            && (align.residual_ms, align.shift_ms.unsigned_abs())
+                                < (ba.residual_ms, ba.shift_ms.unsigned_abs()))
+                });
+                if better {
+                    best = Some((p, align, cand.lyrics));
+                }
+            }
+            Ok(match best {
+                Some((_, align, mut c)) => {
+                    // Only shift when there is a real master leading-silence difference (>700ms);
+                    // smaller offsets are typically Musixmatch's human tap latency (~200-450ms)
+                    // and shouldn't delay crisp waveform-aligned word timings.
+                    if align.shift_ms.abs() > 700 {
+                        shift_lyrics(&mut c, align.shift_ms);
+                    }
+                    c
+                }
+                None => sp,
+            })
+        }
+        Err(err) => candidates
+            .into_iter()
+            .filter(|c| c.metadata_verified)
+            .map(|c| c.lyrics)
+            .max_by_key(precision)
+            .ok_or(err),
+    }
+}
+
+async fn fetch_community_into(
     api: &ApiClient,
     track_uri: &str,
-    track_hint: Option<&crate::catalog::Track>,
-) -> Option<Lyrics> {
-    let owned_track;
+    track_hint: Option<crate::catalog::Track>,
+    tx: tokio::sync::mpsc::UnboundedSender<CommunityCandidate>,
+) {
     let t = match track_hint.filter(|t| !t.title.trim().is_empty() && !t.artist_names.trim().is_empty()) {
         Some(hint) => hint,
-        None => {
-            owned_track = load_track(&Pathfinder::new(api.clone()), track_uri).await.ok()?;
-            &owned_track
-        }
+        None => match load_track(&Pathfinder::new(api.clone()), track_uri).await {
+            Ok(track) => track,
+            Err(_) => return,
+        },
     };
     let artist = t.artists.first().map_or(&t.artist_names, |a| &a.name);
+    let match_artists = if !t.artist_names.trim().is_empty() {
+        t.artist_names.as_str()
+    } else {
+        artist
+    };
     let album = t.album.as_ref().map_or("", |a| &a.name);
-    let lp = load_lyricsplus(api, &t.title, artist, album, t.duration_ms);
-    let bini = load_binilyrics(api, &t.title, artist, t.duration_ms);
+    let lp = load_lyricsplus(api, &t.title, artist, match_artists, album, t.duration_ms);
+    let bini = async {
+        load_binilyrics(api, &t.title, match_artists, t.duration_ms)
+            .await
+            .map(|lyrics| CommunityCandidate {
+                lyrics,
+                metadata_verified: true,
+            })
+    };
     let lrc = load_lrclib(api, &t.title, artist, album, t.duration_ms);
     tokio::pin!(lp, bini, lrc);
     let (mut lp_done, mut bini_done, mut lrc_done) = (false, false, false);
-    let mut best: Option<Lyrics> = None;
     let deadline = tokio::time::sleep(Duration::from_secs(4));
     tokio::pin!(deadline);
     while !(lp_done && bini_done && lrc_done) {
@@ -1271,16 +1865,11 @@ async fn load_community_lyrics(
             _ = &mut deadline => break,
         };
         if let Some(c) = cand {
-            let p = precision(&c);
-            if best.as_ref().is_none_or(|cur| p > precision(cur)) {
-                best = Some(c);
-                if p == 4 {
-                    break;
-                }
+            if tx.send(c).is_err() {
+                break;
             }
         }
     }
-    best
 }
 
 fn has_supporting_vocals(l: &Lyrics) -> bool {
@@ -1309,7 +1898,8 @@ fn precision(l: &Lyrics) -> u8 {
     }
 }
 
-/// Loads the lyrics of a track (`spotify:track:<id>`) from whoever has them timed more closely.
+/// Loads the lyrics of a track (`spotify:track:<id>`) from whoever has them timed more closely
+/// while staying aligned with Spotify's official lyrics when available.
 pub async fn load_lyrics(api: &ApiClient, track_uri: &str) -> Result<Lyrics, SpotifyError> {
     load_lyrics_with_track(api, track_uri, None).await
 }
@@ -1320,35 +1910,63 @@ pub async fn load_lyrics_with_track(
     track_uri: &str,
     track_hint: Option<&crate::catalog::Track>,
 ) -> Result<Lyrics, SpotifyError> {
-    let (spotify, community) = (
-        load_spotify(api, track_uri),
-        load_community_lyrics(api, track_uri, track_hint),
-    );
-    tokio::pin!(spotify, community);
-    let (spotify, early) = tokio::select! {
-        spotify = &mut spotify => (spotify, None),
-        community = &mut community => (spotify.await, Some(community)),
-    };
-    let spotify_prec = spotify.as_ref().map(precision).unwrap_or(0);
-    let community = match early {
-        Some(community) => community,
-        None if spotify_prec >= 4 => None,
-        None => {
-            let wait = if spotify.is_err() {
-                COMMUNITY_WAIT[2]
-            } else if spotify_prec >= 3 {
-                COMMUNITY_WAIT[0]
-            } else {
-                COMMUNITY_WAIT[1]
-            };
-            tokio::time::timeout(wait, community).await.ok().flatten()
-        }
-    };
-    match (spotify, community) {
-        (Ok(a), Some(b)) => Ok(if precision(&b) > precision(&a) { b } else { a }),
-        (Err(_), Some(b)) => Ok(b),
-        (spotify, None) => spotify,
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+    let api_bg = api.clone();
+    let uri_bg = track_uri.to_owned();
+    let hint_bg = track_hint.cloned();
+    let community_task = tokio::spawn(async move {
+        fetch_community_into(&api_bg, &uri_bg, hint_bg, tx).await;
+    });
+
+    let spotify = load_spotify(api, track_uri).await;
+    let mut candidates = Vec::new();
+    while let Ok(c) = rx.try_recv() {
+        candidates.push(c);
     }
+
+    let spotify_prec = spotify.as_ref().map(precision).unwrap_or(0);
+    let already_have_max = match &spotify {
+        Ok(sp) => candidates
+            .iter()
+            .any(|c| precision(&c.lyrics) == 4 && spotify_alignment(sp, &c.lyrics).is_some()),
+        Err(_) => candidates
+            .iter()
+            .any(|c| c.metadata_verified && precision(&c.lyrics) == 4),
+    };
+
+    if spotify_prec < 4 && !already_have_max {
+        let wait = if spotify.is_err() {
+            COMMUNITY_WAIT[2]
+        } else if spotify_prec >= 3 {
+            COMMUNITY_WAIT[0]
+        } else {
+            COMMUNITY_WAIT[1]
+        };
+        let deadline = tokio::time::sleep(wait);
+        tokio::pin!(deadline);
+        loop {
+            tokio::select! {
+                maybe = rx.recv() => match maybe {
+                    Some(c) => {
+                        let is_max = precision(&c.lyrics) == 4
+                            && match &spotify {
+                                Ok(sp) => spotify_alignment(sp, &c.lyrics).is_some(),
+                                Err(_) => c.metadata_verified,
+                            };
+                        candidates.push(c);
+                        if is_max {
+                            break;
+                        }
+                    }
+                    None => break,
+                },
+                _ = &mut deadline => break,
+            }
+        }
+    }
+
+    community_task.abort();
+    pick_best_lyrics(spotify, candidates)
 }
 
 async fn load_spotify(api: &ApiClient, track_uri: &str) -> Result<Lyrics, SpotifyError> {
@@ -1666,5 +2284,262 @@ mod tests {
         assert!(!ok("https://[::1]/secret"));
         assert!(!ok("https://localhost/secret"));
         assert!(!ok("https://printer.local/status"));
+    }
+
+    #[test]
+    fn rejects_nightmare_by_randy_alice_cooper_false_match() {
+        // Exact real-world false positive from LyricsPlus/lrc.red for "Nightmare" by "Randy" (4:05).
+        let lp_false_hit = json!({
+            "type": "Line",
+            "metadata": {
+                "source": "lrc.red",
+                "title": "Welcome to My Nightmare",
+                "artist": "B. Kulick, P. Soussan, P. Taylor, Randy Castillo",
+                "album": "Humanary Stew: A Tribute to Alice Cooper",
+                "totalDuration": "4:44.100"
+            },
+            "lyrics": [
+                {"time": 17570, "duration": 3000, "text": "Welcome to my nightmare"},
+                {"time": 21420, "duration": 3000, "text": "I think you're gonna like it"}
+            ]
+        });
+        assert!(parse_lyricsplus_checked(&lp_false_hit, "Nightmare", "Randy", "", 245_000).is_none());
+
+        // Exact real-world BiniLyrics results for "Nightmare" by "Randy" (4:05) must all be rejected.
+        let bini_results = vec![
+            json!({"album_name": "Humanary Stew: A Tribute to Alice Cooper", "artist_name": "B. Kulick, P. Soussan, P. Taylor, Randy Castillo", "duration": 311, "timing_type": "line", "track_name": "Welcome to My Nightmare", "lyricsUrl": "https://a"}),
+            json!({"album_name": "holloween - EP", "artist_name": "Randy Provolone", "duration": 156, "timing_type": "line", "track_name": "nightmare", "lyricsUrl": "https://b"}),
+            json!({"album_name": "Nightmare - Single", "artist_name": "Randy Fenrir", "duration": 221, "timing_type": "none", "track_name": "Nightmare", "lyricsUrl": "https://c"}),
+            json!({"album_name": "Randy Cool", "artist_name": "Randy Cool", "duration": 247, "timing_type": "none", "track_name": "Lexucao", "lyricsUrl": "https://d"}),
+        ];
+        assert!(pick_bini_lyrics(&bini_results, "Nightmare", "Randy", 245_000).is_none());
+
+        // Multi-artist & comma-in-artist-name matches must still work.
+        assert!(artists_compatible("Kanye West", "¥$, Kanye West, Ty Dolla $ign"));
+        assert!(artists_compatible("¥$, Kanye West, Ty Dolla $ign", "Kanye West"));
+        assert!(artists_compatible("Tyler, The Creator", "Tyler, The Creator, Kali Uchis"));
+        assert!(!artists_compatible("Randy", "Randy Castillo"));
+        assert!(!artists_compatible("Randy", "Randy Provolone"));
+        assert!(!titles_compatible("Nightmare", "Welcome to My Nightmare"));
+        assert!(titles_compatible("FE!N", "FE!N (feat. Playboi Carti)"));
+    }
+
+    #[test]
+    fn bini_scorer_rejects_wrong_artist_duration_and_remixes() {
+        let wrong_song = vec![json!({
+            "track_name": "Completely Different",
+            "artist_name": "Other Artist",
+            "duration": 180,
+            "timing_type": "word",
+            "lyricsUrl": "https://a"
+        })];
+        assert!(pick_bini_lyrics(&wrong_song, "My Track", "My Artist", 180_000).is_none());
+
+        let wrong_dur = vec![json!({
+            "track_name": "Intro",
+            "artist_name": "Kanye West",
+            "duration": 19,
+            "timing_type": "word",
+            "lyricsUrl": "https://b"
+        })];
+        assert!(pick_bini_lyrics(&wrong_dur, "Intro", "Kanye West", 90_000).is_none());
+
+        let remix_and_mixed = vec![
+            json!({"track_name": "Blinding Lights (Mixed)", "artist_name": "The Weeknd", "duration": 200, "timing_type": "word", "lyricsUrl": "https://mixed"}),
+            json!({"track_name": "Blinding Lights (Major Lazer Remix)", "artist_name": "The Weeknd", "duration": 199, "timing_type": "word", "lyricsUrl": "https://remix"}),
+        ];
+        assert!(pick_bini_lyrics(&remix_and_mixed, "Blinding Lights", "The Weeknd", 200_000).is_none());
+    }
+
+    #[test]
+    fn lyricsplus_checked_rejects_mismatched_metadata_and_strips_credits() {
+        let wrong = json!({
+            "metadata": { "title": "Other Song", "artist": "Someone Else" },
+            "lyrics": [{ "time": 1000, "duration": 2000, "text": "Hello" }]
+        });
+        assert!(parse_lyricsplus_checked(&wrong, "Real Song", "Real Artist", "", 180_000).is_none());
+
+        let qq = json!({
+            "metadata": { "source": "QQ Music" },
+            "lyrics": [
+                { "time": 120, "duration": 25, "text": "Artist：" },
+                { "time": 200, "duration": 30, "text": "作词：Writer" },
+                { "time": 5000, "duration": 2000, "text": "Real first line" }
+            ]
+        });
+        let parsed = parse_lyricsplus_checked(&qq, "Real Song", "Artist", "", 180_000).unwrap();
+        assert!(!parsed.metadata_verified);
+        assert_eq!(parsed.lyrics.lines.len(), 1);
+        assert_eq!(parsed.lyrics.lines[0].words, "Real first line");
+    }
+
+    fn mk_lyrics(provider: &str, lines: &[(&str, u64, bool, Option<&str>)]) -> Lyrics {
+        Lyrics {
+            sync_type: "LINE_SYNCED".into(),
+            provider: Some(provider.into()),
+            lines: lines
+                .iter()
+                .map(|&(words, start_ms, with_syl, bg)| LyricLine {
+                    start_ms,
+                    end_ms: Some(start_ms + 2000),
+                    words: words.into(),
+                    syllables: if with_syl {
+                        vec![Syllable { start: 0, start_ms, end_ms: Some(start_ms + 500) }]
+                    } else {
+                        Vec::new()
+                    },
+                    background_words: bg.map(str::to_owned),
+                    ..Default::default()
+                })
+                .collect(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn pick_best_lyrics_rejects_wrong_song_tail_drift_and_unverified_fallback() {
+        let spotify = mk_lyrics(
+            "musixmatch",
+            &[
+                ("First line of the song", 10_000, false, None),
+                ("Second line right here", 20_000, false, None),
+                ("Third line in the middle", 60_000, false, None),
+                ("Fourth line near the end", 120_000, false, None),
+                ("Final line of the song (yeah)", 170_000, false, None),
+            ],
+        );
+
+        let drifted_tail = CommunityCandidate {
+            metadata_verified: true,
+            lyrics: mk_lyrics(
+                "lyricsplus",
+                &[
+                    ("First line of the song", 10_100, true, None),
+                    ("Second line right here", 20_400, true, None),
+                    ("Third line in the middle", 58_000, true, None),
+                    ("Fourth line near the end", 112_000, true, None),
+                    ("Final line of the song", 155_000, true, Some("(yeah)")),
+                ],
+            ),
+        };
+        let picked = pick_best_lyrics(Ok(spotify.clone()), vec![drifted_tail]).unwrap();
+        assert_eq!(picked.provider.as_deref(), Some("musixmatch"));
+
+        let aligned = CommunityCandidate {
+            metadata_verified: false,
+            lyrics: mk_lyrics(
+                "lyricsplus",
+                &[
+                    ("First line of the song", 10_150, true, None),
+                    ("Second line right here", 20_100, true, None),
+                    ("Third line in the middle", 59_800, true, None),
+                    ("Fourth line near the end", 120_200, true, None),
+                    ("Final line of the song", 170_100, true, Some("(yeah)")),
+                ],
+            ),
+        };
+        // Unverified candidate IS allowed when Spotify cross-verification confirms it matches.
+        let picked = pick_best_lyrics(Ok(spotify), vec![aligned]).unwrap();
+        assert_eq!(picked.provider.as_deref(), Some("lyricsplus"));
+
+        // When Spotify has NO lyrics, unverified empty-metadata candidates are rejected.
+        let unverified = CommunityCandidate {
+            metadata_verified: false,
+            lyrics: mk_lyrics("lyricsplus", &[("Some unverified song", 10_000, true, None)]),
+        };
+        let err = SpotifyError::Status { status: 404, body: "not found".into() };
+        assert!(pick_best_lyrics(Err(err), vec![unverified]).is_err());
+    }
+
+    #[test]
+    fn static_and_all_zero_lyrics_stay_unsynced_instead_of_jumping_to_end() {
+        // LyricsPlus Static response with time=0 on every line (e.g. Stormbringer by Ostrogoth).
+        let lp_static = json!({
+            "type": "Static",
+            "metadata": { "source": "lrc.red", "title": "Stormbringer", "artist": "Ostrogoth" },
+            "lyrics": [
+                {"time": 0, "duration": 0, "text": "Stormbringer"},
+                {"time": 0, "duration": 0, "text": "You're such a stormbringer"},
+                {"time": 0, "duration": 0, "text": "Your suspicion!"}
+            ]
+        });
+        let cand = parse_lyricsplus_checked(&lp_static, "Stormbringer", "Ostrogoth", "", 275_000).unwrap();
+        assert_eq!(cand.lyrics.sync_type, "UNSYNCED");
+        assert_eq!(precision(&cand.lyrics), 1);
+
+        // Even if type is omitted or says "Line", all-zero timestamps must stay UNSYNCED.
+        let lp_zero = json!({
+            "type": "Line",
+            "lyrics": [
+                {"time": 0, "duration": 0, "text": "Line 1"},
+                {"time": 0, "duration": 0, "text": "Line 2"}
+            ]
+        });
+        let l = parse_lyricsplus(&lp_zero, 200_000).unwrap();
+        assert_eq!(l.sync_type, "UNSYNCED");
+        assert_eq!(precision(&l), 1);
+
+        // Spotify/Musixmatch returning LINE_SYNCED with all startTimeMs=0 must also normalize to UNSYNCED.
+        let sp_zero = json!({"lyrics": {
+            "syncType": "LINE_SYNCED",
+            "lines": [
+                {"startTimeMs": "0", "words": "First"},
+                {"startTimeMs": "0", "words": "Last"}
+            ]
+        }});
+        let sp = parse_lyrics(&sp_zero).unwrap();
+        assert_eq!(sp.sync_type, "UNSYNCED");
+        assert_eq!(precision(&sp), 1);
+    }
+
+    #[test]
+    fn auto_aligns_constant_master_offset_and_rejects_jittery_sync() {
+        let spotify = mk_lyrics(
+            "musixmatch",
+            &[
+                ("First line of the song", 10_000, false, None),
+                ("Second line right here", 20_000, false, None),
+                ("Third line in the middle", 60_000, false, None),
+                ("Fourth line near the end", 120_000, false, None),
+                ("Final line of the song", 170_000, false, None),
+            ],
+        );
+
+        // Consistently 900ms early (different Apple Music master leading silence) -> auto-shifted +900ms.
+        let early_master = CommunityCandidate {
+            metadata_verified: true,
+            lyrics: mk_lyrics(
+                "lyricsplus",
+                &[
+                    ("First line of the song", 9_100, true, None),
+                    ("Second line right here", 19_120, true, None),
+                    ("Third line in the middle", 59_080, true, None),
+                    ("Fourth line near the end", 119_100, true, None),
+                    ("Final line of the song", 169_100, true, None),
+                ],
+            ),
+        };
+        let picked = pick_best_lyrics(Ok(spotify.clone()), vec![early_master]).unwrap();
+        assert_eq!(picked.provider.as_deref(), Some("lyricsplus"));
+        assert_eq!(picked.lines[0].start_ms, 10_000);
+        assert_eq!(picked.lines[0].syllables[0].start_ms, 10_000);
+        assert_eq!(picked.lines[4].start_ms, 170_000);
+
+        // Jittery AI-aligned source (alternating early and late) -> rejected, keeps Spotify.
+        let jittery = CommunityCandidate {
+            metadata_verified: true,
+            lyrics: mk_lyrics(
+                "binilyrics",
+                &[
+                    ("First line of the song", 9_100, true, None),
+                    ("Second line right here", 20_900, true, None),
+                    ("Third line in the middle", 59_000, true, None),
+                    ("Fourth line near the end", 121_000, true, None),
+                    ("Final line of the song", 169_000, true, None),
+                ],
+            ),
+        };
+        let picked = pick_best_lyrics(Ok(spotify), vec![jittery]).unwrap();
+        assert_eq!(picked.provider.as_deref(), Some("musixmatch"));
     }
 }
