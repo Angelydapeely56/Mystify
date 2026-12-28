@@ -10,6 +10,7 @@
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%2F%2011-3787e5?style=flat-square)](#getting-started)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square)](#build-from-source)
 [![MIT license](https://img.shields.io/badge/license-MIT-48c6a9?style=flat-square)](LICENSE)
+[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
 [**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-092) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
@@ -40,9 +41,9 @@ Everything you expect from a daily music player lives in one native window: your
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
-> **Support development:** Mystify is free and open-source, and every feature stays free for everyone. If you use Mystify daily and want to help support development, you can leave a voluntary tip on Ko-fi:
+> **Support development:** Mystify is free and open-source, and every feature stays free for everyone. If you use Mystify daily and want to help support development, you can sponsor on GitHub or leave a voluntary tip on Ko-fi:
 >
-> [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
+> [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor%20on-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky) [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
 ---
 
