@@ -35,6 +35,26 @@ impl Desk {
                 self.v.history_loading = false;
                 self.v.history_at = ctx.time;
             }
+            Event::HistoryArt(requested, items) => {
+                let mut got_any = false;
+                let mut received = HashSet::with_capacity(items.len());
+                for (uri, art) in items {
+                    if !art.sources.is_empty() {
+                        received.insert(uri.clone());
+                        self.v.listening.art_requested.remove(&uri);
+                        self.v.listening.insert_art(uri, art);
+                        got_any = true;
+                    }
+                }
+                for uri in requested {
+                    if !received.contains(&uri) {
+                        self.v.listening.mark_art_retry(uri, ctx.time + 60., ctx.time);
+                    }
+                }
+                if got_any {
+                    ctx.request_repaint();
+                }
+            }
             Event::Changed(result) => self.finish_change(ctx, result),
             Event::Picked(Some(path)) => self.add_folder(path),
             Event::Picked(None) => (),
@@ -49,6 +69,35 @@ impl Desk {
                 self.v.artist_years.insert(uri, year);
             }
             Event::Radio(label, context, request, result) => self.radio_loaded(ctx, &label, &context, request, result),
+            Event::PlaylistRecommendations(uri, seq, result) => {
+                let blocked: HashSet<String> = self.extra.blocked_artists.iter().cloned().collect();
+                let existing: HashSet<String> = self
+                    .pages
+                    .get(&Route::item(&uri))
+                    .and_then(|p| match p.as_ref() {
+                        Page::List(l) => Some(l.tracks.iter().map(|t| t.uri.clone()).collect()),
+                        _ => None,
+                    })
+                    .unwrap_or_default();
+                let existing_refs: HashSet<&str> = existing.iter().map(String::as_str).collect();
+                if let Some(entry) = self.v.playlist_recs.get_mut(&uri) {
+                    if entry.seq == seq {
+                        entry.loading = false;
+                        match result {
+                            Ok(tracks) => {
+                                entry.ingest(tracks, &existing_refs, |t| {
+                                    t.artists.iter().any(|a| !a.uri.is_empty() && blocked.contains(&a.uri))
+                                });
+                                entry.failed = entry.shown.is_empty();
+                            }
+                            Err(()) => {
+                                entry.failed = entry.shown.is_empty();
+                            }
+                        }
+                        ctx.request_repaint();
+                    }
+                }
+            }
             Event::Discover(request, result) => self.discover_loaded(ctx, request, result),
             Event::LibraryFolder(folder, request, result) => self.folder_loaded(ctx, &folder, request, result),
             Event::Readings(uri, found) => {

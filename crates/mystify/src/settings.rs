@@ -667,30 +667,6 @@ impl Desk {
                 if this.extra.auto_hide_sidebar {
                     setting_hint(ui, tr("Hides the left sidebar until you move the pointer to the left edge of the window."));
                 }
-                let cols = this.extra.track_columns;
-                let visible = cols.visible_count();
-                let col_state = if visible == 4 { tr("All").to_string() } else { format!("{visible}/4") };
-                if this.fold(ui, "track-columns", tr("Track list columns"), &col_state) {
-                    this.fold_body(ui, |this, ui| {
-                        if this.setting_switch(ui, tr("Album"), !this.extra.track_columns.hide_album) {
-                            this.extra.track_columns.hide_album ^= true;
-                            this.save();
-                        }
-                        if this.setting_switch(ui, tr("Date added"), !this.extra.track_columns.hide_added) {
-                            this.extra.track_columns.hide_added ^= true;
-                            this.save();
-                        }
-                        if this.setting_switch(ui, tr("Plays"), !this.extra.track_columns.hide_plays) {
-                            this.extra.track_columns.hide_plays ^= true;
-                            this.save();
-                        }
-                        if this.setting_switch(ui, tr("Time"), !this.extra.track_columns.hide_time) {
-                            this.extra.track_columns.hide_time ^= true;
-                            this.save();
-                        }
-                        setting_hint(ui, tr("Title and artist are always shown. Optional columns hide automatically when the window is narrow."));
-                    });
-                }
                 if this.setting_switch(ui, tr("Canvas in Now Playing"), this.extra.canvas) {
                     this.extra.canvas ^= true;
                     this.save()

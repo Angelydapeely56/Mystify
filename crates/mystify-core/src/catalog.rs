@@ -4134,6 +4134,36 @@ pub async fn load_tracks(api: &ApiClient, uris: &[String]) -> Vec<Track> {
     fetch_tracks_concurrent(api, uris).await
 }
 
+/// Fetches only an artist's avatar images without paging their discography.
+pub async fn load_artist_art(pf: &Pathfinder, uri: &str) -> Option<ImageSet> {
+    let v = pf.artist_overview(uri).await.ok()?;
+    let avatar = v.pointer("/data/artistUnion/visuals/avatarImage")?;
+    let art = image_set_from_sources(avatar);
+    (!art.sources.is_empty()).then_some(art)
+}
+
+/// Fetches only a playlist's cover artwork using a single-item metadata query.
+pub async fn load_playlist_art(pf: &Pathfinder, uri: &str) -> Option<ImageSet> {
+    let v = pf
+        .web(
+            "fetchPlaylist",
+            serde_json::json!({
+                "uri": gql_playlist_uri(uri),
+                "offset": 0,
+                "limit": 1,
+                "enableWatchFeedEntrypoint": false,
+                "includeEpisodeContentRatingsV2": false
+            }),
+        )
+        .await
+        .ok()?;
+    let pl0 = v
+        .pointer("/data/playlistV2")
+        .filter(|p| p.get("__typename").and_then(|t| t.as_str()) == Some("Playlist"))?;
+    let art = graphql_playlist_meta(pl0, uri).art;
+    (!art.sources.is_empty()).then_some(art)
+}
+
 /// Resolves the autoplay continuation for `context_uri` after
 /// `recent_track_uri`. Playlist-shaped autoplay contexts are resolved in one
 /// `fetchPlaylist` query; stations fall back to per-track `getTrack` batches.

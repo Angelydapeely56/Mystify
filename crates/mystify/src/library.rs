@@ -24,6 +24,10 @@ pub struct DraggedLibraryItem {
     pub art: ImageSet,
 }
 
+/// Payload carried when dragging a track-list column header horizontally to reorder columns.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DraggedTrackColumn(pub TrackColumn);
+
 /// Real Spotify tracks and local audio files can be dragged into playlists (or queue).
 pub fn can_drag_track(t: &Track) -> bool {
     t.uri.starts_with("spotify:track:") || local_files::is_local_uri(&t.uri)
@@ -1263,8 +1267,19 @@ impl Desk {
         }
     }
 
-    /// Floating preview chip drawn under the pointer while dragging songs or library items.
+    /// Floating preview chip drawn under the pointer while dragging songs, library items, or columns.
     pub fn draw_song_drag_preview(&mut self, ctx: &mut Context) {
+        if let (Some(DraggedTrackColumn(col)), Some(b)) = (ctx.dragged::<DraggedTrackColumn>(), ctx.drag_rect()) {
+            Panel::new(("track-col-drag-preview", col), b)
+                .order(Order::Tooltip)
+                .padding(0.)
+                .corner(10.)
+                .show(ctx, |ui| {
+                    ui.painter().stroke(b, 10., 1.2, accent_color().fade(0.75));
+                    center(ui, b, tr(col.label()), 12.5, Weight::Semibold, text_color());
+                });
+            return;
+        }
         if let (Some(dragged), Some(b)) = (ctx.dragged::<DraggedLibraryItem>(), ctx.drag_rect()) {
             let layer = ctx.layer(Id::new("library-drag-preview"), Order::Tooltip);
             let mut ui = Ui::new(ctx, layer, Id::new("library-drag-preview"), b);
@@ -1448,40 +1463,193 @@ impl Desk {
             has_plays,
             self.extra.track_columns,
         );
-        // Spotify leaves the popular songs of an artist without one.
+        // Keep the header visible on playlists/albums/likes even when all optional columns are hidden,
+        // so the user can always right-click or click the columns icon to bring them back.
         let names = if flat {
             !list.uri.starts_with("spotify:artist:")
         } else {
-            cols.show_album || cols.show_plays || cols.show_added || cols.show_time || cols.tempo_w > 0.
+            !list.uri.starts_with("spotify:artist:")
+                || cols.show_album
+                || cols.show_plays
+                || cols.show_added
+                || cols.show_time
+                || cols.tempo_w > 0.
         };
         if names {
             let a = row(ui, if flat { 34. } else { 26. });
             let size = if flat { 12.5 } else { 12. };
             let a = sub(a, 0., 0., w, if flat { 32. } else { 26. });
             if flat {
-                center(ui, sub(a, 0., 0., 42., 26.), "#", size, Weight::Regular, MUTED);
+                center(ui, sub(a, 0., 0., 42., 26.), "#", size, Weight::Regular, muted_color());
                 ui.painter().fill(sub(a, 0., 31., w, 1.), 0., tone(0.1))
             }
-            text(ui, sub(a, if flat { 46. } else { text_x }, 0., cols.title_w.min(120.), 26.), tr("Title"), size, Weight::Medium, MUTED);
+            text(
+                ui,
+                sub(a, if flat { 46. } else { text_x }, 0., cols.title_w.min(120.), 26.),
+                tr("Title"),
+                size,
+                Weight::Medium,
+                muted_color(),
+            );
             if cols.tempo_w > 0. {
-                text(ui, sub(a, cols.tempo_x, 0., 60., 26.), tr("BPM"), size, Weight::Medium, MUTED);
-                text(ui, sub(a, cols.tempo_x + 76., 0., 70., 26.), tr("Key"), size, Weight::Medium, MUTED)
+                text(ui, sub(a, cols.tempo_x, 0., 60., 26.), tr("BPM"), size, Weight::Medium, muted_color());
+                text(ui, sub(a, cols.tempo_x + 76., 0., 70., 26.), tr("Key"), size, Weight::Medium, muted_color())
             }
-            if cols.show_album {
-                text(ui, sub(a, cols.album_x, 0., cols.album_w.min(120.), 26.), tr("Album"), size, Weight::Medium, MUTED);
-            }
-            if cols.show_added {
-                text(ui, sub(a, cols.date_x, 0., TrackColumnLayout::DATE_W, 26.), tr("Date added"), size, Weight::Medium, MUTED);
-            }
-            if cols.show_plays {
-                right(ui, sub(a, cols.plays_x, 0., TrackColumnLayout::PLAYS_W, 26.), tr("Plays"), size, Weight::Medium, MUTED);
-            }
-            if cols.show_time {
-                if flat {
-                    ui.painter().icon(vec2(a.left() + cols.time_x + 42., a.top() + 13.), 17., Icon::Clock, muted_color())
-                } else {
-                    right(ui, sub(a, cols.time_x, 0., 50., 26.), tr("Time"), size, Weight::Medium, MUTED)
+            let active_drag = ui.ctx.dragged::<DraggedTrackColumn>().map(|d| d.0);
+            for (col, col_x, col_w) in cols.visible_slots() {
+                let slot_rect = sub(a, col_x, 0., col_w, 26.);
+                let pill_rect = rect(
+                    (slot_rect.left() - 2.).max(a.left()),
+                    slot_rect.top() + 2.,
+                    (slot_rect.width() + 4.).min(a.right() - (slot_rect.left() - 2.).max(a.left())),
+                    22.,
+                );
+                let col_id = ui.make_id(("track-col-hdr", list.uri, col));
+                let col_r = ui.interact(col_id, slot_rect, Sense::Click);
+                if ui.ctx.input.down
+                    && ui.ctx.is_active(col_id)
+                    && ui.ctx.dragged_id().is_none()
+                    && ui.ctx.input.pointer.is_some_and(|p| (p - ui.ctx.input.press_origin).length() > 5.)
+                {
+                    let label_w = ui.ctx.measure(tr(col.label()), 12.5, Weight::Semibold).x;
+                    let pill_w = (label_w + 28.).max(64.);
+                    ui.ctx.start_drag(
+                        col_id,
+                        Box::new(DraggedTrackColumn(col)),
+                        vec2(pill_w * 0.5, 14.),
+                        vec2(pill_w, 28.),
+                    );
                 }
+                let mut opacity_mul = 1.;
+                if let Some(dragged) = active_drag {
+                    if dragged == col {
+                        opacity_mul = 0.4;
+                    } else {
+                        let drop_rect = slot_rect.intersect(ui.clip);
+                        if drop_rect.width() > 0. && drop_rect.height() > 0. {
+                            if ui.ctx.drag_over::<DraggedTrackColumn>(drop_rect) {
+                                let after = ui.ctx.input.pointer.is_some_and(|p| p.x >= slot_rect.center().x);
+                                ui.painter().fill(pill_rect, 8., accent_color().fade(0.14));
+                                let line_x = if after { slot_rect.right() + 6. } else { slot_rect.left() - 8.5 };
+                                let line = rect(line_x, slot_rect.top() + 4., 2.5, 18.);
+                                ui.painter().fill(line, 1.25, accent_color());
+                                ui.painter().fill(
+                                    Rect::from_center_size(vec2(line.center().x, line.top()), Vec2::splat(6.)),
+                                    Corner::Capsule,
+                                    accent_color(),
+                                );
+                            }
+                            if let Some(DraggedTrackColumn(src)) = ui.ctx.take_drop::<DraggedTrackColumn>(drop_rect) {
+                                let after = ui.ctx.input.pointer.is_some_and(|p| p.x >= slot_rect.center().x);
+                                if self.extra.track_columns.move_column(src, col, after) {
+                                    self.save();
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let hv = ui.ctx.animate_bool(col_id.with("hv"), col_r.hovered, Tuning::SNAP);
+                    if hv > 0.01 {
+                        ui.painter().fill(pill_rect, 8., tone(0.08 * hv));
+                    }
+                    if col_r.hovered {
+                        ui.ctx.cursor = rust_glass::context::Cursor::Grab;
+                        tooltip(ui.ctx, col_id, slot_rect, tr("Drag to reorder"));
+                    }
+                }
+                let old_op = ui.opacity;
+                ui.opacity *= opacity_mul;
+                let color = if active_drag.is_none() && col_r.hovered {
+                    text_color()
+                } else {
+                    muted_color()
+                };
+                match col {
+                    TrackColumn::Album => {
+                        text(ui, sub(slot_rect, 0., 0., col_w.min(120.), 26.), tr("Album"), size, Weight::Medium, color);
+                    }
+                    TrackColumn::Added => {
+                        text(ui, sub(slot_rect, 0., 0., col_w, 26.), tr("Date added"), size, Weight::Medium, color);
+                    }
+                    TrackColumn::Plays => {
+                        right(ui, sub(slot_rect, 0., 0., col_w, 26.), tr("Plays"), size, Weight::Medium, color);
+                    }
+                    TrackColumn::Time => {
+                        if flat {
+                            ui.painter().icon(vec2(slot_rect.right() - 8., slot_rect.center().y), 17., Icon::Clock, color);
+                        } else {
+                            right(ui, sub(slot_rect, 0., 0., col_w, 26.), tr("Time"), size, Weight::Medium, color);
+                        }
+                    }
+                }
+                ui.opacity = old_op;
+            }
+            if active_drag.is_none() {
+                let bar_hovered = self.over(ui, a);
+                let slots: Vec<_> = cols.visible_slots().collect();
+                let time_is_last = slots.last().is_some_and(|(c, _, _)| *c == TrackColumn::Time);
+                for (idx, &(col, col_x, _)) in slots.iter().enumerate() {
+                    let div_x = if idx + 1 == slots.len() && time_is_last && col == TrackColumn::Time {
+                        col_x - 6.
+                    } else {
+                        col_x - TrackColumnLayout::GAP * 0.5
+                    };
+                    let div_rect = sub(a, div_x - 6., 0., 12., 26.);
+                    let div_id = ui.make_id(("track-col-div", list.uri, idx, col));
+                    let div_r = ui.interact(div_id, div_rect, Sense::Drag);
+                    if div_r.hovered || div_r.held {
+                        ui.ctx.cursor = rust_glass::context::Cursor::ResizeHorizontal;
+                    }
+                    if div_r.hovered && !div_r.held {
+                        tooltip(ui.ctx, div_id, div_rect, tr("Drag to resize · Double-click to reset"));
+                    }
+                    if ui.ctx.input.double_clicked && div_r.hovered {
+                        self.extra.track_columns.reset_widths();
+                        self.v.col_resize_accum = 0.;
+                        self.save();
+                    } else {
+                        if div_r.pressed {
+                            self.v.col_resize_accum = 0.;
+                        }
+                        if div_r.held && div_r.delta.x != 0. {
+                            self.v.col_resize_accum += div_r.delta.x;
+                            let step = self.v.col_resize_accum.trunc();
+                            if step != 0. {
+                                if apply_column_resize(&mut self.extra.track_columns, &cols, idx, step) {
+                                    self.v.col_resize_accum -= step;
+                                } else {
+                                    self.v.col_resize_accum = 0.;
+                                }
+                            }
+                        }
+                        if div_r.released {
+                            self.v.col_resize_accum = 0.;
+                            self.save();
+                        }
+                    }
+                    if div_r.held {
+                        let line = Rect::from_center_size(div_rect.center(), vec2(2.5, 20.));
+                        ui.painter().fill(line, 1.25, accent_color());
+                    } else if div_r.hovered {
+                        let line = Rect::from_center_size(div_rect.center(), vec2(2., 16.));
+                        ui.painter().fill(line, 1., text_color().fade(0.55));
+                    } else if bar_hovered {
+                        let line = Rect::from_center_size(div_rect.center(), vec2(1., 12.));
+                        ui.painter().fill(line, 0.5, tone(0.14));
+                    }
+                }
+            }
+            let btn_rect = sub(a, w - 34., 0., 26., 26.);
+            let menu_open = matches!(self.v.menu, Some(Menu::TrackColumns));
+            if icon(
+                ui,
+                ("track-cols-btn", list.uri),
+                btn_rect,
+                Icon::Sliders,
+                tr("Customize columns"),
+                menu_open,
+            ) {
+                self.popup(ui.ctx, Menu::TrackColumns);
             }
         }
         let found = playback.and_then(|_| self.found_context(list.name, list.uri));
@@ -1631,11 +1799,11 @@ impl Desk {
             if cols.show_added {
                 let when = format_added_at(&t.added_at);
                 if !when.is_empty() {
-                    text(ui, mid(cols.date_x, TrackColumnLayout::DATE_W), &when, 12.2, Weight::Regular, MUTED);
+                    text(ui, mid(cols.date_x, cols.date_w), &when, 12.2, Weight::Regular, MUTED);
                 }
             }
             if let Some(n) = t.playcount.filter(|_| cols.show_plays) {
-                right(ui, mid(cols.plays_x, TrackColumnLayout::PLAYS_W), &format_count(n), 12.2, Weight::Regular, MUTED);
+                right(ui, mid(cols.plays_x, cols.plays_w), &format_count(n), 12.2, Weight::Regular, MUTED);
             }
             if cols.show_time {
                 let time = if t.duration_ms == 0 {
@@ -1645,7 +1813,7 @@ impl Desk {
                 } else {
                     format_ms(t.duration_ms)
                 };
-                right(ui, mid(cols.time_x, 50.), &time, 12.2, Weight::Regular, MUTED);
+                right(ui, mid(cols.time_x, cols.time_w), &time, 12.2, Weight::Regular, MUTED);
             }
             ui.opacity = row_opacity;
             // Keep Unlike and options visible on hover so users can clean up unavailable tracks.
@@ -1894,14 +2062,199 @@ mod tests {
         assert!(wide.show_album && wide.show_added && wide.show_plays && wide.show_time);
         assert!(text_x + wide.title_w < wide.album_x);
         assert!(wide.album_x + wide.album_w <= wide.plays_x);
-        assert!(wide.plays_x + TrackColumnLayout::PLAYS_W <= wide.date_x);
-        assert!(wide.date_x + TrackColumnLayout::DATE_W <= wide.heart_x);
+        assert!(wide.plays_x + wide.plays_w <= wide.date_x);
+        assert!(wide.date_x + wide.date_w <= wide.heart_x);
         assert!(wide.heart_x + 34. <= wide.time_x);
         // User toggles hide specific columns cleanly and reclaim width.
-        let hidden = TrackColumns { hide_album: true, hide_added: true, hide_plays: true, hide_time: true };
+        let hidden = TrackColumns { hide_album: true, hide_added: true, hide_plays: true, hide_time: true, ..Default::default() };
         let minimal = compute_track_columns(1200., text_x, false, true, true, true, hidden);
         assert!(!minimal.show_album && !minimal.show_added && !minimal.show_plays && !minimal.show_time);
         assert!(minimal.title_w > 980.);
+    }
+    #[test]
+    fn track_columns_order_persistence_and_helpers() {
+        // Backwards-compatible deserialization when `order` is absent in old settings files.
+        let old: TrackColumns = serde_json::from_str(
+            r#"{"hide_album":false,"hide_added":true,"hide_plays":false,"hide_time":true}"#,
+        )
+        .unwrap();
+        assert_eq!(old.ordered(), TrackColumn::DEFAULT_ORDER);
+        assert!(!old.hide_album && old.hide_added && !old.hide_plays && old.hide_time);
+
+        // Deduplicates corrupt/partial orders cleanly.
+        let mut corrupt = TrackColumns {
+            order: [TrackColumn::Time, TrackColumn::Time, TrackColumn::Added, TrackColumn::Time],
+            ..Default::default()
+        };
+        assert_eq!(
+            corrupt.ordered(),
+            [TrackColumn::Time, TrackColumn::Added, TrackColumn::Album, TrackColumn::Plays]
+        );
+        corrupt.reset();
+        assert!(corrupt.is_default());
+
+        // Toggle, move_column (before/after), move_step (with boundary clamping), and reset.
+        let mut prefs = TrackColumns::default();
+        assert!(prefs.is_visible(TrackColumn::Plays));
+        prefs.toggle(TrackColumn::Plays);
+        assert!(prefs.is_hidden(TrackColumn::Plays));
+        prefs.toggle(TrackColumn::Plays);
+        assert!(prefs.is_visible(TrackColumn::Plays));
+
+        // Move Time before Album -> [Time, Album, Plays, Added]
+        assert!(prefs.move_column(TrackColumn::Time, TrackColumn::Album, false));
+        assert_eq!(
+            prefs.ordered(),
+            [TrackColumn::Time, TrackColumn::Album, TrackColumn::Plays, TrackColumn::Added]
+        );
+        // No-op move
+        assert!(!prefs.move_column(TrackColumn::Time, TrackColumn::Album, false));
+        // Move Time after Plays -> [Album, Plays, Time, Added]
+        assert!(prefs.move_column(TrackColumn::Time, TrackColumn::Plays, true));
+        assert_eq!(
+            prefs.ordered(),
+            [TrackColumn::Album, TrackColumn::Plays, TrackColumn::Time, TrackColumn::Added]
+        );
+        // Step right/left and clamp at boundaries
+        assert!(prefs.move_step(TrackColumn::Added, -1));
+        assert_eq!(
+            prefs.ordered(),
+            [TrackColumn::Album, TrackColumn::Plays, TrackColumn::Added, TrackColumn::Time]
+        );
+        assert!(!prefs.move_step(TrackColumn::Album, -1));
+        assert!(!prefs.move_step(TrackColumn::Time, 1));
+        assert!(prefs.is_default());
+    }
+    #[test]
+    fn track_columns_custom_orders_never_overlap() {
+        let text_x = 98.;
+        let orders = [
+            [TrackColumn::Time, TrackColumn::Album, TrackColumn::Plays, TrackColumn::Added],
+            [TrackColumn::Added, TrackColumn::Plays, TrackColumn::Time, TrackColumn::Album],
+            [TrackColumn::Plays, TrackColumn::Added, TrackColumn::Album, TrackColumn::Time],
+            [TrackColumn::Album, TrackColumn::Time, TrackColumn::Added, TrackColumn::Plays],
+        ];
+        for order in orders {
+            let prefs = TrackColumns { order, ..Default::default() };
+            for mix in [false, true] {
+                for w in [560., 760., 1200., 1600.] {
+                    let layout = compute_track_columns(w, text_x, mix, true, true, true, prefs);
+                    let slots: Vec<_> = layout.visible_slots().collect();
+                    let mut prev_end = text_x + layout.title_w + if layout.tempo_w > 0. { 18. + layout.tempo_w } else { 0. };
+                    let mut last_rank = None;
+                    for (col, x, cw) in &slots {
+                        assert!(*x >= prev_end - 0.01, "overlap at w={w} mix={mix} order={order:?} col={col:?}: {x} < {prev_end}");
+                        let rank = order.iter().position(|c| c == col).unwrap();
+                        if let Some(prev_rank) = last_rank {
+                            assert!(rank > prev_rank, "order mismatch at w={w} order={order:?}");
+                        }
+                        last_rank = Some(rank);
+                        prev_end = x + cw;
+                    }
+                    // When Time is not last, heart sits after all body columns; when Time is last, heart sits before Time.
+                    if let Some((TrackColumn::Time, tx, _)) = slots.last() {
+                        assert!(layout.heart_x + 34. <= *tx + 0.01);
+                    } else {
+                        assert!(prev_end <= layout.heart_x + 0.01, "heart overlap at w={w} order={order:?}");
+                    }
+                }
+            }
+        }
+    }
+    #[test]
+    fn track_columns_resize_dividers_adjust_widths_without_overlap() {
+        let text_x = 98.;
+        let w = 1200.;
+        // Legacy JSON without width fields deserializes with 0 (auto defaults).
+        let old: TrackColumns = serde_json::from_str(
+            r#"{"hide_album":false,"hide_added":false,"hide_plays":false,"hide_time":false}"#,
+        )
+        .unwrap();
+        assert_eq!((old.title_pct, old.plays_w, old.added_w, old.time_w), (0, 0, 0, 0));
+        assert!(old.is_default());
+
+        // Dragging Title | Album divider left grows Album and shrinks Title cleanly.
+        let mut prefs = TrackColumns::default();
+        let before = compute_track_columns(w, text_x, false, true, true, true, prefs);
+        assert!(apply_column_resize(&mut prefs, &before, 0, -80.));
+        assert!(!prefs.is_default());
+        let after = compute_track_columns(w, text_x, false, true, true, true, prefs);
+        assert!(after.album_w > before.album_w + 70.);
+        assert!(after.title_w < before.title_w - 70.);
+        assert!(text_x + after.title_w < after.album_x);
+
+        // Dragging Album | Plays divider right grows Album, shrinks Plays (cascading into Date added),
+        // and keeps Title width anchored steady.
+        let mut prefs2 = TrackColumns::default();
+        let b2 = compute_track_columns(w, text_x, false, true, true, true, prefs2);
+        assert!(apply_column_resize(&mut prefs2, &b2, 1, 70.));
+        let a2 = compute_track_columns(w, text_x, false, true, true, true, prefs2);
+        assert!(a2.album_w > b2.album_w + 60.);
+        assert!(a2.plays_w < b2.plays_w);
+        assert!(a2.date_w < b2.date_w);
+        assert!((a2.title_w - b2.title_w).abs() <= 2.);
+
+        // Dragging Plays | Date added divider right widens Plays and shifts Date added right.
+        let mut prefs3 = TrackColumns::default();
+        let b3 = compute_track_columns(w, text_x, false, true, true, true, prefs3);
+        assert!(apply_column_resize(&mut prefs3, &b3, 2, 30.));
+        let a3 = compute_track_columns(w, text_x, false, true, true, true, prefs3);
+        assert!(a3.plays_w > b3.plays_w + 25.);
+        assert!(a3.date_w < b3.date_w - 25.);
+        assert!(a3.date_x > b3.date_x + 25.);
+        assert!(a3.plays_x + a3.plays_w <= a3.date_x);
+
+        // Custom order [Plays, Album, Added, Time]: resize Plays | Album divider right.
+        let mut prefs4 = TrackColumns {
+            order: [TrackColumn::Plays, TrackColumn::Album, TrackColumn::Added, TrackColumn::Time],
+            ..Default::default()
+        };
+        let b4 = compute_track_columns(w, text_x, false, true, true, true, prefs4);
+        assert!(apply_column_resize(&mut prefs4, &b4, 1, 28.));
+        let a4 = compute_track_columns(w, text_x, false, true, true, true, prefs4);
+        assert!(a4.plays_w > b4.plays_w + 20.);
+        assert!(a4.album_w < b4.album_w - 20.);
+        assert!((a4.title_w - b4.title_w).abs() <= 2.);
+
+        // Hidden Album: resize Title | Plays divider left widens Plays, right shrinks Plays & cascades.
+        let mut prefs5 = TrackColumns { hide_album: true, ..Default::default() };
+        let b5 = compute_track_columns(w, text_x, false, true, true, true, prefs5);
+        assert!(apply_column_resize(&mut prefs5, &b5, 0, -24.));
+        let a5 = compute_track_columns(w, text_x, false, true, true, true, prefs5);
+        assert!(a5.plays_w > b5.plays_w + 20.);
+        assert!(a5.title_w < b5.title_w - 20.);
+        assert!(apply_column_resize(&mut prefs5, &a5, 0, 50.));
+        let a5b = compute_track_columns(w, text_x, false, true, true, true, prefs5);
+        assert!(a5b.plays_w < a5.plays_w);
+
+        // reset_widths clears custom widths while preserving visibility and custom order.
+        let mut custom = TrackColumns {
+            hide_added: true,
+            order: [TrackColumn::Time, TrackColumn::Album, TrackColumn::Plays, TrackColumn::Added],
+            title_pct: 400,
+            plays_w: 120,
+            added_w: 160,
+            time_w: 72,
+            ..Default::default()
+        };
+        custom.reset_widths();
+        assert!(custom.hide_added);
+        assert_eq!(custom.order, [TrackColumn::Time, TrackColumn::Album, TrackColumn::Plays, TrackColumn::Added]);
+        assert_eq!((custom.title_pct, custom.plays_w, custom.added_w, custom.time_w), (0, 0, 0, 0));
+
+        // Medium width: widening Plays via dragging Album | Plays left must not push columns over
+        // the auto visibility cutoff and make them vanish mid-drag.
+        let med_w = 870.;
+        let mut med_prefs = TrackColumns::default();
+        let med_before = compute_track_columns(med_w, text_x, false, true, true, true, med_prefs);
+        assert!(med_before.show_album && med_before.show_plays && med_before.show_added && med_before.show_time);
+        assert!(apply_column_resize(&mut med_prefs, &med_before, 1, -40.));
+        let med_after = compute_track_columns(med_w, text_x, false, true, true, true, med_prefs);
+        assert!(
+            med_after.show_album && med_after.show_plays && med_after.show_added && med_after.show_time,
+            "columns vanished mid-drag at w={med_w}: {med_after:?}"
+        );
+        assert!(med_after.plays_w > med_before.plays_w);
     }
 }
 
@@ -1917,15 +2270,24 @@ pub(crate) struct TrackColumnLayout {
     pub album_x: f32,
     pub album_w: f32,
     pub plays_x: f32,
+    pub plays_w: f32,
     pub date_x: f32,
+    pub date_w: f32,
     pub heart_x: f32,
     pub time_x: f32,
+    pub time_w: f32,
+    pub slots: [Option<(TrackColumn, f32, f32)>; 4],
 }
 
 impl TrackColumnLayout {
     pub const MIN_TITLE: f32 = 220.;
-    pub const DATE_W: f32 = 132.;
-    pub const PLAYS_W: f32 = 92.;
+    pub const MIN_TITLE_RESIZE: f32 = 140.;
+    pub const MIN_ALBUM_RESIZE: f32 = 100.;
+    pub const GAP: f32 = 16.;
+
+    pub fn visible_slots(&self) -> impl Iterator<Item = (TrackColumn, f32, f32)> + '_ {
+        self.slots.iter().copied().flatten()
+    }
 }
 
 pub(crate) fn compute_track_columns(
@@ -1938,65 +2300,161 @@ pub(crate) fn compute_track_columns(
     prefs: TrackColumns,
 ) -> TrackColumnLayout {
     const MIN_ALBUM: f32 = 140.;
-    const PLAYS_SLOT: f32 = 108.;
-    const DATE_SLOT: f32 = TrackColumnLayout::DATE_W + 16.;
     const TEMPO_W: f32 = 150.;
 
-    let right_no_time = (w - 78.).max(text_x + 80.);
-    let show_time = !prefs.hide_time && (w - 132. - text_x) >= TrackColumnLayout::MIN_TITLE;
-    let (time_x, heart_x, cols_right) = if show_time {
-        let tx = w - 92.;
-        (tx, tx - 34., tx - 40.)
-    } else {
-        (w, w - 76., right_no_time)
+    let eff_plays_w = prefs.plays_width();
+    let eff_date_w = prefs.added_width();
+    let eff_time_w = prefs.time_width();
+
+    let order = prefs.ordered();
+    let want_album = has_album && !prefs.hide_album;
+    let want_added = has_added && !prefs.hide_added;
+    let want_plays = has_plays && !prefs.hide_plays;
+    let want_time = !prefs.hide_time;
+    let wants = |col: TrackColumn| match col {
+        TrackColumn::Album => want_album,
+        TrackColumn::Added => want_added,
+        TrackColumn::Plays => want_plays,
+        TrackColumn::Time => want_time,
     };
 
-    let avail = (cols_right - text_x).max(60.);
-    let tempo_w = if mix && avail >= TrackColumnLayout::MIN_TITLE + TEMPO_W + 18. {
+    let custom_w = prefs.has_custom_widths();
+    let min_title_vis = if custom_w {
+        TrackColumnLayout::MIN_TITLE_RESIZE
+    } else {
+        TrackColumnLayout::MIN_TITLE
+    };
+    let min_album_vis = if custom_w {
+        TrackColumnLayout::MIN_ALBUM_RESIZE
+    } else {
+        MIN_ALBUM
+    };
+
+    let time_reserve = 82. + eff_time_w;
+    let show_time = want_time && (w - time_reserve - text_x) >= min_title_vis;
+    let time_pos = order.iter().position(|&c| c == TrackColumn::Time).unwrap_or(3);
+    let time_could_be_interior = show_time
+        && order[time_pos + 1..].iter().any(|&c| wants(c));
+    let budget_right = if time_could_be_interior {
+        w - 82. - (eff_time_w + TrackColumnLayout::GAP)
+    } else if show_time {
+        w - time_reserve
+    } else {
+        (w - 82.).max(text_x + 80.)
+    };
+
+    let avail = (budget_right - text_x).max(60.);
+    let tempo_w = if mix && avail >= min_title_vis + TEMPO_W + 18. {
         TEMPO_W
     } else {
         0.
     };
-    let mut extra = (avail - tempo_w - TrackColumnLayout::MIN_TITLE).max(0.);
+    let tempo_span = if tempo_w > 0. { 18. + tempo_w } else { 0. };
+    let mut extra = (avail - tempo_span - min_title_vis).max(0.);
 
     // Keep Album longest; drop Plays first, then Date added, then Album as window shrinks.
-    let want_album = has_album && !prefs.hide_album;
-    let want_added = has_added && !prefs.hide_added;
-    let want_plays = has_plays && !prefs.hide_plays;
-
-    let mut show_album = want_album && extra >= MIN_ALBUM + 14.;
+    let mut show_album = want_album && extra >= min_album_vis + TrackColumnLayout::GAP;
     if show_album {
-        extra -= MIN_ALBUM + 14.;
+        extra -= min_album_vis + TrackColumnLayout::GAP;
     }
     let can_added = !want_album || show_album;
-    let show_added = can_added && want_added && extra >= DATE_SLOT;
+    let show_added = can_added && want_added && extra >= eff_date_w + TrackColumnLayout::GAP;
     if show_added {
-        extra -= DATE_SLOT;
+        extra -= eff_date_w + TrackColumnLayout::GAP;
     }
     let can_plays = can_added && (!want_added || show_added);
-    let show_plays = can_plays && want_plays && extra >= PLAYS_SLOT;
+    let show_plays = can_plays && want_plays && extra >= eff_plays_w + TrackColumnLayout::GAP;
 
-    let date_x = if show_added { cols_right - TrackColumnLayout::DATE_W } else { cols_right };
-    let plays_x = if show_plays { date_x - PLAYS_SLOT } else { date_x };
-    let free = (plays_x - text_x - tempo_w - 12.).max(60.);
+    let mut visible = [TrackColumn::Album; 4];
+    let mut vis_len = 0;
+    for col in order {
+        let on = match col {
+            TrackColumn::Album => show_album,
+            TrackColumn::Added => show_added,
+            TrackColumn::Plays => show_plays,
+            TrackColumn::Time => show_time,
+        };
+        if on {
+            visible[vis_len] = col;
+            vis_len += 1;
+        }
+    }
 
-    let (title_w, tempo_x, album_x, album_w) = if show_album {
-        let t_w = (free * 0.58)
-            .max(TrackColumnLayout::MIN_TITLE)
-            .min((free - (MIN_ALBUM + 14.)).max(TrackColumnLayout::MIN_TITLE.min(free)));
-        let tx = text_x + t_w + 18.;
-        let ax = tx + tempo_w;
-        let aw = (plays_x - ax - 14.).max(0.);
-        if aw < 120. {
+    let time_is_last = vis_len > 0 && visible[vis_len - 1] == TrackColumn::Time;
+    let (mut time_x, heart_x, cols_right, body_len) = if time_is_last {
+        let tx = w - 42. - eff_time_w;
+        let hx = tx - 34.;
+        (tx, hx, hx - 6., vis_len - 1)
+    } else {
+        let hx = w - 76.;
+        (w, hx, (hx - 6.).max(text_x + 80.), vis_len)
+    };
+
+    let fixed_span: f32 = visible[..body_len]
+        .iter()
+        .filter_map(|col| match col {
+            TrackColumn::Album => None,
+            TrackColumn::Plays => Some(TrackColumnLayout::GAP + eff_plays_w),
+            TrackColumn::Added => Some(TrackColumnLayout::GAP + eff_date_w),
+            TrackColumn::Time => Some(TrackColumnLayout::GAP + eff_time_w),
+        })
+        .sum();
+
+    let flex_pool = (cols_right - text_x - tempo_span - fixed_span).max(60.);
+    let (title_w, album_w) = if show_album {
+        let avail_flex = (flex_pool - TrackColumnLayout::GAP).max(60.);
+        let share = prefs.title_share();
+        let t_w = (avail_flex * share)
+            .max(min_title_vis)
+            .min((avail_flex - min_album_vis).max(min_title_vis.min(avail_flex)));
+        let aw = (avail_flex - t_w).max(0.);
+        if aw < min_album_vis.min(120.) {
             show_album = false;
-            (free, text_x + free + 18., plays_x, 0.)
+            (flex_pool, 0.)
         } else {
-            (t_w, tx, ax, aw)
+            (t_w, aw)
         }
     } else {
-        let t_w = free;
-        (t_w, text_x + t_w + 18., plays_x, 0.)
+        (flex_pool, 0.)
     };
+
+    let tempo_x = text_x + title_w + 18.;
+    let mut album_x = cols_right;
+    let mut plays_x = cols_right;
+    let mut date_x = cols_right;
+    let mut slots = [None; 4];
+    let mut slot_len = 0;
+    let mut cursor = text_x + title_w + tempo_span;
+    for &col in &visible[..body_len] {
+        if col == TrackColumn::Album && !show_album {
+            continue;
+        }
+        cursor += TrackColumnLayout::GAP;
+        let cw = match col {
+            TrackColumn::Album => {
+                album_x = cursor;
+                album_w
+            }
+            TrackColumn::Plays => {
+                plays_x = cursor;
+                eff_plays_w
+            }
+            TrackColumn::Added => {
+                date_x = cursor;
+                eff_date_w
+            }
+            TrackColumn::Time => {
+                time_x = cursor;
+                eff_time_w
+            }
+        };
+        slots[slot_len] = Some((col, cursor, cw));
+        slot_len += 1;
+        cursor += cw;
+    }
+    if time_is_last {
+        slots[slot_len] = Some((TrackColumn::Time, time_x, eff_time_w));
+    }
 
     TrackColumnLayout {
         show_album,
@@ -2009,8 +2467,161 @@ pub(crate) fn compute_track_columns(
         album_x,
         album_w,
         plays_x,
+        plays_w: eff_plays_w,
         date_x,
+        date_w: eff_date_w,
         heart_x,
         time_x,
+        time_w: eff_time_w,
+        slots,
     }
+}
+
+/// Applies a horizontal resize drag (`dx`) to the divider immediately left of visible slot `divider_idx`.
+pub(crate) fn apply_column_resize(
+    prefs: &mut TrackColumns,
+    layout: &TrackColumnLayout,
+    divider_idx: usize,
+    dx: f32,
+) -> bool {
+    let slots: Vec<_> = layout.visible_slots().collect();
+    if divider_idx >= slots.len() || dx == 0. {
+        return false;
+    }
+    let before = *prefs;
+    let left = if divider_idx == 0 { None } else { Some(slots[divider_idx - 1].0) };
+    let right = slots[divider_idx].0;
+    let avail_flex = (layout.title_w + layout.album_w).max(1.);
+
+    let fixed_bounds = |col: TrackColumn| -> Option<(f32, f32)> {
+        match col {
+            TrackColumn::Album => None,
+            TrackColumn::Plays => Some((TrackColumns::MIN_PLAYS_W, TrackColumns::MAX_PLAYS_W)),
+            TrackColumn::Added => Some((TrackColumns::MIN_ADDED_W, TrackColumns::MAX_ADDED_W)),
+            TrackColumn::Time => Some((TrackColumns::MIN_TIME_W, TrackColumns::MAX_TIME_W)),
+        }
+    };
+    let cur_fixed = |p: &TrackColumns, col: TrackColumn| -> f32 {
+        match col {
+            TrackColumn::Album => 0.,
+            TrackColumn::Plays => p.plays_width(),
+            TrackColumn::Added => p.added_width(),
+            TrackColumn::Time => p.time_width(),
+        }
+    };
+    let set_fixed = |p: &mut TrackColumns, col: TrackColumn, w: f32| {
+        let val = w.round().clamp(1., u16::MAX as f32) as u16;
+        match col {
+            TrackColumn::Album => {}
+            TrackColumn::Plays => p.plays_w = val,
+            TrackColumn::Added => p.added_w = val,
+            TrackColumn::Time => p.time_w = val,
+        }
+    };
+    let shrink_fixed = |p: &mut TrackColumns, col: TrackColumn, need: f32| -> f32 {
+        let Some((min_w, _)) = fixed_bounds(col) else { return 0. };
+        let cur = cur_fixed(p, col);
+        let d = need.min((cur - min_w).max(0.));
+        if d > 0. {
+            set_fixed(p, col, cur - d);
+        }
+        d
+    };
+    let grow_fixed = |p: &mut TrackColumns, col: TrackColumn, need: f32| -> f32 {
+        let Some((_, max_w)) = fixed_bounds(col) else { return 0. };
+        let cur = cur_fixed(p, col);
+        let d = need.min((max_w - cur).max(0.));
+        if d > 0. {
+            set_fixed(p, col, cur + d);
+        }
+        d
+    };
+    let shrink_cascade = |p: &mut TrackColumns, tail: &[(TrackColumn, f32, f32)], mut need: f32| -> f32 {
+        let mut total = 0.;
+        for &(col, _, _) in tail {
+            if need <= 0. {
+                break;
+            }
+            let d = shrink_fixed(p, col, need);
+            total += d;
+            need -= d;
+        }
+        total
+    };
+    let set_title_pct = |p: &mut TrackColumns, new_title_w: f32, new_avail_flex: f32| {
+        let pct = (new_title_w / new_avail_flex.max(1.) * 1000.).round();
+        p.title_pct = pct.clamp(
+            f32::from(TrackColumns::MIN_TITLE_PCT),
+            f32::from(TrackColumns::MAX_TITLE_PCT),
+        ) as u16;
+    };
+
+    match (left, right) {
+        (None, TrackColumn::Album) => {
+            let min_t = TrackColumnLayout::MIN_TITLE_RESIZE.min(avail_flex);
+            let max_t = (avail_flex - TrackColumnLayout::MIN_ALBUM_RESIZE).max(min_t);
+            let new_t = (layout.title_w + dx).clamp(min_t, max_t);
+            set_title_pct(prefs, new_t, avail_flex);
+        }
+        (Some(TrackColumn::Album), rcol) => {
+            if dx > 0. {
+                let delta = shrink_cascade(prefs, &slots[divider_idx..], dx);
+                if delta > 0. {
+                    set_title_pct(prefs, layout.title_w, avail_flex + delta);
+                }
+            } else {
+                let room = (layout.album_w - TrackColumnLayout::MIN_ALBUM_RESIZE).max(0.);
+                let delta = grow_fixed(prefs, rcol, (-dx).min(room));
+                if delta > 0. {
+                    set_title_pct(prefs, layout.title_w, (avail_flex - delta).max(1.));
+                }
+            }
+        }
+        (Some(lcol), TrackColumn::Album) => {
+            if dx > 0. {
+                let room = (layout.album_w - TrackColumnLayout::MIN_ALBUM_RESIZE).max(0.);
+                let delta = grow_fixed(prefs, lcol, dx.min(room));
+                if delta > 0. {
+                    set_title_pct(prefs, layout.title_w, (avail_flex - delta).max(1.));
+                }
+            } else {
+                let delta = shrink_fixed(prefs, lcol, -dx);
+                if delta > 0. {
+                    set_title_pct(prefs, layout.title_w, avail_flex + delta);
+                }
+            }
+        }
+        (None, rcol) => {
+            if layout.show_album {
+                let min_t = TrackColumnLayout::MIN_TITLE_RESIZE.min(avail_flex);
+                let max_t = (avail_flex - TrackColumnLayout::MIN_ALBUM_RESIZE).max(min_t);
+                let new_t = (layout.title_w + dx).clamp(min_t, max_t);
+                set_title_pct(prefs, new_t, avail_flex);
+            } else if dx > 0. {
+                shrink_cascade(prefs, &slots[divider_idx..], dx);
+            } else {
+                let room = (layout.title_w - TrackColumnLayout::MIN_TITLE_RESIZE).max(0.);
+                grow_fixed(prefs, rcol, (-dx).min(room));
+            }
+        }
+        (Some(lcol), rcol) => {
+            if dx > 0. {
+                if let Some((_, max_w)) = fixed_bounds(lcol) {
+                    let max_grow = (max_w - cur_fixed(prefs, lcol)).max(0.);
+                    let shrunk = shrink_cascade(prefs, &slots[divider_idx..], dx.min(max_grow));
+                    if shrunk > 0. {
+                        grow_fixed(prefs, lcol, shrunk);
+                    }
+                }
+            } else if let Some((_, max_w)) = fixed_bounds(rcol) {
+                let max_grow = (max_w - cur_fixed(prefs, rcol)).max(0.);
+                let shrunk = shrink_fixed(prefs, lcol, (-dx).min(max_grow));
+                if shrunk > 0. {
+                    grow_fixed(prefs, rcol, shrunk);
+                }
+            }
+        }
+    }
+
+    *prefs != before
 }

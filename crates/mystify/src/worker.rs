@@ -45,6 +45,7 @@ pub enum Event {
     Canvas(String, u64, Result<Option<canvas::CanvasInfo>, ()>),
     Movie(String, u64, Vec<Arc<Vec<u8>>>),
     History(Option<Vec<RecentItem>>),
+    HistoryArt(Vec<String>, Vec<(String, ImageSet)>),
     Changed(Result<Option<String>, &'static str>),
     Picked(Option<String>),
     Scanned(bool),
@@ -56,6 +57,7 @@ pub enum Event {
     /// Songs for the round of Quick discover with this number.
     Discover(u64, Result<Vec<Track>, &'static str>),
     Radio(String, String, u64, Result<Vec<Track>, &'static str>),
+    PlaylistRecommendations(String, u64, Result<Vec<Track>, ()>),
     LibraryFolder(String, u64, Result<Vec<LibraryItem>, &'static str>),
     Credits(String, Result<TrackCredits, &'static str>),
     Readings(String, Vec<mystify_core::readings::LineReading>),
@@ -227,6 +229,72 @@ impl Jobs {
             let pf = Pathfinder::new(j.api.clone());
             let year = mystify_core::catalog::load_artist_first_year(&pf, &uri, total).await;
             j.send(Event::ArtistYear(uri, year));
+        });
+    }
+    /// Fetches cover/avatar artwork on demand for tracks, artists, and playlists
+    /// displayed in the History tab.
+    pub fn load_history_art(&self, uris: Vec<String>) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let requested = uris.clone();
+            let mut tracks = Vec::new();
+            let mut artists = Vec::new();
+            let mut playlists = Vec::new();
+            for uri in uris {
+                if uri.starts_with("spotify:track:") {
+                    tracks.push(uri);
+                } else if uri.starts_with("spotify:artist:") {
+                    artists.push(uri);
+                } else if uri.starts_with("spotify:playlist:") {
+                    playlists.push(uri);
+                }
+            }
+            let mut out = Vec::new();
+            if !tracks.is_empty() {
+                let loaded = mystify_core::catalog::load_tracks(&j.api, &tracks).await;
+                if let Ok(mut cache) = j.tracks.lock() {
+                    for t in &loaded {
+                        if !t.uri.is_empty() {
+                            cache.entry(t.uri.clone()).or_insert_with(|| t.clone());
+                        }
+                    }
+                }
+                for t in loaded {
+                    if !t.art.sources.is_empty() {
+                        out.push((t.uri, t.art));
+                    }
+                }
+            }
+            let pf = Pathfinder::new(j.api.clone());
+            for chunk in artists.chunks(4) {
+                let mut set = tokio::task::JoinSet::new();
+                for uri in chunk {
+                    let pf = pf.clone();
+                    let uri = uri.clone();
+                    set.spawn(async move {
+                        let art = mystify_core::catalog::load_artist_art(&pf, &uri).await;
+                        (uri, art)
+                    });
+                }
+                while let Some(Ok((uri, Some(art)))) = set.join_next().await {
+                    out.push((uri, art));
+                }
+            }
+            for chunk in playlists.chunks(4) {
+                let mut set = tokio::task::JoinSet::new();
+                for uri in chunk {
+                    let pf = pf.clone();
+                    let uri = uri.clone();
+                    set.spawn(async move {
+                        let art = mystify_core::catalog::load_playlist_art(&pf, &uri).await;
+                        (uri, art)
+                    });
+                }
+                while let Some(Ok((uri, Some(art)))) = set.join_next().await {
+                    out.push((uri, art));
+                }
+            }
+            j.send(Event::HistoryArt(requested, out));
         });
     }
     /// `known` asks for the page as it was the last time too, until the current one is there.
@@ -760,6 +828,13 @@ impl Jobs {
             seed = context.to_owned();
         }
         load_autoplay(&sp, &self.api, context, &seed).await
+    }
+    pub fn playlist_recommendations(&self, playlist_uri: String, seed: String, seq: u64) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let result = j.similar(&playlist_uri, seed).await.map_err(|_| ());
+            j.send(Event::PlaylistRecommendations(playlist_uri, seq, result));
+        });
     }
     pub fn library_folder(&self, folder: String, request: u64) {
         let j = self.clone();

@@ -684,21 +684,222 @@ impl VolumeLevel {
     }
 }
 
-/// Which optional columns are hidden in playlist and album track lists.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// Optional columns in playlist and album track lists (Title is always first).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub enum TrackColumn {
+    Album,
+    Plays,
+    Added,
+    Time,
+}
+
+impl TrackColumn {
+    pub const DEFAULT_ORDER: [Self; 4] = [Self::Album, Self::Plays, Self::Added, Self::Time];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Album => "Album",
+            Self::Plays => "Plays",
+            Self::Added => "Date added",
+            Self::Time => "Time",
+        }
+    }
+}
+
+/// Which optional columns are hidden in playlist and album track lists, their order, and custom widths.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct TrackColumns {
     pub hide_album: bool,
     pub hide_added: bool,
     pub hide_plays: bool,
     pub hide_time: bool,
+    pub order: [TrackColumn; 4],
+    /// Tenths of a percent of the Title + Album pool given to Title (`0` = auto 580).
+    pub title_pct: u16,
+    /// Custom width for the Plays column in points (`0` = auto 92).
+    pub plays_w: u16,
+    /// Custom width for the Date added column in points (`0` = auto 132).
+    pub added_w: u16,
+    /// Custom width for the Time column in points (`0` = auto 50).
+    pub time_w: u16,
 }
+
+impl Default for TrackColumns {
+    fn default() -> Self {
+        Self {
+            hide_album: false,
+            hide_added: false,
+            hide_plays: false,
+            hide_time: false,
+            order: TrackColumn::DEFAULT_ORDER,
+            title_pct: 0,
+            plays_w: 0,
+            added_w: 0,
+            time_w: 0,
+        }
+    }
+}
+
 impl TrackColumns {
+    pub const DEFAULT_TITLE_SHARE: f32 = 0.58;
+    pub const MIN_TITLE_PCT: u16 = 180;
+    pub const MAX_TITLE_PCT: u16 = 840;
+    pub const MIN_PLAYS_W: f32 = 52.;
+    pub const DEFAULT_PLAYS_W: f32 = 92.;
+    pub const MAX_PLAYS_W: f32 = 180.;
+    pub const MIN_ADDED_W: f32 = 68.;
+    pub const DEFAULT_ADDED_W: f32 = 132.;
+    pub const MAX_ADDED_W: f32 = 240.;
+    pub const MIN_TIME_W: f32 = 42.;
+    pub const DEFAULT_TIME_W: f32 = 50.;
+    pub const MAX_TIME_W: f32 = 100.;
+
+    #[cfg(test)]
     pub fn visible_count(&self) -> usize {
         usize::from(!self.hide_album)
             + usize::from(!self.hide_added)
             + usize::from(!self.hide_plays)
             + usize::from(!self.hide_time)
+    }
+
+    pub fn title_share(&self) -> f32 {
+        if self.title_pct == 0 {
+            Self::DEFAULT_TITLE_SHARE
+        } else {
+            f32::from(self.title_pct.clamp(Self::MIN_TITLE_PCT, Self::MAX_TITLE_PCT)) / 1000.
+        }
+    }
+
+    pub fn plays_width(&self) -> f32 {
+        if self.plays_w == 0 {
+            Self::DEFAULT_PLAYS_W
+        } else {
+            f32::from(self.plays_w).clamp(Self::MIN_PLAYS_W, Self::MAX_PLAYS_W)
+        }
+    }
+
+    pub fn added_width(&self) -> f32 {
+        if self.added_w == 0 {
+            Self::DEFAULT_ADDED_W
+        } else {
+            f32::from(self.added_w).clamp(Self::MIN_ADDED_W, Self::MAX_ADDED_W)
+        }
+    }
+
+    pub fn time_width(&self) -> f32 {
+        if self.time_w == 0 {
+            Self::DEFAULT_TIME_W
+        } else {
+            f32::from(self.time_w).clamp(Self::MIN_TIME_W, Self::MAX_TIME_W)
+        }
+    }
+
+    pub fn has_custom_widths(&self) -> bool {
+        self.title_pct != 0 || self.plays_w != 0 || self.added_w != 0 || self.time_w != 0
+    }
+
+    pub fn reset_widths(&mut self) {
+        self.title_pct = 0;
+        self.plays_w = 0;
+        self.added_w = 0;
+        self.time_w = 0;
+    }
+
+    /// Returns a guaranteed deduplicated permutation of all four optional columns.
+    pub fn ordered(&self) -> [TrackColumn; 4] {
+        let mut out = [TrackColumn::Album; 4];
+        let mut len = 0;
+        for col in self.order.into_iter().chain(TrackColumn::DEFAULT_ORDER) {
+            if !out[..len].contains(&col) {
+                out[len] = col;
+                len += 1;
+                if len == 4 {
+                    break;
+                }
+            }
+        }
+        out
+    }
+
+    pub fn is_hidden(&self, col: TrackColumn) -> bool {
+        match col {
+            TrackColumn::Album => self.hide_album,
+            TrackColumn::Plays => self.hide_plays,
+            TrackColumn::Added => self.hide_added,
+            TrackColumn::Time => self.hide_time,
+        }
+    }
+
+    pub fn is_visible(&self, col: TrackColumn) -> bool {
+        !self.is_hidden(col)
+    }
+
+    pub fn toggle(&mut self, col: TrackColumn) {
+        match col {
+            TrackColumn::Album => self.hide_album ^= true,
+            TrackColumn::Plays => self.hide_plays ^= true,
+            TrackColumn::Added => self.hide_added ^= true,
+            TrackColumn::Time => self.hide_time ^= true,
+        }
+    }
+
+    /// Moves `dragged` before or after `target`. Returns `true` if the order changed.
+    pub fn move_column(&mut self, dragged: TrackColumn, target: TrackColumn, after: bool) -> bool {
+        if dragged == target {
+            return false;
+        }
+        let current = self.ordered();
+        let mut rest = [TrackColumn::Album; 3];
+        let mut len = 0;
+        for col in current {
+            if col != dragged {
+                rest[len] = col;
+                len += 1;
+            }
+        }
+        let Some(pos) = rest.iter().position(|&c| c == target) else {
+            return false;
+        };
+        let insert_at = pos + usize::from(after);
+        let mut next = [TrackColumn::Album; 4];
+        let mut src = 0;
+        for (i, slot) in next.iter_mut().enumerate() {
+            if i == insert_at {
+                *slot = dragged;
+            } else {
+                *slot = rest[src];
+                src += 1;
+            }
+        }
+        if next == current {
+            return false;
+        }
+        self.order = next;
+        true
+    }
+
+    /// Moves `col` one slot left (`delta = -1`) or right (`delta = 1`). Returns `true` if changed.
+    pub fn move_step(&mut self, col: TrackColumn, delta: isize) -> bool {
+        let mut current = self.ordered();
+        let Some(idx) = current.iter().position(|&c| c == col) else {
+            return false;
+        };
+        let next_idx = idx as isize + delta;
+        if !(0..4).contains(&next_idx) {
+            return false;
+        }
+        current.swap(idx, next_idx as usize);
+        self.order = current;
+        true
+    }
+
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        *self = Self::default();
     }
 }
 
@@ -869,6 +1070,8 @@ pub struct Extras {
     pub eq_name: Option<String>,
     #[serde(default)]
     pub playlist_sort: HashMap<String, PlaylistSortSetting>,
+    #[serde(default)]
+    pub playlist_recs_closed: bool,
     /// Episode order picked per podcast. Missing means oldest first.
     #[serde(default)]
     pub show_sort: HashMap<String, EpisodeSort>,
@@ -991,6 +1194,120 @@ impl StripInertia {
         self.velocity != 0.0
     }
 }
+pub const PLAYLIST_RECS_SHOWN: usize = 10;
+
+/// Per-playlist recommended songs fetched lazily for the bottom of owned playlists.
+#[derive(Clone, Default)]
+pub struct PlaylistRecs {
+    pub shown: Vec<Track>,
+    pub pool: std::collections::VecDeque<Track>,
+    pub seen: HashSet<String>,
+    pub loading: bool,
+    pub failed: bool,
+    pub seed_offset: usize,
+    pub seq: u64,
+}
+
+impl PlaylistRecs {
+    fn fill(&mut self, existing: &HashSet<&str>, blocked: impl Fn(&Track) -> bool) {
+        while self.shown.len() < PLAYLIST_RECS_SHOWN {
+            let Some(t) = self.pool.pop_front() else { break };
+            if t.is_playable() && !existing.contains(t.uri.as_str()) && !blocked(&t) {
+                self.shown.push(t);
+            }
+        }
+    }
+
+    pub fn pool_has_candidates(
+        &self,
+        existing: &HashSet<&str>,
+        blocked: impl Fn(&Track) -> bool,
+    ) -> bool {
+        self.pool
+            .iter()
+            .any(|t| t.is_playable() && !existing.contains(t.uri.as_str()) && !blocked(t))
+    }
+
+    pub fn ingest(
+        &mut self,
+        incoming: Vec<Track>,
+        existing: &HashSet<&str>,
+        blocked: impl Fn(&Track) -> bool,
+    ) {
+        if self.seen.len() > 200 {
+            self.seen.clear();
+        }
+        let eligible: Vec<Track> = incoming
+            .into_iter()
+            .filter(|t| !t.uri.is_empty() && t.is_playable() && !existing.contains(t.uri.as_str()) && !blocked(t))
+            .collect();
+        for t in &eligible {
+            if self.seen.contains(&t.uri)
+                || self.shown.iter().any(|s| s.uri == t.uri)
+                || self.pool.iter().any(|p| p.uri == t.uri)
+            {
+                continue;
+            }
+            self.pool.push_back(t.clone());
+        }
+        self.fill(existing, &blocked);
+        if self.shown.is_empty() && !self.seen.is_empty() && !eligible.is_empty() {
+            self.seen.clear();
+            for t in eligible {
+                if self.shown.iter().any(|s| s.uri == t.uri)
+                    || self.pool.iter().any(|p| p.uri == t.uri)
+                {
+                    continue;
+                }
+                self.pool.push_back(t);
+            }
+            self.fill(existing, &blocked);
+        }
+    }
+
+    pub fn take_added(
+        &mut self,
+        index: usize,
+        existing: &HashSet<&str>,
+        blocked: impl Fn(&Track) -> bool,
+    ) -> Option<Track> {
+        if index >= self.shown.len() {
+            return None;
+        }
+        let added = self.shown.remove(index);
+        self.seen.insert(added.uri.clone());
+        self.fill(existing, blocked);
+        Some(added)
+    }
+
+    /// Replaces the currently shown recommendations with fresh entries from the pool.
+    /// Returns `true` when at least 5 tracks were filled without needing a network fetch.
+    pub fn refresh_from_pool(
+        &mut self,
+        existing: &HashSet<&str>,
+        blocked: impl Fn(&Track) -> bool,
+    ) -> bool {
+        for prev in self.shown.drain(..) {
+            self.seen.insert(prev.uri);
+        }
+        self.fill(existing, blocked);
+        self.shown.len() >= 5
+    }
+
+    pub fn prune_existing(
+        &mut self,
+        existing: &HashSet<&str>,
+        blocked: impl Fn(&Track) -> bool,
+    ) {
+        let before = self.shown.len();
+        self.shown
+            .retain(|t| !existing.contains(t.uri.as_str()) && !blocked(t));
+        if self.shown.len() < before {
+            self.fill(existing, blocked);
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct View {
     pub last_tray: Option<(String, bool)>,
@@ -1067,6 +1384,7 @@ pub struct View {
     /// Where the resize edge of the right side panel was drawn, and how far it is dragged.
     pub inspector_edge: Rect,
     pub inspector_pull: f32,
+    pub col_resize_accum: f32,
     /// Whether the auto-hidden left sidebar is currently revealed by pointer hover.
     pub sidebar_hover_open: bool,
     /// Timestamp when the pointer left the revealed hover sidebar (for brief hide grace delay).
@@ -1169,6 +1487,8 @@ pub struct View {
     pub pending_play: Option<Route>,
     pub pending_queue: Option<Route>,
     pub playlist_owner: Option<PlaylistOwnerFilter>,
+    pub playlist_recs: HashMap<String, PlaylistRecs>,
+    pub playlist_recs_seq: u64,
     pub restore: Option<Route>,
     pub started: bool,
     pub outputs: Option<Vec<(String, String)>>,
@@ -1731,5 +2051,60 @@ mod tests {
         };
         assert_eq!(back.step(0.016, 1000.0), 0.0);
         assert!(!back.moving());
+    }
+
+    #[test]
+    fn playlist_recs_dedup_replenish_refresh_and_prune() {
+        let mk = |id: &str| Track {
+            uri: format!("spotify:track:{id}"),
+            title: id.into(),
+            playable: true,
+            ..Track::default()
+        };
+        let mut unplayable = mk("bad");
+        unplayable.playable = false;
+        let existing: HashSet<&str> = ["spotify:track:in_list"].into_iter().collect();
+        let blocked = |t: &Track| t.uri == "spotify:track:blocked";
+        let mut recs = PlaylistRecs::default();
+        let mut incoming = vec![mk("in_list"), unplayable, mk("blocked")];
+        for i in 0..16 {
+            incoming.push(mk(&format!("t{i}")));
+        }
+        incoming.push(mk("t0")); // dup
+        recs.ingest(incoming, &existing, blocked);
+        assert_eq!(recs.shown.len(), PLAYLIST_RECS_SHOWN);
+        assert_eq!(recs.pool.len(), 6);
+        assert_eq!(recs.shown[0].title, "t0");
+
+        let added = recs.take_added(0, &existing, blocked).unwrap();
+        assert_eq!(added.title, "t0");
+        assert_eq!(recs.shown.len(), PLAYLIST_RECS_SHOWN);
+        assert!(recs.seen.contains("spotify:track:t0"));
+        assert!(!recs.shown.iter().any(|t| t.title == "t0"));
+
+        let existing2: HashSet<&str> = ["spotify:track:in_list", "spotify:track:t2"].into_iter().collect();
+        recs.prune_existing(&existing2, blocked);
+        assert!(!recs.shown.iter().any(|t| t.title == "t2"));
+        assert_eq!(recs.shown.len(), PLAYLIST_RECS_SHOWN);
+
+        // Refreshing with only 4 left in the pool reports false so a network refill is triggered.
+        assert!(recs.pool_has_candidates(&existing2, blocked));
+        assert!(!recs.refresh_from_pool(&existing2, blocked));
+        assert_eq!(recs.shown.len(), 4);
+        assert!(!recs.pool_has_candidates(&existing2, blocked));
+
+        // Exhausting seen recycles eligible incoming tracks instead of staying permanently empty.
+        let mut recycle_recs = PlaylistRecs::default();
+        recycle_recs.ingest(vec![mk("a"), mk("b")], &HashSet::new(), blocked);
+        assert_eq!(recycle_recs.shown.len(), 2);
+        assert!(!recycle_recs.refresh_from_pool(&HashSet::new(), blocked));
+        assert!(recycle_recs.shown.is_empty());
+        recycle_recs.ingest(vec![mk("a"), mk("b")], &HashSet::new(), blocked);
+        assert_eq!(recycle_recs.shown.len(), 2);
+
+        let def: Extras = serde_json::from_str("{}").unwrap();
+        assert!(!def.playlist_recs_closed);
+        let closed: Extras = serde_json::from_str(r#"{"playlist_recs_closed":true}"#).unwrap();
+        assert!(closed.playlist_recs_closed);
     }
 }
