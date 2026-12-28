@@ -727,11 +727,21 @@ impl Desk {
                 ui.space(tail);
             });
             if let Some(ms) = next.filter(|_| synced && playing) {
-                // The display paces what moves now. A timer would hold it below 120 Hz.
-                if ms <= 8 && !self.extra.eco {
-                    ui.ctx.request_repaint()
+                // Keep unfocused windows quiet; cap focused Medium/Low quality smoothly
+                // instead of spinning at unbounded display refresh.
+                if !ui.ctx.input.focused {
+                    ui.ctx.request_repaint_after(Duration::from_millis(1000));
+                } else if ms <= 8 && !self.extra.eco && ui.ctx.quality == Quality::Full {
+                    ui.ctx.request_repaint();
                 } else {
-                    ui.ctx.request_repaint_after(Duration::from_millis(ms.max(if self.extra.eco { 33 } else { 8 })))
+                    let floor = if self.extra.eco || ui.ctx.quality == Quality::Low {
+                        33
+                    } else if ui.ctx.quality != Quality::Full {
+                        16
+                    } else {
+                        8
+                    };
+                    ui.ctx.request_repaint_after(Duration::from_millis(ms.max(floor)));
                 }
             }
             if follow {

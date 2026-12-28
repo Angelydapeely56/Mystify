@@ -1043,7 +1043,7 @@ pub fn spinner(ui: &mut Ui, mid: Vec2, alpha: f32) {
             tone(alpha * (1. - ((tick + 12 - i) % 12) as f32 * 0.073)),
         )
     }
-    ui.ctx.request_repaint_after(Duration::from_millis(75));
+    ui.ctx.request_repaint_after(Duration::from_millis(if ui.ctx.input.focused { 75 } else { 300 }));
 }
 pub fn sized_spinner(ui: &mut Ui, mid: Vec2, alpha: f32, radius: f32) {
     let tick = (ui.ctx.time * 12.) as usize;
@@ -1058,7 +1058,7 @@ pub fn sized_spinner(ui: &mut Ui, mid: Vec2, alpha: f32, radius: f32) {
             tone(alpha * (1. - ((tick + 12 - i) % 12) as f32 * 0.073)),
         )
     }
-    ui.ctx.request_repaint_after(Duration::from_millis(75));
+    ui.ctx.request_repaint_after(Duration::from_millis(if ui.ctx.input.focused { 75 } else { 300 }));
 }
 /// Luma that all but the brightest twentieth of an RGBA picture stays below.
 fn brightest(rgba: &[u8]) -> f32 {

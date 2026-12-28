@@ -749,7 +749,7 @@ impl Desk {
         if self.extra.eq_no_spectrum || self.remote_target().is_some() || !graph.intersects(&ui.clip) {
             return;
         }
-        let live = self.audio.is_playing();
+        let live = self.audio.is_playing() && ui.ctx.input.focused;
         let awake = ui.ctx.animate_bool(ui.make_id("eq-awake"), live, Tuning::SNAP);
         let bars = indices.len() * 5;
         let fresh = self.v.eq.levels.len() != bars;
@@ -937,7 +937,7 @@ impl Desk {
             return;
         }
         const BARS: usize = 48;
-        let live = self.audio.is_playing();
+        let live = self.audio.is_playing() && ui.ctx.input.focused;
         let awake = ui.ctx.animate_bool(ui.make_id("stage-vis-awake"), live, Tuning::SMOOTH).clamp(0., 1.);
         let fresh = self.v.stage.vis_levels.len() != BARS;
         self.v.stage.vis_levels.resize(BARS, 0.);

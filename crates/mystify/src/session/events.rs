@@ -156,6 +156,7 @@ impl Desk {
             return;
         }
         self.v.offline = want_offline;
+        crate::crash::record("net", if want_offline { "offline mode" } else { "back online" });
         if want_offline {
             let lib_route = Route::library();
             if self.v.online_library.is_none() {
@@ -230,6 +231,7 @@ impl Desk {
                 }
             }
             Err(e) => {
+                crate::crash::record_error("search", format!("{group:?}: {e}"));
                 self.v.search_errors.insert(key, e);
             }
         }
@@ -339,6 +341,9 @@ impl Desk {
         }
         // A page nobody asked for yet gets another try when it is opened.
         let unasked = foreseen && !current && self.v.pending_play.as_ref() != Some(&r);
+        if !unasked {
+            crate::crash::record_error("page", format!("{}: {error}", r.kind_label()));
+        }
         if !shown && !unasked {
             self.errors.insert(r, error);
         }

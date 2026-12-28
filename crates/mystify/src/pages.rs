@@ -2778,7 +2778,7 @@ impl Desk {
         (cover, round): (Rect, bool),
         fallback: Icon,
     ) -> bool {
-        if c.track.is_some() {
+        if c.track.is_some() || c.kind == EntityKind::Track || c.uri.starts_with("spotify:track:") {
             return false;
         }
         let Some(route) = Route::link(&c.uri) else {
@@ -2887,7 +2887,11 @@ impl Desk {
             self.extra.remember(&q);
             self.remember_history(recent_item_from_card(c));
         }
-        if let Some(t) = &c.track {
+        let resolved_track = c.track.clone().or_else(|| {
+            (c.kind == EntityKind::Track || c.uri.starts_with("spotify:track:"))
+                .then(|| self.recent_item_track(&recent_item_from_card(c)))
+        });
+        if let Some(t) = resolved_track.as_ref() {
             if self.current(&t.uri) {
                 if self.v.recent_start.as_ref().is_some_and(|(uri, at)| uri == &t.uri && ctx.time - *at < 0.45) {
                     return;

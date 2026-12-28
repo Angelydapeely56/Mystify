@@ -305,6 +305,17 @@ impl PreloadedDesk {
         mystify_core::spclient::set_audio_quality(extra.audio_quality);
         let cached_access = extra.dj_access;
         let skin = extra.skin.unwrap_or_default();
+        crate::crash::record(
+            "startup",
+            format!(
+                "skin={skin:?} graphics={:?} eco={} desktop_glass={} custom_css={} extensions={}",
+                extra.graphics,
+                extra.eco,
+                extra.desktop.on,
+                extra.custom_css,
+                extra.extensions.len()
+            ),
+        );
         let account = s.username().unwrap_or_default();
         let (tx, rx) = mpsc::channel();
         let cache_limit_bytes = prefs.audio_cache_limit_mb.clamp(64, 16384) * 1024 * 1024;
@@ -823,25 +834,7 @@ impl Desk {
             return;
         }
         if r != self.route {
-            let kind = match &r {
-                Route::Home(_) => "Home",
-                Route::Search(_) => "Search",
-                Route::Library(_) => "Library",
-                Route::Item(..) => "Item",
-                Route::LikedBy(_) => "LikedBy",
-                Route::Recents(_) => "Recents",
-                Route::Releases => "Releases",
-                Route::Files => "Files",
-                Route::Listening => "Listening",
-                Route::Discover => "Discover",
-                Route::Settings => "Settings",
-                Route::Extensions(_) => "Extensions",
-                Route::Profile => "Profile",
-                Route::Lyrics(_) => "Lyrics",
-                Route::User(_) => "User",
-                Route::Cards(_) => "Cards",
-            };
-            crate::crash::record("route", kind);
+            crate::crash::record("route", r.kind_label());
             self.v.past.push(self.route.clone());
             self.v.forward.clear();
             self.switch(r)
@@ -2098,11 +2091,11 @@ impl Desk {
         } else if busy {
             35
         } else if !self.audio.is_playing() {
-            if ctx.input.focused { 2000 } else { 3000 }
+            if ctx.input.focused { 2000 } else { 5000 }
+        } else if !ctx.input.focused {
+            1000
         } else if self.v.expanded || self.v.lyrics_open || matches!(self.v.pane, Pane::Lyrics | Pane::Details) {
-            if ctx.input.focused { 125 } else { 250 }
-        } else if ctx.input.focused {
-            200
+            125
         } else {
             500
         })

@@ -57,6 +57,47 @@ impl Route {
             _ => "",
         }
     }
+    /// Privacy-safe route classification without IDs, URIs, usernames, or search queries.
+    pub fn kind_label(&self) -> &'static str {
+        match self {
+            Self::Home(_) => "Home",
+            Self::Search(_) => "Search",
+            Self::Library(_) => "Library",
+            Self::Item(u, _) => {
+                if u == LIKED || u == LIKED_SONGS_URI {
+                    "LikedSongs"
+                } else if u == LOCAL {
+                    "LocalFiles"
+                } else if u.starts_with("spotify:playlist:") {
+                    "Playlist"
+                } else if u.starts_with("spotify:album:") {
+                    "Album"
+                } else if u.starts_with("spotify:artist:") {
+                    "Artist"
+                } else if u.starts_with("spotify:track:") {
+                    "Track"
+                } else if u.starts_with("spotify:show:") {
+                    "Show"
+                } else if u.starts_with("spotify:episode:") {
+                    "Episode"
+                } else {
+                    "Item"
+                }
+            }
+            Self::LikedBy(_) => "LikedBy",
+            Self::Recents(_) => "Recents",
+            Self::Releases => "Releases",
+            Self::Files => "Files",
+            Self::Listening => "Listening",
+            Self::Discover => "Discover",
+            Self::Settings => "Settings",
+            Self::Extensions(_) => "Extensions",
+            Self::Profile => "Profile",
+            Self::Lyrics(_) => "Lyrics",
+            Self::User(_) => "User",
+            Self::Cards(_) => "Cards",
+        }
+    }
     pub fn link(raw: &str) -> Option<Self> {
         let raw = found::list_of(raw.trim());
         if raw.starts_with(moods::CONTEXT) {
@@ -1472,6 +1513,9 @@ pub struct View {
     pub reconnect: bool,
     /// Settings asked for it. `Mystify::update` has the window and the timings it needs.
     pub copy_debug_info: bool,
+    pub open_logs_folder: bool,
+    pub last_perf_log: f64,
+    pub last_snapshot_at: f64,
     pub cache_bytes: Option<u64>,
     /// When the cache was last measured for Settings, in `Context::time`.
     pub cache_at: f64,

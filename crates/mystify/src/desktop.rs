@@ -168,13 +168,16 @@ fn brightness(pixels: &[u8]) -> f32 {
 
 impl Desk {
     /// Least time between two pictures of the desktop.
-    fn desktop_pause(&self) -> Duration {
+    fn desktop_pause(&self, focused: bool) -> Duration {
+        if !focused {
+            return Duration::from_millis(500);
+        }
         let usual = Duration::from_micros(if self.extra.eco { 33_333 } else { 16_666 });
         self.extra.fps_limit.interval().unwrap_or(usual).max(usual)
     }
     /// Paints the desktop as the background if that is wanted and possible.
     pub fn desktop_background(&mut self, ctx: &mut Context, sheet: bool) -> bool {
-        let pause = self.desktop_pause();
+        let pause = self.desktop_pause(ctx.input.focused);
         if !self.desktop.sync(ctx, self.extra.desktop, pause) {
             self.extra.desktop.on = false;
             self.save();

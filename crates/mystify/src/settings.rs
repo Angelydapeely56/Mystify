@@ -1081,7 +1081,7 @@ impl Desk {
                 }
                 ui.horizontal(|ui| {
                     if action(ui, tr("Open logs folder"), Icon::Folder, false) {
-                        crate::crash::open_logs_folder();
+                        this.v.open_logs_folder = true;
                     }
                 });
                 setting_hint(ui, tr("For bug reports: this build, your system, recent errors and any crash summary. No account, file or song names."));

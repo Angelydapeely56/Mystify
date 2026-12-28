@@ -334,7 +334,7 @@ fn a_press_does_not_outlive_its_window() {
 }
 
 /// A window shows the same frame at most this long, should the system have lost it unnoticed.
-const SHOWN_FOR: Duration = Duration::from_secs(5);
+const SHOWN_FOR: Duration = Duration::from_secs(60);
 /// Frames that may wait for the display.
 const FRAME_QUEUE: u32 = 2;
 /// Shortest time between frames that nothing paces, neither the GPU surface nor a known display.
