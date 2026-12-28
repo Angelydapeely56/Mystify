@@ -774,7 +774,7 @@ impl App for Mystify {
             if d.extra.eco {
                 Some(Duration::from_micros(33333))
             } else {
-                d.extra.fps_limit.interval()
+                d.extra.frame_limit().interval()
             }
         })
     }

@@ -166,19 +166,27 @@ fn brightness(pixels: &[u8]) -> f32 {
     (0..256).rev().find(|n| { above += count[*n]; above * 6 > all }).unwrap_or(0) as f32
 }
 
-impl Desk {
+impl Extras {
     /// Least time between two pictures of the desktop.
     fn desktop_pause(&self, focused: bool) -> Duration {
         if !focused {
             return Duration::from_millis(500);
         }
         // A new desktop texture invalidates the whole window, independent of UI refresh.
-        let usual = Duration::from_millis(if self.extra.eco { 100 } else { 50 });
-        self.extra.fps_limit.interval().unwrap_or(usual).max(usual)
+        if self.eco {
+            Duration::from_millis(100)
+        } else if self.lighter_animations() {
+            Duration::from_millis(50)
+        } else {
+            Duration::from_micros(16_666)
+        }
     }
+}
+
+impl Desk {
     /// Paints the desktop as the background if that is wanted and possible.
     pub fn desktop_background(&mut self, ctx: &mut Context, sheet: bool) -> bool {
-        let pause = self.desktop_pause(ctx.input.focused);
+        let pause = self.extra.desktop_pause(ctx.input.focused);
         if !self.desktop.sync(ctx, self.extra.desktop, pause) {
             self.extra.desktop.on = false;
             self.save();
@@ -242,6 +250,25 @@ mod tests {
         let part = |white: usize| [vec![255; white], vec![20; 400_000 - white]].concat();
         assert_eq!(brightness(&part(80_000)), 255.);
         assert_eq!(brightness(&part(8_000)), 20.);
+    }
+
+    #[test]
+    fn preset_timing_and_energy_saver_override() {
+        let mut prefs = Extras::default();
+        for (graphics, eco, lighter, micros, limit) in [
+            (Graphics::Maximum, false, false, 16_666, FpsLimit::Adaptive),
+            (Graphics::Medium, false, true, 50_000, FpsLimit::Fps60),
+            (Graphics::Off, false, false, 16_666, FpsLimit::Adaptive),
+            (Graphics::Maximum, true, true, 100_000, FpsLimit::Adaptive),
+            (Graphics::Medium, true, true, 100_000, FpsLimit::Fps60),
+        ] {
+            prefs.graphics = graphics;
+            prefs.eco = eco;
+            assert_eq!(prefs.lighter_animations(), lighter);
+            assert_eq!(prefs.frame_limit(), limit);
+            assert_eq!(prefs.desktop_pause(true), Duration::from_micros(micros));
+            assert_eq!(prefs.desktop_pause(false), Duration::from_millis(500));
+        }
     }
 
     #[test]

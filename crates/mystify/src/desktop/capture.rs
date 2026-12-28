@@ -112,7 +112,7 @@ impl Capture {
             stop: AtomicBool::new(false),
             stop_wait: (Mutex::new(false), Condvar::new()),
             half: AtomicBool::new(false),
-            pause_us: AtomicU32::new(50_000),
+            pause_us: AtomicU32::new(16_666),
             next: Mutex::new(None),
         });
         let own = shared.clone();
@@ -258,7 +258,7 @@ fn run(s: &Shared) {
             sleep_interruptible(s, delay);
             continue;
         }
-        let wait = if dirty { Duration::ZERO } else if moving { MOVING } else { IDLE };
+        let wait = if dirty { Duration::from_millis(1) } else if moving { MOVING } else { IDLE };
         match screens.poll(wait, pause) {
             Ok(new) => dirty |= new,
             Err(_) => {

@@ -745,7 +745,7 @@ impl Desk {
                     },
                 );
                 let b = this.setting(ui, tr("Frame rate limit"));
-                let mut limit = match this.extra.fps_limit {
+                let mut limit = match this.extra.frame_limit() {
                     FpsLimit::Fps60 => 0,
                     FpsLimit::Fps90 => 1,
                     FpsLimit::Adaptive => 2,
@@ -757,11 +757,11 @@ impl Desk {
                     })
                     .changed()
                 {
-                    this.extra.fps_limit = match limit {
+                    this.extra.fps_limit = Some(match limit {
                         0 => FpsLimit::Fps60,
                         1 => FpsLimit::Fps90,
                         _ => FpsLimit::Adaptive,
-                    };
+                    });
                     this.save();
                 }
                 setting_hint(ui, tr("Adaptive follows the display refresh rate."));

@@ -339,6 +339,7 @@ pub struct Context {
     repaint: bool,
     relayout: bool,
     light: Spring,
+    light_moving: bool,
     tilt: Vec2,
     scroll_energy: f32,
     toasts: Vec<crate::widgets::toast::ToastState>,
@@ -448,6 +449,7 @@ impl Context {
             repaint: false,
             relayout: false,
             light: Spring::default(),
+            light_moving: false,
             tilt: Vec2::ZERO,
             scroll_energy: 0.0,
             toasts: Vec::new(),
@@ -740,6 +742,18 @@ impl Context {
         }
         self.focus_list.clear();
         self.focus_seen = false;
+
+        // Sample the previous frame's scroll input, as before. Wait until the
+        // draw list is ready to decide whether the light needs another frame.
+        let mut target = self.tilt.x + self.scroll_energy * 0.22;
+        self.scroll_energy *= (-self.dt * 9.0).exp();
+        if self.theme.reduce_motion {
+            target = 0.0;
+        }
+        self.light_moving = self.light.step(target, Tuning::new(0.55, 1.0), self.dt);
+        if !self.light_moving && self.scroll_energy.abs() * 0.22 < Spring::PRECISION {
+            self.scroll_energy = 0.0;
+        }
     }
 
     /// Ends the frame and builds the draw list. The window host and
@@ -793,21 +807,11 @@ impl Context {
         self.drawn = order;
         // Only glass samples the light. Its direction is part of the global
         // damage key, so animating it on a flat page redraws every pixel.
-        let a = if self.paint.data.glasses.is_empty() || self.theme.reduce_motion {
+        let a = if self.paint.data.glasses.is_empty() {
             self.scroll_energy = 0.0;
-            self.light = Spring::new(0.0);
             0.0
         } else {
-            // An exponentially decaying target keeps changing its bits even
-            // after the spring has settled. Stop below visible precision.
-            if self.scroll_energy.abs() * 0.22 < Spring::PRECISION {
-                self.scroll_energy = 0.0;
-            }
-            let target = self.tilt.x + self.scroll_energy * 0.22;
-            self.scroll_energy *= (-self.dt * 9.0).exp();
-            if self.light.step(target, Tuning::new(0.55, 1.0), self.dt) {
-                self.repaint = true;
-            }
+            self.repaint |= self.light_moving;
             self.light.value
         };
         let d = &mut self.paint.data;

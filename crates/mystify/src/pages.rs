@@ -708,7 +708,7 @@ impl Desk {
             let r = row_hit(ui, ("rec-row", &l.uri, &track.uri), body, &format!("{} · {}", tr("Play once"), track.title));
             let row_id = r.id;
             let inside = r.hovered || self.over(ui, body);
-            let body_hover = f32::from(inside);
+            let body_hover = self.extra.row_hover(ui.ctx, row_id, inside);
             let row_hover = body_hover.max(ah);
             if row_hover > 0.01 {
                 ui.painter().fill(a, if flat { 4. } else { 10. }, tone(0.06 * row_hover));
@@ -1490,7 +1490,8 @@ impl Desk {
             self.v.right_targets.push((b, Menu::track(t.clone(), None)));
             let r = row_hit(ui, ("episode", &e.uri), b, &e.name);
             let on = self.current(&e.uri);
-            let h = f32::from(r.hovered || self.over(ui, b));
+            let inside = r.hovered || self.over(ui, b);
+            let h = self.extra.row_hover(ui.ctx, r.id, inside);
             ui.painter().fill(b, 14., tone(0.075 * h).lerp(accent_color().fade(0.13), on as u8 as f32));
             self.highlight_song(ui, t, i, b);
             self.cover(ui, sub(b, 8., 7., 52., 52.), &e.art, false, Icon::Mic);
@@ -2257,7 +2258,7 @@ impl Desk {
             self.foresee(ui.ctx, Route::link(&c.uri))
         }
         let inside = r.held || r.hovered || self.over(ui, b);
-        let h = f32::from(inside);
+        let h = self.extra.row_hover(ui.ctx, r.id, inside).clamp(0., 1.);
         let dragging = ui.ctx.dragged::<library::DraggedSongs>().is_some();
         if draw(self, ui, &r, h) && !dragging {
             self.choose(ui.ctx, c, true)
@@ -2986,7 +2987,7 @@ fn play_target_survives_hover_and_press() {
         region(&mut ctx, "page", a, |ui| {
             let r = row_hit(ui, "song", a, "Song");
             let over = inside(ui, a);
-            let h = f32::from(over);
+            let h = Extras::default().row_hover(ui.ctx, r.id, over);
             assert!(!r.clicked());
             if n >= 1 {
                 assert_eq!(h, 1.)

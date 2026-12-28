@@ -156,7 +156,7 @@ fn core_text(
         ),
     );
     line("Visual effects", visual_effects(extra));
-    let limit = if extra.eco { "Energy saver".into() } else { format!("{:?}", extra.fps_limit) };
+    let limit = if extra.eco { "Energy saver".into() } else { format!("{:?}", extra.frame_limit()) };
     let rate = (frame.interval_ms > 0.).then(|| format!("{:.0} fps", 1000. / frame.interval_ms));
     line("Frame rate", format!("{} in motion, limit {limit}", known(rate)));
     let backend = if audio.audio_backend.is_empty() { "nothing played yet" } else { audio.audio_backend };

@@ -563,6 +563,18 @@ impl Graphics {
 }
 
 impl Extras {
+    pub fn lighter_animations(&self) -> bool {
+        self.eco || self.graphics == Graphics::Medium
+    }
+
+    pub fn frame_limit(&self) -> FpsLimit {
+        self.fps_limit.unwrap_or(if self.graphics == Graphics::Medium {
+            FpsLimit::Fps60
+        } else {
+            FpsLimit::Adaptive
+        })
+    }
+
     pub const MAX_TRACK_OFFSET_MS: i32 = 30_000;
 
     pub fn track_offset(&self, uri: &str) -> i32 {
@@ -1024,7 +1036,9 @@ pub struct Extras {
     pub zoom_percent: Option<u16>,
     pub graphics: Graphics,
     pub eco: bool,
-    pub fps_limit: FpsLimit,
+    // An explicit choice survives preset changes. Missing means follow the preset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fps_limit: Option<FpsLimit>,
     pub close_behavior: CloseBehavior,
     /// One-time migration so existing installs switch from the legacy tray default to Quit.
     #[serde(default)]
@@ -2018,12 +2032,15 @@ mod tests {
         );
     }
     #[test]
-    fn frame_rate_limit_defaults_to_60_and_respects_saved_choices() {
+    fn frame_rate_limit_follows_preset_unless_saved() {
         let extras: Extras = serde_json::from_str("{}").unwrap();
-        assert_eq!(extras.fps_limit, FpsLimit::Fps60);
-        for limit in [FpsLimit::Adaptive, FpsLimit::Fps90] {
+        assert_eq!(extras.frame_limit(), FpsLimit::Fps60);
+        for limit in [FpsLimit::Adaptive, FpsLimit::Fps90, FpsLimit::Fps60] {
             let saved = serde_json::json!({ "fps_limit": limit });
-            assert_eq!(serde_json::from_value::<Extras>(saved).unwrap().fps_limit, limit);
+            let mut prefs: Extras = serde_json::from_value(saved).unwrap();
+            assert_eq!(prefs.frame_limit(), limit);
+            prefs.graphics = Graphics::Maximum;
+            assert_eq!(prefs.frame_limit(), limit);
         }
         assert_eq!(extras.close_behavior, CloseBehavior::Quit);
         assert!(!extras.close_behavior_v2);

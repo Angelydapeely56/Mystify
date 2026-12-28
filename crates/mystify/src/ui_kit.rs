@@ -616,6 +616,16 @@ pub fn hit_with(ui: &mut Ui, key: impl Hash, a: Rect, describe: impl FnOnce(&mut
     (r, t)
 }
 
+impl Extras {
+    pub fn row_hover(&self, ctx: &mut Context, id: Id, inside: bool) -> f32 {
+        if self.lighter_animations() {
+            f32::from(inside)
+        } else {
+            ctx.animate_bool(id.with("inside"), inside, Tuning::SNAP)
+        }
+    }
+}
+
 /// Rows and cards paint their own hover, including when a child has the pointer.
 /// Avoid scheduling an unused hover animation on every row the pointer crosses.
 pub fn row_hit(ui: &mut Ui, key: impl Hash, a: Rect, label: &str) -> Response {
