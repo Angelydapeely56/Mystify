@@ -1135,5 +1135,13 @@
  "Right": "दाएँ",
  "Apply": "लागू करें",
  "Global: {offset}": "वैश्विक: {offset}",
- "Song lyric offset": "गीत के बोल का ऑफ़सेट"
+ "Song lyric offset": "गीत के बोल का ऑफ़सेट",
+ "Back online": "फिर से ऑनलाइन",
+ "DJ X is unavailable offline.": "DJ X ऑफ़लाइन उपलब्ध नहीं है।",
+ "Downloads only": "केवल डाउनलोड",
+ "Downloads require an internet connection.": "डाउनलोड के लिए इंटरनेट कनेक्शन आवश्यक है।",
+ "Friend activity requires an internet connection.": "मित्र गतिविधि के लिए इंटरनेट कनेक्शन आवश्यक है।",
+ "Lyrics require an internet connection.": "गीत के बोल के लिए इंटरनेट कनेक्शन आवश्यक है।",
+ "Offline mode — showing downloads": "ऑफ़लाइन मोड — डाउनलोड दिखाए जा रहे हैं",
+ "Spotify Connect requires an internet connection.": "Spotify Connect के लिए इंटरनेट कनेक्शन आवश्यक है।"
 }

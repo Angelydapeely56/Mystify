@@ -1135,5 +1135,13 @@
  "Right": "Kanan",
  "Apply": "Terapkan",
  "Global: {offset}": "Global: {offset}",
- "Song lyric offset": "Offset lirik lagu"
+ "Song lyric offset": "Offset lirik lagu",
+ "Back online": "Kembali online",
+ "DJ X is unavailable offline.": "DJ X tidak tersedia saat offline.",
+ "Downloads only": "Hanya unduhan",
+ "Downloads require an internet connection.": "Unduhan memerlukan koneksi internet.",
+ "Friend activity requires an internet connection.": "Aktivitas teman memerlukan koneksi internet.",
+ "Lyrics require an internet connection.": "Lirik memerlukan koneksi internet.",
+ "Offline mode — showing downloads": "Mode offline — menampilkan unduhan",
+ "Spotify Connect requires an internet connection.": "Spotify Connect memerlukan koneksi internet."
 }

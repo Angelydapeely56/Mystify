@@ -1135,5 +1135,13 @@
  "Right": "Rechts",
  "Apply": "Anwenden",
  "Global: {offset}": "Global: {offset}",
- "Song lyric offset": "Liedtext-Versatz"
+ "Song lyric offset": "Liedtext-Versatz",
+ "Back online": "Wieder online",
+ "DJ X is unavailable offline.": "DJ X ist offline nicht verfügbar.",
+ "Downloads only": "Nur Downloads",
+ "Downloads require an internet connection.": "Downloads erfordern eine Internetverbindung.",
+ "Friend activity requires an internet connection.": "Freundesaktivität erfordert eine Internetverbindung.",
+ "Lyrics require an internet connection.": "Songtexte erfordern eine Internetverbindung.",
+ "Offline mode — showing downloads": "Offlinemodus — Downloads werden angezeigt",
+ "Spotify Connect requires an internet connection.": "Spotify Connect erfordert eine Internetverbindung."
 }

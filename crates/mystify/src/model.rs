@@ -1234,6 +1234,12 @@ pub struct View {
     pub startup_deferred_done: bool,
     /// Cached sorted/filtered playlist row order keyed by `(tracks_ptr, tracks_len, sort, query)`.
     pub list_order: Option<(usize, usize, PlaylistSortSetting, String, std::rc::Rc<Vec<usize>>)>,
+    /// Whether Spotify is currently unreachable (automatic offline mode).
+    pub offline: bool,
+    /// Last online root library page, restored immediately when connectivity returns.
+    pub online_library: Option<Arc<Page>>,
+    /// Control channel for the background connectivity monitor.
+    pub net_ctl: Option<tokio::sync::watch::Sender<worker::NetSignal>>,
 }
 /// An endless list on the search page.
 #[derive(Clone, Copy, Debug, PartialEq)]

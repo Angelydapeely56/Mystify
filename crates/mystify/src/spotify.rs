@@ -491,6 +491,7 @@ impl Desk {
         let a = ui.available();
         let w = a.width() - 32.;
         let shift = self.spotify_download_header(ui, a);
+        let shift = shift + self.offline_banner(ui, a, 8. + shift);
         let b = sub(a, 16., 12. + shift, w, 40.);
         let title = tr("Your Library");
         let name = ui.ctx.measure(title, 16., Weight::Bold).x + 36.;
@@ -571,6 +572,7 @@ impl Desk {
             self.toggle_auto_hide_sidebar();
         }
         let shift = self.spotify_rail_download(ui, a);
+        let shift = shift + self.offline_rail_badge(ui, a, 94. + shift);
         self.items(ui, Rect { min: vec2(a.left(), a.top() + 96. + shift), max: a.max }, true)
     }
     fn lyrics_page(&mut self, ctx: &mut Context, a: Rect, song: &Track, shown: f32) {

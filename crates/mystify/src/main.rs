@@ -735,6 +735,7 @@ impl App for Mystify {
     }
     fn entered_idle(&mut self, ctx: &mut Context) {
         if let Some(d) = self.desk.as_mut() {
+            d.set_net_paused(true);
             d.art.trim_idle(ctx);
             d.movie.release_video(ctx);
             d.trim_idle_pages();

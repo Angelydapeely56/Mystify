@@ -1135,5 +1135,13 @@
  "Right": "右侧",
  "Apply": "应用",
  "Global: {offset}": "全局：{offset}",
- "Song lyric offset": "歌词偏移"
+ "Song lyric offset": "歌词偏移",
+ "Back online": "已重新联网",
+ "DJ X is unavailable offline.": "DJ X 在离线状态下不可用。",
+ "Downloads only": "仅显示已下载",
+ "Downloads require an internet connection.": "下载需要网络连接。",
+ "Friend activity requires an internet connection.": "好友动态需要网络连接。",
+ "Lyrics require an internet connection.": "歌词需要网络连接。",
+ "Offline mode — showing downloads": "离线模式 — 正在显示已下载内容",
+ "Spotify Connect requires an internet connection.": "Spotify Connect 需要网络连接。"
 }

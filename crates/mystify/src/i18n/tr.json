@@ -1135,5 +1135,13 @@
  "Right": "Sağ",
  "Apply": "Uygula",
  "Global: {offset}": "Genel: {offset}",
- "Song lyric offset": "Şarkı sözü kaydırması"
+ "Song lyric offset": "Şarkı sözü kaydırması",
+ "Back online": "Tekrar çevrimiçi",
+ "DJ X is unavailable offline.": "DJ X çevrimdışıyken kullanılamaz.",
+ "Downloads only": "Yalnızca indirilenler",
+ "Downloads require an internet connection.": "İndirmeler için internet bağlantısı gerekir.",
+ "Friend activity requires an internet connection.": "Arkadaş etkinliği için internet bağlantısı gerekir.",
+ "Lyrics require an internet connection.": "Şarkı sözleri için internet bağlantısı gerekir.",
+ "Offline mode — showing downloads": "Çevrimdışı mod — indirilenler gösteriliyor",
+ "Spotify Connect requires an internet connection.": "Spotify Connect için internet bağlantısı gerekir."
 }

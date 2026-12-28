@@ -460,9 +460,10 @@ impl Desk {
     }
     pub fn verse(&mut self, ui: &mut Ui, a: Rect, song: &Track, pos: u64, big: bool) {
         let key = Route::Lyrics(song.uri.clone());
+        let is_local = local_files::is_local_uri(&song.uri);
         let has_lyrics_source =
-            song.uri.starts_with("spotify:track:") || local_files::is_local_uri(&song.uri);
-        if has_lyrics_source {
+            song.uri.starts_with("spotify:track:") || is_local;
+        if has_lyrics_source && (is_local || !self.v.offline) {
             if song.uri.starts_with("spotify:track:") {
                 if let Ok(mut map) = self.jobs.tracks.lock() {
                     if map.len() > 256 {
@@ -475,6 +476,16 @@ impl Desk {
         }
         let page = self.pages.get(&key).cloned();
         let Some(Page::Lyrics(l)) = page.as_deref() else {
+            if self.v.offline && !is_local {
+                state(
+                    ui,
+                    Icon::Lyrics,
+                    tr("Offline"),
+                    tr("Lyrics require an internet connection."),
+                    None,
+                );
+                return;
+            }
             if self.loading.contains_key(&key) {
                 spinner(ui, a.center(), 1.);
                 return;

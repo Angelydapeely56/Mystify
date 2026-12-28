@@ -18,6 +18,13 @@ pub struct ExportSummary {
     pub last: String,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct NetSignal {
+    pub stop: bool,
+    pub paused: bool,
+    pub probe_seq: u64,
+}
+
 pub enum ExportOutcome {
     Done(ExportSummary),
     Cancelled,
@@ -81,6 +88,8 @@ pub enum Event {
     ExtensionTracks(u64, u64, Vec<Track>, extensions::TrackUse),
     /// Friend Activity feed entries (or a short error message).
     Friends(Result<Vec<mystify_core::friends::FriendActivity>, String>),
+    /// Spotify reachability changed (`true` = online, `false` = offline).
+    Connectivity(bool),
 }
 #[derive(Clone)]
 pub struct Jobs {
@@ -93,6 +102,8 @@ pub struct Jobs {
     pub tracks: Arc<std::sync::Mutex<HashMap<String, Track>>>,
     pub show_sort: Arc<std::sync::Mutex<HashMap<String, EpisodeSort>>>,
     pub cache: AudioCache,
+    /// Last connectivity state reported to the UI (`true` = online).
+    pub net_online: Arc<AtomicBool>,
 }
 impl Jobs {
     pub fn send(&self, event: Event) {
@@ -100,6 +111,83 @@ impl Jobs {
         if self.tx.send(event).is_ok() && !self.woken.swap(true, Ordering::AcqRel) {
             crate::tray::wake()
         }
+    }
+    /// Reports a connectivity state change to the UI, deduplicating repeated states.
+    pub fn report_connectivity(&self, online: bool) {
+        if self.net_online.swap(online, Ordering::AcqRel) != online {
+            self.send(Event::Connectivity(online));
+        }
+    }
+    /// Runs a one-shot connectivity check and reports the result.
+    pub fn check_connectivity(&self) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let online = j.api.probe_connectivity().await;
+            j.report_connectivity(online);
+        });
+    }
+    /// Watches Spotify reachability in the background and notifies the UI whenever
+    /// connectivity transitions between online and offline. Pauses completely while
+    /// the window is minimized/hidden so idle memory and wakeups stay at zero.
+    pub fn spawn_connectivity_monitor(
+        &self,
+        mut rx: tokio::sync::watch::Receiver<NetSignal>,
+    ) -> tokio::task::JoinHandle<()> {
+        let j = self.clone();
+        tokio::spawn(async move {
+            tokio::select! {
+                _ = tokio::time::sleep(Duration::from_secs(2)) => {}
+                res = rx.changed() => {
+                    if res.is_err() || rx.borrow().stop {
+                        return;
+                    }
+                }
+            }
+            let mut offline_step: u32 = 0;
+            let mut last_seq = rx.borrow().probe_seq;
+            loop {
+                let sig = *rx.borrow_and_update();
+                if sig.stop {
+                    break;
+                }
+                if sig.paused {
+                    if rx.changed().await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
+                if sig.probe_seq != last_seq {
+                    last_seq = sig.probe_seq;
+                    offline_step = 0;
+                }
+                let online = j.api.probe_connectivity().await;
+                if rx.borrow().stop {
+                    break;
+                }
+                j.report_connectivity(online);
+                let delay = if online {
+                    offline_step = 0;
+                    Duration::from_secs(30)
+                } else {
+                    let secs = match offline_step {
+                        0 => 3,
+                        1 => 5,
+                        2 => 10,
+                        _ => 15,
+                    };
+                    offline_step = offline_step.saturating_add(1);
+                    Duration::from_secs(secs)
+                };
+                tokio::select! {
+                    _ = tokio::time::sleep(delay) => {}
+                    res = rx.changed() => {
+                        if res.is_err() {
+                            break;
+                        }
+                    }
+                }
+            }
+        })
     }
     /// Changes the display name of the signed-in listener.
     pub fn set_profile_name(&self, username: String, name: String) {
@@ -197,12 +285,28 @@ impl Jobs {
         }
         match self.fetch_online(r).await {
             Ok(page) => {
+                let used_network = !matches!(
+                    r,
+                    Route::Files
+                        | Route::Search(_)
+                        | Route::Lyrics(_)
+                ) || match r {
+                    Route::Search(q) => !q.is_empty(),
+                    Route::Lyrics(u) => !local_files::is_local_uri(u),
+                    _ => false,
+                };
+                if used_network {
+                    self.report_connectivity(true);
+                }
                 let (user, r, copy) = (self.user.clone(), r.clone(), page.clone());
                 // Not awaited: the page is to be seen first.
                 tokio::task::spawn_blocking(move || page_cache::store(&user, &r, &copy));
                 Ok(page)
             }
             Err(e) => {
+                if e.is_network() {
+                    self.report_connectivity(false);
+                }
                 let offline = OfflineManifest::load_default();
                 match r {
                     Route::Item(u, _) => offline

@@ -1135,5 +1135,13 @@
  "Right": "Po prawej",
  "Apply": "Zastosuj",
  "Global: {offset}": "Globalnie: {offset}",
- "Song lyric offset": "Przesunięcie tekstu"
+ "Song lyric offset": "Przesunięcie tekstu",
+ "Back online": "Ponownie online",
+ "DJ X is unavailable offline.": "DJ X jest niedostępny w trybie offline.",
+ "Downloads only": "Tylko pobrane",
+ "Downloads require an internet connection.": "Pobieranie wymaga połączenia z internetem.",
+ "Friend activity requires an internet connection.": "Aktywność znajomych wymaga połączenia z internetem.",
+ "Lyrics require an internet connection.": "Teksty utworów wymagają połączenia z internetem.",
+ "Offline mode — showing downloads": "Tryb offline — wyświetlanie pobranych",
+ "Spotify Connect requires an internet connection.": "Spotify Connect wymaga połączenia z internetem."
 }

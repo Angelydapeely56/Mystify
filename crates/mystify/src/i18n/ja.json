@@ -1135,5 +1135,13 @@
  "Right": "右",
  "Apply": "適用",
  "Global: {offset}": "全体: {offset}",
- "Song lyric offset": "歌詞のオフセット"
+ "Song lyric offset": "歌詞のオフセット",
+ "Back online": "オンラインに復帰しました",
+ "DJ X is unavailable offline.": "DJ Xはオフラインでは利用できません。",
+ "Downloads only": "ダウンロードのみ",
+ "Downloads require an internet connection.": "ダウンロードにはインターネット接続が必要です。",
+ "Friend activity requires an internet connection.": "フレンドアクティビティにはインターネット接続が必要です。",
+ "Lyrics require an internet connection.": "歌詞の表示にはインターネット接続が必要です。",
+ "Offline mode — showing downloads": "オフラインモード — ダウンロードを表示中",
+ "Spotify Connect requires an internet connection.": "Spotify Connectにはインターネット接続が必要です。"
 }
