@@ -636,7 +636,7 @@ impl Desk {
                 .map_or(0., |line| ui.ctx.measure(line, size * 0.74, Weight::Medium).x);
             title.max(artists + if t.explicit { EXPLICIT_BADGE_ADVANCE } else { 0. }).max(quality_w).ceil()
         };
-        let can_like = !local_files::is_local_uri(&t.uri) && t.narration.is_none();
+        let can_like = t.narration.is_none();
         let show_heart;
         if let Some(b) = show_tempo {
             // Tempo sits right after the text, with the heart after it as on Spotify's bar.
@@ -874,7 +874,7 @@ impl Desk {
     fn tool_enabled(&self, tool: BarTool) -> bool {
         match tool {
             BarTool::Shuffle | BarTool::Repeat => self.audio.context_uri != mystify_core::dj::URI,
-            BarTool::Like => self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none() && !local_files::is_local_uri(&t.uri)),
+            BarTool::Like => self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()),
             BarTool::Mini => self.can_mini_player(),
             BarTool::Song => self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()),
             BarTool::Canvas => self.movie.available == Some(true),

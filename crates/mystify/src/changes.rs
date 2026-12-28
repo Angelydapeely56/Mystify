@@ -102,10 +102,16 @@ impl Change {
         let a = &j.api;
         let user = &j.user;
         match self {
-            Like(t, true) => actions::like_tracks(a, &[t.uri]).await?,
-            Like(t, false) => actions::unlike_tracks(a, &[t.uri]).await?,
+            Like(t, true) => {
+                let uri = local_files::spotify_playlist_uri(&t);
+                actions::like_tracks(a, &[uri]).await?
+            }
+            Like(t, false) => {
+                let uri = local_files::spotify_playlist_uri(&t);
+                actions::unlike_tracks(a, &[uri]).await?
+            }
             LikeMany(ts) => {
-                let uris: Vec<String> = ts.into_iter().map(|t| t.uri).collect();
+                let uris: Vec<String> = ts.iter().map(local_files::spotify_playlist_uri).collect();
                 actions::like_tracks(a, &uris).await?;
             }
             Save(i, on) => match (i.kind, on) {
@@ -162,17 +168,18 @@ impl Change {
                 actions::add_to_playlist(a, &u, &uris, Position::Bottom, None).await?;
             }
             Lists { track, liked, add, remove } => {
+                let uri = local_files::spotify_playlist_uri(&track);
                 match liked {
-                    Some(true) => actions::like_tracks(a, &[track.uri.clone()]).await?,
-                    Some(false) => actions::unlike_tracks(a, &[track.uri.clone()]).await?,
+                    Some(true) => actions::like_tracks(a, &[uri.clone()]).await?,
+                    Some(false) => actions::unlike_tracks(a, &[uri.clone()]).await?,
                     None => (),
                 }
                 for (u, _) in add {
-                    actions::add_to_playlist(a, &u, &[track.uri.clone()], Position::Bottom, None).await?
+                    actions::add_to_playlist(a, &u, &[uri.clone()], Position::Bottom, None).await?
                 }
                 for u in remove {
                     let page = load_playlist_for(&SpClient::new(a.clone()), a, &u, Some(user)).await?;
-                    let ids: Vec<String> = page.tracks.iter().zip(&page.uids).filter(|(t, id)| t.uri == track.uri && !id.is_empty()).map(|(_, id)| id.clone()).collect();
+                    let ids: Vec<String> = page.tracks.iter().zip(&page.uids).filter(|(t, id)| (t.uri == track.uri || t.uri == uri || (local_files::is_local_uri(&t.uri) && local_files::same_track_uri(&uri, t))) && !id.is_empty()).map(|(_, id)| id.clone()).collect();
                     if ids.is_empty() {
                         return Err(SpotifyError::Status { status: 0, body: "the song has no row to remove".into() });
                     }
@@ -270,17 +277,22 @@ impl Change {
             Page::List(l) => {
                 match self {
                     Like(t, true) => {
-                        l.tracks.insert(0, t.clone());
+                        l.tracks.insert(0, normalize_playlist_track(t.clone()));
                         l.uids.insert(0, String::new())
                     }
                     LikeMany(ts) => {
                         for t in ts.iter().rev() {
-                            l.tracks.insert(0, t.clone());
+                            l.tracks.insert(0, normalize_playlist_track(t.clone()));
                             l.uids.insert(0, String::new())
                         }
                     }
                     Like(t, false) => {
-                        if let Some(i) = l.tracks.iter().position(|x| x.uri == t.uri) {
+                        let norm = local_files::spotify_playlist_uri(t);
+                        if let Some(i) = l.tracks.iter().position(|x| {
+                            x.uri == t.uri
+                                || x.uri == norm
+                                || (local_files::is_local_uri(&t.uri) && local_files::same_track_uri(&t.uri, x))
+                        }) {
                             l.tracks.remove(i);
                             if i < l.uids.len() {
                                 l.uids.remove(i);
@@ -412,20 +424,34 @@ impl Desk {
                 c.preview(Arc::make_mut(p), r == &Route::library())
             }
         }
+        let like_uris = |t: &Track| -> Vec<String> {
+            let mut u = vec![t.uri.clone()];
+            if local_files::is_local_uri(&t.uri) {
+                let norm = local_files::spotify_playlist_uri(t);
+                if norm != t.uri {
+                    u.push(norm);
+                }
+            }
+            u
+        };
         let liked = match &c {
-            Like(t, _) | Lists { track: t, liked: Some(_), .. } => vec![(t.uri.clone(), self.likes.contains(&t.uri))],
-            LikeMany(ts) => ts.iter().map(|t| (t.uri.clone(), self.likes.contains(&t.uri))).collect(),
+            Like(t, _) | Lists { track: t, liked: Some(_), .. } => like_uris(t).into_iter().map(|u| (u.clone(), self.likes.contains(&u))).collect(),
+            LikeMany(ts) => ts.iter().flat_map(|t| like_uris(t)).map(|u| (u.clone(), self.likes.contains(&u))).collect(),
             _ => Vec::new(),
         };
         if let Like(t, val) | Lists { track: t, liked: Some(val), .. } = &c {
-            if *val {
-                self.likes.insert(t.uri.clone());
-            } else {
-                self.likes.remove(&t.uri);
+            for u in like_uris(t) {
+                if *val {
+                    self.likes.insert(u);
+                } else {
+                    self.likes.remove(&u);
+                }
             }
         } else if let LikeMany(ts) = &c {
             for t in ts {
-                self.likes.insert(t.uri.clone());
+                for u in like_uris(t) {
+                    self.likes.insert(u);
+                }
             }
         }
         self.v.revision += 1;

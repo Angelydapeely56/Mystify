@@ -823,6 +823,25 @@ impl Desk {
             return;
         }
         if r != self.route {
+            let kind = match &r {
+                Route::Home(_) => "Home",
+                Route::Search(_) => "Search",
+                Route::Library(_) => "Library",
+                Route::Item(..) => "Item",
+                Route::LikedBy(_) => "LikedBy",
+                Route::Recents(_) => "Recents",
+                Route::Releases => "Releases",
+                Route::Files => "Files",
+                Route::Listening => "Listening",
+                Route::Discover => "Discover",
+                Route::Settings => "Settings",
+                Route::Extensions(_) => "Extensions",
+                Route::Profile => "Profile",
+                Route::Lyrics(_) => "Lyrics",
+                Route::User(_) => "User",
+                Route::Cards(_) => "Cards",
+            };
+            crate::crash::record("route", kind);
             self.v.past.push(self.route.clone());
             self.v.forward.clear();
             self.switch(r)
@@ -1173,6 +1192,17 @@ impl Desk {
             self.likes.contains(u)
         } else if u.starts_with("spotify:episode:") && self.likes.contains(u) {
             true
+        } else if local_files::is_local_uri(u) {
+            if self.likes.contains(u) {
+                return true;
+            }
+            if let Some(Page::List(liked)) = self.pages.get(&Route::item(LIKED)).map(AsRef::as_ref) {
+                return liked
+                    .tracks
+                    .iter()
+                    .any(|t| t.uri == u || (local_files::is_local_uri(&t.uri) && local_files::same_track_uri(u, t)));
+            }
+            false
         } else {
             self.pages.iter().any(|(r, p)| {
                 matches!(r, Route::Library(_))
@@ -2032,6 +2062,7 @@ impl Desk {
         self.v.error_serial = self.local.error_serial;
         let Some(error) = self.local.error.as_deref() else { return };
         let code = playback_reason(error);
+        crate::crash::record_error("playback", format!("{code}: {error}"));
         let message = friendly(error);
         let label = if error.contains("http status 5") {
             format!("Spotify error ({code}). Try again later.")

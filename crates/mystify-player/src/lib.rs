@@ -290,6 +290,7 @@ pub enum PlayerCommand {
     SetShuffleMode(ShuffleMode),
     SetSmartCrossfade(bool),
     SetPauseOnDisconnect(bool),
+    SetKeepQueue(bool),
     /// Temporary multiplier, independent of the user's saved volume.
     SetSleepGain(f32),
     /// Let the current song play to its natural end without a handover.

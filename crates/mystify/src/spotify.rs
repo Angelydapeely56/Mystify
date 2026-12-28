@@ -463,6 +463,7 @@ impl Desk {
             }
             for (i, label, route, on) in [
                 (Icon::Layers, "Extensions", Route::extensions(), matches!(self.route, Route::Extensions(_))),
+                (Icon::Sparkles, "What's New", Route::Releases, self.route == Route::Releases),
                 (Icon::Folder, "Local files", Route::Files, self.route == Route::Files),
                 (Icon::Clock, "History", Route::Listening, self.route == Route::Listening),
             ] {

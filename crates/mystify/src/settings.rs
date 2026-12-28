@@ -1103,7 +1103,12 @@ impl Desk {
                 if pill(ui, "copy-debug-info", sub(u, u.width() - debug_w, 2., debug_w, 38.), tr("Copy debug info"), Some(Icon::Copy), false) {
                     this.v.copy_debug_info = true
                 }
-                setting_hint(ui, tr("For bug reports: this build, your system and how playback does. No account, file or song names."));
+                ui.horizontal(|ui| {
+                    if action(ui, tr("Open logs folder"), Icon::Folder, false) {
+                        crate::crash::open_logs_folder();
+                    }
+                });
+                setting_hint(ui, tr("For bug reports: this build, your system, recent errors and any crash summary. No account, file or song names."));
                 setting_hint(ui, tr("PlayPlay resources by SpotiRip-Lossless, CC BY-NC-SA 4.0."));
                 ui.hyperlink(
                     tr("View PlayPlay license"),

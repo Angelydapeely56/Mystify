@@ -67,9 +67,22 @@ pub fn text(ctx: &Context, window: Option<&Window>, frame: &FrameInfo, extra: &E
     let backend = if audio.audio_backend.is_empty() { "nothing played yet" } else { audio.audio_backend };
     let device = if extra.output.is_some() { "chosen" } else { "default" };
     line("Audio", format!("{backend}, {device} device, quality {}", extra.audio_quality.label()));
+    let skin = match extra.skin.unwrap_or_default() {
+        Skin::Glass => "Liquid Glass",
+        Skin::Spotify => "Mystify",
+    };
+    let theme = if extra.theme.is_empty() { "default" } else if crate::themes::find(&extra.theme).is_some() { &extra.theme } else { "custom" };
+    line("Interface", format!("{skin}, theme {theme}"));
     let minutes = ctx.time as u64 / 60;
     line("Uptime", format!("{} h {} min", minutes / 60, minutes % 60));
     line("Playback errors", format!("{} since the start, now {}", audio.error_serial, audio.error.as_deref().map_or("none", friendly)));
+    let recent = crate::crash::recent_errors(5);
+    if !recent.is_empty() {
+        line("Recent errors", recent.join(" ; "));
+    }
+    if let Some(crash) = crate::crash::last_crash_summary() {
+        line("Last crash", crash);
+    }
     out
 }
 

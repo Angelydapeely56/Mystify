@@ -204,6 +204,7 @@ impl Desk {
             (Route::LikedBy(artist), _) => self.artist_liked_songs(ui, artist),
             (Route::Extensions(file), _) => self.extensions_page(ui, file),
             (Route::Home(id), _) => self.home(ui, route, id, p),
+            (Route::Releases, Some(Page::Cards(c))) => self.releases_page(ui, c),
             (_, None) => self.pending(ui, route),
             (Route::Recents(from), Some(Page::Recent(r))) => self.recents(ui, *from, r),
             (_, Some(p)) => match p {
@@ -2072,6 +2073,88 @@ impl Desk {
         self.go(route);
         ctx.request_repaint();
     }
+    fn releases_page(&mut self, ui: &mut Ui, p: &CardPage) {
+        self.releases_seen();
+        ui.spacing = 0.;
+        let head = row(ui, 38.);
+        let refresh_w = button_width(ui, tr("Refresh"), 13., 34., 96.);
+        text(
+            ui,
+            sub(head, 0., 0., (head.width() - refresh_w - 8.).max(80.), 38.),
+            &css::cased(tr("What's New")),
+            section_size(),
+            Weight::Bold,
+            WHITE,
+        );
+        if pill(
+            ui,
+            "releases-refresh",
+            sub(head, head.width() - refresh_w, 3., refresh_w, 32.),
+            tr("Refresh"),
+            Some(Icon::Repeat),
+            false,
+        ) {
+            self.reload(Route::Releases);
+        }
+        let sub_row = row(ui, 22.);
+        text(
+            ui,
+            sub_row,
+            tr("Latest releases from artists you follow"),
+            13.,
+            Weight::Regular,
+            MUTED,
+        );
+        ui.space(12.);
+        let filters = [tr("All"), tr("Albums"), tr("Singles & EPs")];
+        let mut x = 0.;
+        let bar = row(ui, 32.);
+        for (i, label) in filters.iter().enumerate() {
+            let cw = button_width(ui, label, 13., 28., 64.);
+            if chip(ui, ("releases-filter", i), sub(bar, x, 0., cw, 30.), label, 13., self.v.releases_filter == i) {
+                self.v.releases_filter = i;
+            }
+            x += cw + 8.;
+        }
+        ui.space(16.);
+        let filtered: Vec<&Card> = p
+            .cards
+            .iter()
+            .filter(|c| match self.v.releases_filter {
+                1 => {
+                    let s = c.subtitle.to_lowercase();
+                    s.contains("album") || s.contains("compilation") || (!s.contains("single") && !s.contains(" · ep"))
+                }
+                2 => {
+                    let s = c.subtitle.to_lowercase();
+                    s.contains("single") || s.contains(" · ep") || s.ends_with(" ep")
+                }
+                _ => true,
+            })
+            .collect();
+        if filtered.is_empty() {
+            lower(ui);
+            state(
+                ui,
+                Icon::Sparkles,
+                tr("No recent releases yet"),
+                tr("Follow artists to see their latest albums and singles here."),
+                None,
+            );
+            return;
+        }
+        let gap = self.look.space.max(16.);
+        let w = ui.available_width();
+        let cols = ((w + gap) / (self.look.card + gap)).floor().max(2.) as usize;
+        let cell_w = ((w - gap * (cols.saturating_sub(1)) as f32) / cols as f32).max(80.);
+        let tile_h = cell_w + 46.;
+        for (i, b) in cells(ui, filtered.len(), cols, vec2(gap, gap + 10.), tile_h) {
+            let c = filtered[i];
+            self.tile(ui, ("releases-page", i, &c.uri), b, c, self.card_target(c));
+        }
+        ui.space(28.);
+    }
+
     fn cards_page(&mut self, ui: &mut Ui, p: &CardPage) {
         ui.spacing = 0.;
         let title = row(ui, 36.);
@@ -2287,7 +2370,7 @@ impl Desk {
         inside(ui, a) && !ui.ctx.input.pointer.is_some_and(above)
     }
     pub fn heart(&mut self, ui: &mut Ui, key: impl Hash, a: Rect, t: &Track, shown: f32) {
-        if local_files::is_local_uri(&t.uri) || t.narration.is_some() {
+        if t.narration.is_some() {
             return;
         }
         let on = self.saved(&t.uri);

@@ -3076,6 +3076,29 @@ fn extract_liked_episode_entries(v: &Value) -> Vec<(String, String)> {
         .unwrap_or_default()
 }
 
+fn extract_liked_local_entries(v: &Value) -> Vec<(String, String)> {
+    v.pointer("/contents/items")
+        .and_then(|i| i.as_array())
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|it| {
+                    let uri = it.get("uri").and_then(|u| u.as_str())?;
+                    if !crate::local_files::is_local_uri(uri) {
+                        return None;
+                    }
+                    let ts_ms = it.pointer("/attributes/timestamp").and_then(|t| {
+                        t.as_u64()
+                            .or_else(|| t.as_str().and_then(|s| s.parse::<u64>().ok()))
+                    });
+                    let added_at = ts_ms.map(iso_from_ms).unwrap_or_default();
+                    Some((uri.to_string(), added_at))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn episode_to_liked_track(ep: &crate::podcast::Episode, added_at: String) -> Track {
     let mut track = ep.as_track();
     if ep.show_name.eq_ignore_ascii_case("Local Files") {
@@ -3105,14 +3128,26 @@ pub async fn load_liked_songs_for(
     let pf = Pathfinder::new(api.clone());
     let meta_fut = async {
         let v = sp.playlist_v2_json(LIKED_SONGS_PLAYLIST_ID).await?;
-        Ok::<(PlaylistPage, Vec<(String, String)>), SpotifyError>((
+        Ok::<(PlaylistPage, Vec<(String, String)>, Vec<(String, String)>), SpotifyError>((
             parse_playlist_page(&v, COLLECTION_TRACKS_URI),
             extract_liked_episode_entries(&v),
+            extract_liked_local_entries(&v),
         ))
     };
     let (tracks_res, meta_res) = tokio::join!(fetch_graphql_library_tracks(&pf), meta_fut);
-    if let (Ok(tracks), Ok((mut page, ep_entries))) = (tracks_res, meta_res) {
+    if let (Ok(tracks), Ok((mut page, ep_entries, local_entries))) = (tracks_res, meta_res) {
         page.tracks = tracks;
+        for (uri, added_at) in local_entries {
+            if !page.tracks.iter().any(|t| {
+                t.uri == uri
+                    || (crate::local_files::is_local_uri(&t.uri)
+                        && crate::local_files::same_track_uri(&uri, t))
+            }) {
+                let track = build_local_playlist_track(&uri, None, None, None, None, added_at);
+                let pos = page.tracks.partition_point(|t| t.added_at >= track.added_at);
+                page.tracks.insert(pos, track);
+            }
+        }
         if !ep_entries.is_empty() {
             let sem = std::sync::Arc::new(tokio::sync::Semaphore::new(4));
             let mut set = tokio::task::JoinSet::new();

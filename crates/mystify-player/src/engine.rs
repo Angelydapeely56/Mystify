@@ -1085,6 +1085,7 @@ impl Engine {
                 mystify_audio::playback::protect_output(on);
                 self.pause_on_disconnect = on;
             }
+            PlayerCommand::SetKeepQueue(on) => self.queue.keep_queue = on,
             PlayerCommand::SetSleepGain(gain) => {
                 self.sleep_gain = gain.clamp(0., 1.);
                 if let Some(player) = &self.player {

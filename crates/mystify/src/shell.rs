@@ -420,7 +420,46 @@ impl Desk {
         self.theme_step(ctx);
         self.look.apply(ctx);
         self.extra.graphics.apply(ctx, self.extra.eco, self.extra.reduce);
+        let dyn_accent = if self.extra.dynamic_accent {
+            let target = self
+                .audio
+                .now_playing
+                .as_ref()
+                .and_then(|t| t.color.or_else(|| self.art.color(&t.art)))
+                .map(|hex| css::cover_accent_color(hex, css::light()));
+            match (self.v.dynamic_accent_color, target) {
+                (Some(cur), Some(goal)) if !ctx.theme.reduce_motion => {
+                    let next = cur.lerp(goal, (ctx.dt * 6.0).clamp(0.08, 1.0));
+                    if (next.r - goal.r).abs() + (next.g - goal.g).abs() + (next.b - goal.b).abs() > 0.01 {
+                        ctx.request_repaint();
+                        self.v.dynamic_accent_color = Some(next);
+                        Some(next)
+                    } else {
+                        self.v.dynamic_accent_color = Some(goal);
+                        Some(goal)
+                    }
+                }
+                (_, goal) => {
+                    self.v.dynamic_accent_color = goal;
+                    goal
+                }
+            }
+        } else {
+            self.v.dynamic_accent_color = None;
+            None
+        };
+        css::set_dynamic_accent(dyn_accent);
         css::apply_to_context(ctx, ACCENT);
+        if !css::spotify() {
+            if let Some(blur) = self.extra.glass_blur {
+                let thick = blur.clamp(0., 64.);
+                ctx.theme.thick.blur = thick;
+                ctx.theme.regular.blur = (thick * 0.75).max(0.);
+            }
+            if let Some(opacity) = self.extra.glass_opacity {
+                ctx.theme.glass_tint = opacity.clamp(0., 1.);
+            }
+        }
         let desktop = self.desktop_background(ctx, true);
         if css::spotify() {
             let all = ctx.screen;

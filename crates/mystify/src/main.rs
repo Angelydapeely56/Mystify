@@ -7,6 +7,7 @@ mod upnp_cast;
 mod chrome;
 mod connect;
 mod cover_cache;
+mod crash;
 mod credits;
 mod css;
 mod collection_tools;
@@ -955,6 +956,7 @@ impl App for Mystify {
                     d.extra.local_recent.clear();
                     d.extra.hidden_recent.clear();
                     d.shutdown(ctx);
+                    mystify_core::spclient::reset_format_access();
                     page_cache::clear();
                     self.desk = None;
                     #[cfg(windows)]
@@ -1227,10 +1229,12 @@ fn larger_monitors_get_a_larger_interface() {
 }
 
 fn main() {
+    crash::install();
     rust_glass::hide_unused_nvidia_vulkan();
     native::tune_allocator();
     let _ = i18n::init_for_launch();
     if let Err(error) = run_app() {
+        crash::record_error("startup", &error);
         report_startup_error(&error);
     }
 }

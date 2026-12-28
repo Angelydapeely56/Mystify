@@ -30,9 +30,7 @@ impl Desk {
                 self.v.submenu = None;
                 ctx.set_focus(None);
                 if item.kind == LibraryKind::LikedSongs {
-                    if local_files::is_local_uri(&track.uri) {
-                        ctx.toast(Some(Icon::Info), tr("Local files can only be added to playlists"));
-                    } else if !self.saved(&track.uri) {
+                    if !self.saved(&track.uri) {
                         self.like(ctx, &track);
                     } else {
                         ctx.toast(Some(Icon::Info), tr("Already in Liked Songs"));

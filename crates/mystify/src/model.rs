@@ -750,6 +750,15 @@ pub struct Extras {
     /// The colors of the background drift while a song plays.
     #[serde(default)]
     pub moving_background: bool,
+    /// Extract a readable accent color automatically from the currently playing cover art.
+    #[serde(default)]
+    pub dynamic_accent: bool,
+    /// Optional custom blur radius (in points, 0..=64) for Liquid Glass panels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glass_blur: Option<f32>,
+    /// Optional custom glass tint opacity (0.0..=1.0) for Liquid Glass panels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glass_opacity: Option<f32>,
     /// The library is folded to covers.
     pub compact: bool,
     /// Auto-hide the left library sidebar and reveal it as an overlay when hovering the left edge.
@@ -1110,6 +1119,10 @@ pub struct View {
     pub color_dirty: bool,
     /// The sizes that the theme set in the last frame.
     pub theme_shape: [Option<f32>; 4],
+    /// Active filter tab on the What's New (`Route::Releases`) feed (0=All, 1=Albums, 2=Singles & EPs).
+    pub releases_filter: usize,
+    /// Smoothed cover-derived accent color when `extra.dynamic_accent` is enabled.
+    pub dynamic_accent_color: Option<Color>,
     pub enlarged_art: Option<ArtworkPreview>,
     pub local_filter: String,
     pub pane: Pane,

@@ -9,6 +9,7 @@ pub struct Preferences {
     always_crossfade: bool,
     pub allow_fallback: bool,
     no_sleep_fade: bool,
+    pub keep_queue: bool,
     pub remaining: bool,
     snoozes: HashMap<String, (String, u64)>,
     theme: ThemeRule,
@@ -99,6 +100,7 @@ impl Preferences {
         player.send(PlayerCommand::SetShuffleMode(self.mode));
         player.send(PlayerCommand::SetSmartCrossfade(!self.always_crossfade));
         player.send(PlayerCommand::SetPauseOnDisconnect(!self.allow_fallback));
+        player.send(PlayerCommand::SetKeepQueue(self.keep_queue));
     }
 
     fn send_snoozes(&mut self, player: &Player) {
@@ -322,6 +324,12 @@ impl Desk {
                 this.select_shuffle_mode(choices[selected].0);
             }
             settings::setting_hint(ui, tr("Balanced spreads out artists. Fresh favors songs you haven’t played lately. Smart shuffle mixes in similar recommendations."));
+            if this.setting_switch(ui, tr("Keep queue when changing song"), this.extra.everyday.keep_queue) {
+                this.extra.everyday.keep_queue ^= true;
+                this.player.send(PlayerCommand::SetKeepQueue(this.extra.everyday.keep_queue));
+                this.save();
+            }
+            settings::setting_hint(ui, tr("Keep manually queued songs when you pick another track or playlist."));
             if this.setting_switch(ui, tr("Smart crossfade"), !this.extra.everyday.always_crossfade) {
                 this.extra.everyday.always_crossfade ^= true;
                 this.player.send(PlayerCommand::SetSmartCrossfade(!this.extra.everyday.always_crossfade));

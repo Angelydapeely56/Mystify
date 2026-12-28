@@ -36,6 +36,7 @@ pub struct QueueModel {
     pub(crate) blends: HashMap<(String, String), Blend>,
     pub(crate) gapless: bool,
     pub(crate) crossfade_ms: u64,
+    pub(crate) keep_queue: bool,
 }
 
 impl Default for QueueModel {
@@ -68,6 +69,7 @@ impl Default for QueueModel {
             blends: HashMap::new(),
             gapless: false,
             crossfade_ms: 0,
+            keep_queue: false,
         }
     }
 }
@@ -124,7 +126,9 @@ impl QueueModel {
             self.context_tracks = tracks;
             self.context_index = idx;
             self.smart_current = None;
-            self.up_next.clear();
+            if !self.keep_queue {
+                self.up_next.clear();
+            }
             self.autoplay_tracks.clear();
             self.autoplay_next = 0;
             self.autoplay_current = None;
@@ -188,7 +192,9 @@ impl QueueModel {
         self.context_label = label;
         self.context_uri = uri;
         self.context_index = start;
-        self.up_next.clear();
+        if !self.keep_queue {
+            self.up_next.clear();
+        }
         self.smart_tracks.clear();
         self.smart_order.clear();
         self.smart_pos = 0;
@@ -1152,5 +1158,30 @@ impl QueueModel {
                 self.autoplay_tracks.get(idx).cloned()
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod keep_queue_tests {
+    use super::*;
+
+    fn track(id: &str) -> Track {
+        Track { uri: format!("spotify:track:{id}"), title: id.into(), playable: true, ..Default::default() }
+    }
+
+    #[test]
+    fn keep_queue_preserves_manually_queued_tracks_across_context_changes() {
+        let mut q = QueueModel::new();
+        q.set_context("A".into(), "spotify:playlist:a".into(), vec![track("1"), track("2")], 0);
+        q.up_next.push(track("queued"));
+        q.set_context("B".into(), "spotify:playlist:b".into(), vec![track("3")], 0);
+        assert!(q.up_next.is_empty(), "default behavior clears up_next on context change");
+
+        q.keep_queue = true;
+        q.up_next.push(track("queued-a"));
+        q.up_next.push(track("queued-b"));
+        q.set_context("C".into(), "spotify:playlist:c".into(), vec![track("4"), track("5")], 0);
+        let uris: Vec<&str> = q.up_next.iter().map(|t| t.uri.as_str()).collect();
+        assert_eq!(uris, ["spotify:track:queued-a", "spotify:track:queued-b"]);
     }
 }

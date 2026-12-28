@@ -6,6 +6,8 @@ impl Desk {
         match event {
             Event::Outputs(list) => self.v.outputs = Some(list),
             Event::Account(plan, market) => {
+                let free = plan.eq_ignore_ascii_case("free") || plan.eq_ignore_ascii_case("open");
+                mystify_core::spclient::set_account_free(free);
                 self.v.plan = plan;
                 self.v.market = market;
                 if self.dj_access != Some(true) && !cfg!(test) {
@@ -375,7 +377,14 @@ impl Desk {
     }
 
     fn remember_likes(&mut self, list: &PlaylistPage) {
-        self.likes = list.tracks.iter().map(|t| t.uri.clone()).collect();
+        let mut likes = HashSet::with_capacity(list.tracks.len());
+        for t in &list.tracks {
+            likes.insert(t.uri.clone());
+            if local_files::is_local_uri(&t.uri) {
+                likes.insert(local_files::spotify_playlist_uri(t));
+            }
+        }
+        self.likes = likes;
     }
 
     fn canvas_found(&mut self, ctx: &Context, uri: &str, token: u64, result: Result<Option<canvas::CanvasInfo>, ()>) {

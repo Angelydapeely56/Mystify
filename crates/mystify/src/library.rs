@@ -366,6 +366,24 @@ impl Desk {
         }
         rx -= 34.;
         if rx >= 74. {
+            let releases_rect = sub(a, rx, 13., 34., 34.);
+            if icon(
+                ui,
+                "whats-new-tab",
+                releases_rect,
+                Icon::Sparkles,
+                tr("What's New"),
+                self.route == Route::Releases,
+            ) {
+                self.visit(Route::Releases);
+            }
+            if self.v.own.has_unseen() && self.route != Route::Releases {
+                let dot = Rect::from_center_size(vec2(releases_rect.right() - 7., releases_rect.top() + 7.), Vec2::splat(7.));
+                ui.painter().fill(dot, Corner::Capsule, accent_color());
+            }
+            rx -= 34.;
+        }
+        if rx >= 74. {
             let tip = if self.extra.auto_hide_sidebar {
                 tr("Pin sidebar")
             } else {
@@ -831,11 +849,7 @@ impl Desk {
                 vec2(224., 42.),
             );
         }
-        let dragging_songs = ui.ctx.dragged::<DraggedSongs>().is_some_and(|d| {
-            can_accept_song_drop(i)
-                && (i.kind != LibraryKind::LikedSongs
-                    || d.tracks.iter().any(|t| !local_files::is_local_uri(&t.uri)))
-        });
+        let dragging_songs = ui.ctx.dragged::<DraggedSongs>().is_some_and(|_| can_accept_song_drop(i));
         let dragged_lib = ui.ctx.dragged::<DraggedLibraryItem>();
         let can_drop_lib = dragged_lib
             .as_ref()
@@ -892,7 +906,17 @@ impl Desk {
             }
         }
         let color = if plays { accent_color() } else { text_color() };
-        let line = item_line(i);
+        let line = if i.kind == LibraryKind::LikedSongs {
+            if let Some(Page::List(liked)) = self.pages.get(&Route::item(LIKED)).map(AsRef::as_ref) {
+                let mut adjusted = i.clone();
+                adjusted.count = Some(liked.tracks.len() as u64);
+                item_line(&adjusted)
+            } else {
+                item_line(i)
+            }
+        } else {
+            item_line(i)
+        };
         match shape {
             Shape::Cover(z) => {
                 let art = Rect::from_center_size(c.center(), Vec2::splat(z));
@@ -1187,11 +1211,6 @@ impl Desk {
             return;
         }
         if item.kind == LibraryKind::LikedSongs {
-            tracks.retain(|t| !local_files::is_local_uri(&t.uri));
-            if tracks.is_empty() {
-                ctx.toast(Some(Icon::Info), tr("Local files can only be added to playlists"));
-                return;
-            }
             tracks.retain(|t| !self.saved(&t.uri));
             if tracks.is_empty() {
                 ctx.toast(Some(Icon::Info), tr("Already in Liked Songs"));
