@@ -740,17 +740,6 @@ impl Context {
         }
         self.focus_list.clear();
         self.focus_seen = false;
-
-        // The virtual light stays put, except for device tilt and a hint of
-        // movement while scrolling.
-        let mut target = self.tilt.x + self.scroll_energy * 0.22;
-        self.scroll_energy *= (-self.dt * 9.0).exp();
-        if self.theme.reduce_motion {
-            target = 0.0;
-        }
-        if self.light.step(target, Tuning::new(0.55, 1.0), self.dt) {
-            self.repaint = true;
-        }
     }
 
     /// Ends the frame and builds the draw list. The window host and
@@ -802,7 +791,25 @@ impl Context {
         order.sort_by_key(|&i| (self.layers[i].order, self.layers[i].z, i));
         self.paint.flatten(&order);
         self.drawn = order;
-        let a = self.light.value;
+        // Only glass samples the light. Its direction is part of the global
+        // damage key, so animating it on a flat page redraws every pixel.
+        let a = if self.paint.data.glasses.is_empty() || self.theme.reduce_motion {
+            self.scroll_energy = 0.0;
+            self.light = Spring::new(0.0);
+            0.0
+        } else {
+            // An exponentially decaying target keeps changing its bits even
+            // after the spring has settled. Stop below visible precision.
+            if self.scroll_energy.abs() * 0.22 < Spring::PRECISION {
+                self.scroll_energy = 0.0;
+            }
+            let target = self.tilt.x + self.scroll_energy * 0.22;
+            self.scroll_energy *= (-self.dt * 9.0).exp();
+            if self.light.step(target, Tuning::new(0.55, 1.0), self.dt) {
+                self.repaint = true;
+            }
+            self.light.value
+        };
         let d = &mut self.paint.data;
         d.clear = self.clear_color.to_array();
         d.light = [a.sin(), -a.cos()];
@@ -1730,6 +1737,18 @@ mod tests {
         ctx.begin_frame(vec2(200.0, 200.0), 1.0, t, ev);
         f(ctx);
         ctx.end_frame();
+    }
+
+    #[test]
+    fn scrolling_without_glass_keeps_the_light_still() {
+        let mut c = Context::new();
+        frame(&mut c, &[], |_| {});
+        let before = c.paint.data.light;
+        frame(&mut c, &[], |c| c.add_scroll_energy(1.0));
+        frame(&mut c, &[], |_| {});
+        assert_eq!(c.paint.data.light, before);
+        assert_eq!(c.scroll_energy, 0.0);
+        assert!(!c.wants_repaint());
     }
 
     #[test]

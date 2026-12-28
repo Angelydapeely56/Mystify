@@ -2739,3 +2739,36 @@ async fn about_legal_notices() {
         assert!(w.node_anywhere("Check for updates").is_some());
     }
 }
+
+/// Issue #101. Force frames even after repaint requests stop to catch tiny
+/// changes to the light that would invalidate the next unrelated pointer event.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires a GPU and isolated MYSTIFY_FIXTURE and app-data directories"]
+async fn settings_scroll_settles_without_full_redraws() {
+    let base = PathBuf::from(std::env::var_os("MYSTIFY_FIXTURE").expect("fixture directory"));
+    assert!(base.is_absolute() && user_data::data_dir().starts_with(&base));
+    for skin in [Skin::Spotify, Skin::Glass] {
+        let mut w = Walk::new((1434, 903)).await;
+        w.app.0.extra.skin = Some(skin);
+        w.app.0.look = Look::of(skin);
+        w.app.0.extra.zoom_percent = Some(115);
+        w.go(Route::Settings).await;
+        w.at(vec2(510., 420.));
+        w.frames(45);
+        w.events(&[E::Scroll(vec2(0., -380.))]);
+        let mut full = 0;
+        let mut requests = 0;
+        for _ in 0..90 {
+            w.frames(1);
+            full += usize::from(w.host.info.gpu.redrawn_px >= 1434 * 903);
+            requests += usize::from(w.host.ctx.wants_repaint());
+        }
+        println!("{skin:?}: {full} full redraws and {requests} repaint requests in 90 frames");
+        assert!(requests > 0 && requests < 90);
+        assert!(!w.host.ctx.wants_repaint());
+        assert_eq!(w.host.info.gpu.redrawn_px, 0);
+        if matches!(skin, Skin::Spotify) {
+            assert!(full < 5);
+        }
+    }
+}

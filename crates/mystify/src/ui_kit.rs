@@ -611,6 +611,20 @@ pub fn hit(ui: &mut Ui, key: impl Hash, a: Rect, label: &str) -> (Response, f32)
 }
 /// [`hit`] that says more about itself than its name.
 pub fn hit_with(ui: &mut Ui, key: impl Hash, a: Rect, describe: impl FnOnce(&mut rust_glass::accessibility::Node)) -> (Response, f32) {
+    let r = button_response(ui, key, a, describe);
+    let t = ui.ctx.animate_bool(r.id.with("hover"), r.hovered, Tuning::SNAP);
+    (r, t)
+}
+
+/// Rows and cards paint their own hover, including when a child has the pointer.
+/// Avoid scheduling an unused hover animation on every row the pointer crosses.
+pub fn row_hit(ui: &mut Ui, key: impl Hash, a: Rect, label: &str) -> Response {
+    button_response(ui, key, a, |n| {
+        n.label(label);
+    })
+}
+
+fn button_response(ui: &mut Ui, key: impl Hash, a: Rect, describe: impl FnOnce(&mut rust_glass::accessibility::Node)) -> Response {
     let id = ui.make_id(key);
     let r = ui.interact(id, a, Sense::Click);
     if r.hovered {
@@ -620,11 +634,8 @@ pub fn hit_with(ui: &mut Ui, key: impl Hash, a: Rect, describe: impl FnOnce(&mut
     if let Some(n) = ui.access(id, rust_glass::accessibility::Role::Button, a) {
         describe(n);
     }
-    let t = ui
-        .ctx
-        .animate_bool(id.with("hover"), r.hovered, Tuning::SNAP);
     ui.focus_ring(id, a, 12.);
-    (r, t)
+    r
 }
 pub fn press(ui: &mut Ui, r: &Response) -> f32 {
     ui.ctx

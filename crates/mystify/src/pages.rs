@@ -705,10 +705,10 @@ impl Desk {
             let add_rect = sub(a, w - 76., 13., 68., 30.);
             let body = sub(a, 0., 0., (w - 84.).max(40.), 56.);
             let (ar, ah) = hit(ui, ("rec-add", &l.uri, &track.uri), add_rect, &format!("{} · {}", tr("Add"), track.title));
-            let (r, _) = hit(ui, ("rec-row", &l.uri, &track.uri), body, &format!("{} · {}", tr("Play once"), track.title));
+            let r = row_hit(ui, ("rec-row", &l.uri, &track.uri), body, &format!("{} · {}", tr("Play once"), track.title));
             let row_id = r.id;
             let inside = r.hovered || self.over(ui, body);
-            let body_hover = ui.ctx.animate_bool(row_id.with("inside"), inside, Tuning::SNAP);
+            let body_hover = f32::from(inside);
             let row_hover = body_hover.max(ah);
             if row_hover > 0.01 {
                 ui.painter().fill(a, if flat { 4. } else { 10. }, tone(0.06 * row_hover));
@@ -1488,9 +1488,9 @@ impl Desk {
                 continue;
             }
             self.v.right_targets.push((b, Menu::track(t.clone(), None)));
-            let (r, _) = hit(ui, ("episode", &e.uri), b, &e.name);
+            let r = row_hit(ui, ("episode", &e.uri), b, &e.name);
             let on = self.current(&e.uri);
-            let h = ui.ctx.animate_bool(r.id.with("inside"), r.hovered || self.over(ui, b), Tuning::SNAP);
+            let h = f32::from(r.hovered || self.over(ui, b));
             ui.painter().fill(b, 14., tone(0.075 * h).lerp(accent_color().fade(0.13), on as u8 as f32));
             self.highlight_song(ui, t, i, b);
             self.cover(ui, sub(b, 8., 7., 52., 52.), &e.art, false, Icon::Mic);
@@ -2249,7 +2249,7 @@ impl Desk {
     /// its play button was pressed. `art` is where the cover starts when the page opens.
     fn card(&mut self, ui: &mut Ui, key: impl Hash, b: Rect, c: &Card, menu: Menu, art: (Rect, bool), draw: impl FnOnce(&mut Self, &mut Ui, &Response, f32) -> bool) {
         self.v.right_targets.push((b, menu.clone()));
-        let (r, _) = hit(ui, key, b, item_title(&c.uri, &c.title));
+        let r = row_hit(ui, key, b, item_title(&c.uri, &c.title));
         if let Some(t) = c.track.as_ref().filter(|t| library::can_drag_track(t)) {
             self.maybe_start_song_drag(ui.ctx, r.id, || vec![t.clone()]);
         }
@@ -2257,7 +2257,7 @@ impl Desk {
             self.foresee(ui.ctx, Route::link(&c.uri))
         }
         let inside = r.held || r.hovered || self.over(ui, b);
-        let h = ui.ctx.animate_bool(r.id.with("inside"), inside, Tuning::SNAP).clamp(0., 1.);
+        let h = f32::from(inside);
         let dragging = ui.ctx.dragged::<library::DraggedSongs>().is_some();
         if draw(self, ui, &r, h) && !dragging {
             self.choose(ui.ctx, c, true)
@@ -2984,12 +2984,12 @@ fn play_target_survives_hover_and_press() {
         ctx.begin_frame(vec2(400., 200.), 1., n as f64 / 60., &events);
         let a = rect(20., 20., 180., 60.);
         region(&mut ctx, "page", a, |ui| {
-            let (r, _) = hit(ui, "song", a, "Song");
+            let r = row_hit(ui, "song", a, "Song");
             let over = inside(ui, a);
-            let h = ui.ctx.animate_bool(r.id.with("inside"), over, Tuning::SNAP);
+            let h = f32::from(over);
             assert!(!r.clicked());
-            if n > 22 {
-                assert!(h > 0.95)
+            if n >= 1 {
+                assert_eq!(h, 1.)
             }
             if play(
                 ui,

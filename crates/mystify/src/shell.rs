@@ -1333,9 +1333,9 @@ impl Desk {
                         let item = &items[i];
                         let b = row(ui, LINE);
                         let title = item_title(&item.uri, &item.title);
-                        let (r, _) = hit(ui, ("recent", &item.uri), b, title);
+                        let r = row_hit(ui, ("recent", &item.uri), b, title);
                         let inside = ui.ctx.input.pointer.is_some_and(|p| b.contains(p) && ui.clip.contains(p));
-                        let h = ui.ctx.animate_bool(r.id.with("inside"), inside, Tuning::SNAP);
+                        let h = f32::from(inside);
                         ui.painter().fill(b, 12., tone(0.08 * h));
                         let is_track = is_track_recent(item);
                         let person = item.uri.starts_with("spotify:user:");

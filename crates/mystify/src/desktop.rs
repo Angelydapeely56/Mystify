@@ -172,7 +172,8 @@ impl Desk {
         if !focused {
             return Duration::from_millis(500);
         }
-        let usual = Duration::from_micros(if self.extra.eco { 33_333 } else { 16_666 });
+        // A new desktop texture invalidates the whole window, independent of UI refresh.
+        let usual = Duration::from_millis(if self.extra.eco { 100 } else { 50 });
         self.extra.fps_limit.interval().unwrap_or(usual).max(usual)
     }
     /// Paints the desktop as the background if that is wanted and possible.

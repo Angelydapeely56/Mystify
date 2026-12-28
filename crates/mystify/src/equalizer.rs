@@ -970,12 +970,8 @@ impl Desk {
             let u = (i as f32 + 0.5) / BARS as f32;
             let taper = (u * std::f32::consts::PI).sin().max(0.).powf(0.45);
             let target = if live { v } else { 0. };
-            let level = if self.extra.reduce {
-                target * awake
-            } else {
-                ui.ctx.animate(ui.make_id(("stage-vis", i)), target, Tuning::new(0.18, 0.95)) * awake
-            }
-            .clamp(0., 1.);
+            // The spectrum timer already schedules the next sample.
+            let level = (target * awake).clamp(0., 1.);
             let height = (level * max_h * taper).max(2. * taper * awake);
             let x = left + (i as f32 + 0.5) * pitch;
             let top_col = tint.lerp(WHITE, 0.36).fade((0.08 + 0.28 * level) * taper);

@@ -406,9 +406,9 @@ pub enum ExtensionsView {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FpsLimit {
+    #[default]
     Fps60,
     Fps90,
-    #[default]
     #[serde(alias = "Monitor")]
     Adaptive,
 }
@@ -2018,9 +2018,13 @@ mod tests {
         );
     }
     #[test]
-    fn frame_rate_limit_defaults_to_adaptive() {
+    fn frame_rate_limit_defaults_to_60_and_respects_saved_choices() {
         let extras: Extras = serde_json::from_str("{}").unwrap();
-        assert_eq!(extras.fps_limit, FpsLimit::Adaptive);
+        assert_eq!(extras.fps_limit, FpsLimit::Fps60);
+        for limit in [FpsLimit::Adaptive, FpsLimit::Fps90] {
+            let saved = serde_json::json!({ "fps_limit": limit });
+            assert_eq!(serde_json::from_value::<Extras>(saved).unwrap().fps_limit, limit);
+        }
         assert_eq!(extras.close_behavior, CloseBehavior::Quit);
         assert!(!extras.close_behavior_v2);
         assert_eq!(extras.extensions_view, ExtensionsView::Grid);
