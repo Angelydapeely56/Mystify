@@ -76,9 +76,7 @@ pub enum Event {
     /// Spotify runs on the Cast device with this id, or it does not.
     CastStarted(String, Result<(), cast::Problem>),
     UpnpDevices(Vec<cast::upnp::soap::UpnpDevice>),
-    UpnpUpdate(upnp_cast::UpnpSnapshot),
-    UpnpError(String, String),
-    UpnpStopped(String),
+    UpnpStopped(u64, Option<String>),
     PictureShared(listening::picture::Shared),
     /// Songs played before a restart, the latest first.
     Earlier(Vec<Track>),
@@ -694,13 +692,16 @@ impl Jobs {
     }
     pub fn start_upnp_session(
         &self,
+        session_id: u64,
         device: cast::upnp::soap::UpnpDevice,
-        cache: mystify_core::AudioCache,
         rx: tokio::sync::mpsc::UnboundedReceiver<upnp_cast::UpnpCmd>,
+        updates: mpsc::Sender<upnp_cast::UpnpSnapshot>,
     ) {
         let j = self.clone();
         tokio::spawn(async move {
-            upnp_cast::run_upnp_worker(j, device, cache, rx).await;
+            let result = upnp_cast::run_upnp_worker(&j, &device, rx, updates).await;
+            let error = result.err().map(|e| format!("{}: {e}", device.name));
+            j.send(Event::UpnpStopped(session_id, error));
         });
     }
     pub fn start_cast(&self, speaker: cast::Speaker) {

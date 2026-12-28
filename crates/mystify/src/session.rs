@@ -1287,7 +1287,8 @@ impl Desk {
     }
 
     fn active_remote_id(&self, local: &PlayerState) -> Option<String> {
-        if self.extra.no_connect || !self.v.connect.enabled || !self.v.connect.connected {
+        // The local queue drives DLNA even though the local audio output is paused.
+        if self.v.casting.upnp.is_active() || self.extra.no_connect || !self.v.connect.enabled || !self.v.connect.connected {
             return None;
         }
         let cluster = self.v.connect.cluster.as_ref()?;
@@ -1969,9 +1970,9 @@ impl Desk {
         if self.v.loading_since.is_none() && self.loading.contains_key(&self.route) {
             self.v.loading_since = Some(ctx.time);
         }
-        self.sync_connect(ctx);
         let local = self.player.snapshot();
         self.local = local.clone();
+        self.sync_connect(ctx);
         self.mix_tick();
         let remote_id = self.active_remote_id(local.as_ref());
         if remote_id.is_some() && self.v.connect_remote.is_empty() && local.ab_repeat != mystify_player::AbRepeat::Off {
