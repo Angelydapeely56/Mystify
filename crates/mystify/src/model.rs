@@ -547,7 +547,7 @@ impl Graphics {
         ctx.quality = match self {
             Self::Off => Quality::Low,
             _ if eco => Quality::Low,
-            Self::Maximum => Quality::Full,
+            Self::Maximum => Quality::Auto,
             Self::Medium => Quality::Reduced,
         };
         ctx.theme.reduce_motion = reduce || self == Self::Off;
@@ -568,7 +568,7 @@ impl Extras {
     }
 
     pub fn frame_limit(&self) -> FpsLimit {
-        self.fps_limit.unwrap_or(if self.graphics == Graphics::Medium {
+        self.fps_limit.unwrap_or(if self.graphics != Graphics::Maximum {
             FpsLimit::Fps60
         } else {
             FpsLimit::Adaptive
