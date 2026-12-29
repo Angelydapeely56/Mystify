@@ -2276,3 +2276,4 @@ mod tests {
             assert!(uv.width() > 0.85 && uv.height() > 0.85, "fluid mode should crop gently: {uv:?}");
         }
     }
+}
