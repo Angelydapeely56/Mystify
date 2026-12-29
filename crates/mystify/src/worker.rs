@@ -338,6 +338,15 @@ impl Jobs {
             j.send(Event::SearchMore(r, group, offset, data));
         });
     }
+    pub(crate) async fn cached_page(&self, r: &Route) -> Option<Page> {
+        let user = self.user.clone();
+        let route = r.clone();
+        tokio::task::spawn_blocking(move || page_cache::load(&user, &route))
+            .await
+            .ok()
+            .flatten()
+    }
+
     pub(crate) async fn fetch(&self, r: &Route) -> Result<Page, SpotifyError> {
         #[cfg(feature = "lab")]
         if let Some(page) = lab::fixture::page(r).await {
