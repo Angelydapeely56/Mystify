@@ -2250,20 +2250,29 @@ mod tests {
         assert!(art.images.contains_key("visible"));
         assert!(!art.images.contains_key("stale"));
     }
-    
+
     #[test]
     fn fluid_background_steps_at_30_fps_and_crops_gently() {
         let mut ctx = Context::new();
         let mut drift = Drift::default();
-        drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
-        ctx.time += 0.02;
-        drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
-        assert_eq!(drift.phase, 0.0, "phase should stay quantized until one 30 FPS step elapses");
-        ctx.time += 0.02;
-        drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
-        assert!((drift.phase - (1.0 / 30.0)).abs() < 1e-5, "phase should advance in 1/30 s steps");
-        let uv = drift.crop();
-        assert!(uv.width() > 0.85 && uv.height() > 0.85, "fluid mode should crop gently");
+        let mut step_at = |time: f64| {
+            ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
+            ctx.input.focused = true;
+            drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
+            ctx.end_frame();
+            drift.crop()
+        };
+        step_at(1.0);
+        let first_phase = drift.phase;
+        let same_step = step_at(1.01);
+        assert_eq!(drift.phase, first_phase, "phase should stay quantized within a 1/30 s step");
+        assert_eq!(same_step, drift.crop());
+        let next_step = step_at(1.04);
+        assert!(drift.phase > first_phase, "phase should advance after 1/30 s");
+        assert_ne!(same_step, next_step);
+        for tick in 0..300 {
+            let uv = step_at(2.0 + tick as f64 / 30.);
+            assert!(uv.left() >= 0. && uv.right() <= 1. && uv.top() >= 0. && uv.bottom() <= 1., "{uv:?}");
+            assert!(uv.width() > 0.85 && uv.height() > 0.85, "fluid mode should crop gently: {uv:?}");
+        }
     }
-
-}
