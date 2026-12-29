@@ -75,15 +75,30 @@ fn remote_image_url(raw: &str) -> Option<String> {
 }
 
 fn remote_track_fallback(rt: &connect::RemoteTrackView, duration_ms: u64) -> Track {
+    if local_files::is_local_uri(&rt.uri) {
+        if let Some(file) = local_files::file_for_uri(&rt.uri) {
+            return file.as_track();
+        }
+    }
+    let parsed_local = if local_files::is_local_uri(&rt.uri) {
+        local_files::parse_local_uri(&rt.uri)
+    } else {
+        None
+    };
     let meta = &rt.metadata;
     let pick = |keys: &[&str]| {
         keys.iter()
             .find_map(|k| meta.get(*k).filter(|v| !v.is_empty()).cloned())
     };
-    let title =
-        pick(&["title", "name", "track_name"]).unwrap_or_else(|| tr("Loading track…").into());
-    let artist_names = pick(&["artist_name", "artist_names", "artist"]).unwrap_or_default();
-    let album_title = pick(&["album_title", "album_name"]).unwrap_or_default();
+    let title = pick(&["title", "name", "track_name"])
+        .or_else(|| parsed_local.as_ref().map(|p| p.title.clone()).filter(|s| !s.is_empty()))
+        .unwrap_or_else(|| tr("Loading track…").into());
+    let artist_names = pick(&["artist_name", "artist_names", "artist"])
+        .or_else(|| parsed_local.as_ref().map(|p| p.artist.clone()).filter(|s| !s.is_empty()))
+        .unwrap_or_default();
+    let album_title = pick(&["album_title", "album_name"])
+        .or_else(|| parsed_local.as_ref().map(|p| p.album.clone()).filter(|s| !s.is_empty()))
+        .unwrap_or_default();
     let album_uri = if rt.album_uri.is_empty() {
         pick(&["album_uri"]).unwrap_or_default()
     } else {
@@ -94,7 +109,7 @@ fn remote_track_fallback(rt: &connect::RemoteTrackView, duration_ms: u64) -> Tra
     } else {
         rt.artist_uri.clone()
     };
-    let album = (!album_uri.is_empty()).then(|| AlbumRef {
+    let album = (!album_uri.is_empty() || !album_title.is_empty()).then(|| AlbumRef {
         uri: album_uri,
         name: album_title,
     });
@@ -117,6 +132,7 @@ fn remote_track_fallback(rt: &connect::RemoteTrackView, duration_ms: u64) -> Tra
     }
     let duration = pick(&["duration"])
         .and_then(|v| v.parse::<u64>().ok())
+        .or_else(|| parsed_local.as_ref().map(|p| p.duration_ms).filter(|d| *d > 0))
         .unwrap_or(duration_ms);
     Track {
         uri: rt.uri.clone(),
@@ -2248,5 +2264,35 @@ mod tests {
                 "spotify:artist:y"
             ]
         );
+    }
+
+    #[test]
+    fn remote_track_fallback_parses_local_uri_without_metadata() {
+        let rt = crate::connect::RemoteTrackView {
+            uri: "spotify:local:Daft+Punk:Discovery:One+More+Time:320".into(),
+            ..Default::default()
+        };
+        let track = super::remote_track_fallback(&rt, 0);
+        assert_eq!(track.title, "One More Time");
+        assert_eq!(track.artist_names, "Daft Punk");
+        assert_eq!(track.album.as_ref().map(|a| a.name.as_str()), Some("Discovery"));
+        assert_eq!(track.duration_ms, 320_000);
+    }
+
+    #[test]
+    fn remote_track_fallback_prefers_metadata_over_local_uri() {
+        let mut metadata = std::collections::HashMap::new();
+        metadata.insert("title".into(), "Custom Title".into());
+        metadata.insert("artist_name".into(), "Custom Artist".into());
+        let rt = crate::connect::RemoteTrackView {
+            uri: "spotify:local:Daft+Punk:Discovery:One+More+Time:320".into(),
+            metadata,
+            ..Default::default()
+        };
+        let track = super::remote_track_fallback(&rt, 0);
+        assert_eq!(track.title, "Custom Title");
+        assert_eq!(track.artist_names, "Custom Artist");
+        assert_eq!(track.album.as_ref().map(|a| a.name.as_str()), Some("Discovery"));
+        assert_eq!(track.duration_ms, 320_000);
     }
 }
