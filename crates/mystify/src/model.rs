@@ -1556,6 +1556,7 @@ pub struct View {
     pub pending_play: Option<Route>,
     pub pending_queue: Option<Route>,
     pub playlist_owner: Option<PlaylistOwnerFilter>,
+    pub library_downloaded: bool,
     pub playlist_recs: HashMap<String, PlaylistRecs>,
     pub playlist_recs_seq: u64,
     pub restore: Option<Route>,
@@ -1623,6 +1624,9 @@ pub struct View {
     pub export: Option<offline::ActiveExport>,
     pub export_queue: Vec<offline::ExportRequest>,
     pub download_queue: Vec<offline::QueuedDownload>,
+    /// Playlists whose automatic incremental download sync failed this session,
+    /// avoiding repeated retries until the user edits or manually triggers sync.
+    pub download_sync_failed: HashSet<String>,
     pub export_seq: u64,
     pub pending_download_pick: Option<offline::ExportPick>,
     /// Track selection mode in the song table.

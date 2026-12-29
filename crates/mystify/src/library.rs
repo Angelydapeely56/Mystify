@@ -86,6 +86,7 @@ pub struct Found {
     pages: usize,
     kind: Option<usize>,
     owner: Option<PlaylistOwnerFilter>,
+    downloaded: bool,
     sort: LibrarySort,
     q: String,
     items: Rc<Vec<LibraryItem>>,
@@ -207,20 +208,23 @@ fn filter<'a>(
     all: impl Iterator<Item = &'a LibraryItem>,
     kind: Option<usize>,
     owner: Option<PlaylistOwnerFilter>,
+    downloads: Option<&mystify_core::downloads::OfflineManifest>,
     q: &str,
     sort: LibrarySort,
 ) -> Vec<LibraryItem> {
     let q = q.trim().to_lowercase();
     let mut seen = HashSet::new();
     let owner = owner.filter(|_| kind == Some(0));
+    let dedup = !q.is_empty() || downloads.is_some();
     let mut out: Vec<_> = all
         .filter(|i| {
             // Every artist has the subtitle "Artist", so it says nothing about a match.
             kind.is_none_or(|k| fits(i, k))
                 && owner.is_none_or(|o| fits_owner(i, o))
+                && downloads.is_none_or(|d| d.get(&i.uri).is_some())
                 && (q.is_empty() || i.name.to_lowercase().contains(&q) || i.kind != LibraryKind::Artist && i.subtitle.to_lowercase().contains(&q))
         })
-        .filter(|i| q.is_empty() || seen.insert(&i.uri))
+        .filter(|i| !dedup || seen.insert(&i.uri))
         .cloned()
         .collect();
     // All of these are stable: what has no date keeps the order Spotify sent.
@@ -251,7 +255,8 @@ impl Desk {
         let q = if whole { "" } else { self.library_filter() }.to_owned();
         let kind = self.v.kind.filter(|_| !whole);
         let owner = self.v.playlist_owner.filter(|_| !whole && kind == Some(0));
-        self.sorted(whole as usize, &Route::library(), kind, owner, q)
+        let downloaded = self.v.library_downloaded && !whole;
+        self.sorted(whole as usize, &Route::library(), kind, owner, downloaded, q)
     }
     /// What the library is searched for. The field on top of the Spotify version leaves it alone.
     fn library_filter(&self) -> &str {
@@ -267,20 +272,23 @@ impl Desk {
         route: &Route,
         kind: Option<usize>,
         owner: Option<PlaylistOwnerFilter>,
+        downloaded: bool,
         q: String,
     ) -> Option<Rc<Vec<LibraryItem>>> {
         let page = self.pages.get(route)?.clone();
         let sort = self.extra.library_sort;
-        let search = !q.trim().is_empty();
-        let pages = if search { self.pages.len() } else { 0 };
+        let expand_folders = !q.trim().is_empty() || downloaded;
+        let pages = if expand_folders { self.pages.len() } else { 0 };
         if let Some(f) = self.v.found[slot].as_ref().filter(|f| {
-            Arc::ptr_eq(&f.page, &page) && (f.pages, f.kind, f.owner, f.sort) == (pages, kind, owner, sort) && f.q == q
+            Arc::ptr_eq(&f.page, &page)
+                && (f.pages, f.kind, f.owner, f.downloaded, f.sort) == (pages, kind, owner, downloaded, sort)
+                && f.q == q
         }) {
             return Some(f.items.clone());
         }
-        // A search looks into folders too. Those that are not loaded yet join in when they arrive.
+        // A search or Downloaded filter looks into folders too. Those that are not loaded yet join in when they arrive.
         let (mut lists, mut n, mut seen) = (vec![page.clone()], 0, HashSet::new());
-        while search && n < lists.len() {
+        while expand_folders && n < lists.len() {
             if let Page::Library(l) = &*lists[n].clone() {
                 for i in l.items.iter().filter(|i| i.kind == LibraryKind::Folder && seen.insert(i.uri.clone())) {
                     let folder = Route::Library(i.uri.clone());
@@ -299,8 +307,8 @@ impl Desk {
             Page::Library(l) => &l.items[..],
             _ => &[],
         });
-        let items = Rc::new(filter(all, kind, owner, &q, sort));
-        self.v.found[slot] = Some(Found { page, pages, kind, owner, sort, q, items: items.clone() });
+        let items = Rc::new(filter(all, kind, owner, downloaded.then_some(&self.downloads), &q, sort));
+        self.v.found[slot] = Some(Found { page, pages, kind, owner, downloaded, sort, q, items: items.clone() });
         Some(items)
     }
     fn places(&self) -> [(Icon, &'static str, Route, bool); 3] {
@@ -671,7 +679,8 @@ impl Desk {
     pub fn kinds(&mut self, ui: &mut Ui, a: Rect) -> f32 {
         let size = 12.5;
         let all = self.library();
-        // When Playlists is active, expose "By you" and "By Spotify" sub-filters right beside it.
+        let show_downloaded = self.v.library_downloaded || !self.downloads.is_empty();
+        // When Playlists is active, expose "By you", "By Spotify" and "Downloaded" sub-filters right beside it.
         if self.v.kind == Some(0) {
             let mut choices: Vec<(u8, &str, bool)> = vec![(0, tr(KINDS[0]), true)];
             let has_you = self.v.playlist_owner == Some(PlaylistOwnerFilter::ByYou)
@@ -683,6 +692,9 @@ impl Desk {
             }
             if has_spotify {
                 choices.push((2, tr("By Spotify"), self.v.playlist_owner == Some(PlaylistOwnerFilter::BySpotify)));
+            }
+            if show_downloaded {
+                choices.push((3, tr("Downloaded"), self.v.library_downloaded));
             }
             let words: Vec<f32> = choices.iter().map(|(_, label, _)| ui.ctx.measure(label, size, Weight::Semibold).x).collect();
             let spare = (a.width() + 4. - words.iter().map(|w| w + 4.).sum::<f32>()) / words.len().max(1) as f32;
@@ -699,8 +711,11 @@ impl Desk {
                         1 => {
                             self.v.playlist_owner = (!on).then_some(PlaylistOwnerFilter::ByYou);
                         }
-                        _ => {
+                        2 => {
                             self.v.playlist_owner = (!on).then_some(PlaylistOwnerFilter::BySpotify);
+                        }
+                        _ => {
+                            self.v.library_downloaded = !on;
                         }
                     }
                 }
@@ -708,17 +723,30 @@ impl Desk {
             return 28. + 32. * at.last().map_or(0, |p| p.1) as f32;
         }
         // The chosen one stays even when nothing is left of its kind, so it can be turned off.
-        let shown: Vec<usize> = (0..KINDS.len()).filter(|k| self.v.kind == Some(*k) || all.iter().any(|i| fits(i, *k))).collect();
-        let words: Vec<f32> = shown.iter().map(|k| ui.ctx.measure(tr(KINDS[*k]), size, Weight::Semibold).x).collect();
+        let mut choices: Vec<(Option<usize>, &str, bool)> = (0..KINDS.len())
+            .filter(|k| self.v.kind == Some(*k) || all.iter().any(|i| fits(i, *k)))
+            .map(|k| (Some(k), tr(KINDS[k]), self.v.kind == Some(k)))
+            .collect();
+        if show_downloaded {
+            choices.push((None, tr("Downloaded"), self.v.library_downloaded));
+        }
+        let words: Vec<f32> = choices.iter().map(|(_, label, _)| ui.ctx.measure(label, size, Weight::Semibold).x).collect();
         let spare = (a.width() + 4. - words.iter().map(|w| w + 4.).sum::<f32>()) / words.len().max(1) as f32;
         let pad = if spare < 14. { 22. } else { spare.min(28.) };
         let widths: Vec<f32> = words.iter().map(|w| w + pad).collect();
         let at = flow(&widths, 4., a.width());
-        for (n, i) in shown.into_iter().enumerate() {
-            let on = self.v.kind == Some(i);
-            if chip(ui, ("kind", i), sub(a, at[n].0, at[n].1 as f32 * 32., widths[n], 28.), tr(KINDS[i]), size, on) {
-                self.v.kind = (!on).then_some(i);
-                self.v.playlist_owner = None;
+        for (n, (kind, label, on)) in choices.into_iter().enumerate() {
+            let chip_id = match kind {
+                Some(i) => ("kind", i),
+                None => ("kind", KINDS.len()),
+            };
+            if chip(ui, chip_id, sub(a, at[n].0, at[n].1 as f32 * 32., widths[n], 28.), label, size, on) {
+                if let Some(i) = kind {
+                    self.v.kind = (!on).then_some(i);
+                    self.v.playlist_owner = None;
+                } else {
+                    self.v.library_downloaded = !on;
+                }
             }
         }
         28. + 32. * at.last().map_or(0, |p| p.1) as f32
@@ -743,12 +771,18 @@ impl Desk {
         };
         if items.is_empty() {
             let q = self.library_filter().trim();
-            let what = match self.v.kind {
-                None => tr("Nothing").to_string(),
-                Some(k) => {
+            let what = match (self.v.kind, self.v.library_downloaded) {
+                (None, false) => tr("Nothing").to_string(),
+                (None, true) => tr("No downloaded items").to_string(),
+                (Some(k), false) => {
                     let kind = tr(KINDS[k]);
                     let kind = if i18n::current() == Language::English { kind.to_lowercase() } else { kind.to_string() };
                     tf("No {kind}", &[("kind", &kind)])
+                }
+                (Some(k), true) => {
+                    let kind = tr(KINDS[k]);
+                    let kind = if i18n::current() == Language::English { kind.to_lowercase() } else { kind.to_string() };
+                    tf("No downloaded {kind}", &[("kind", &kind)])
                 }
             };
             let s = if q.is_empty() {
@@ -780,7 +814,7 @@ impl Desk {
             let now = if rail {
                 Id::new(sort)
             } else {
-                Id::new((self.v.kind, self.v.playlist_owner, &self.v.query, &self.v.library_query, sort, view))
+                Id::new((self.v.kind, self.v.playlist_owner, self.v.library_downloaded, &self.v.query, &self.v.library_query, sort, view))
             };
             if ui.ctx.try_get::<Id>(key) != Some(now) {
                 ui.ctx.set(key, now);
@@ -941,25 +975,50 @@ impl Desk {
                 let mid = c.height() * 0.5;
                 self.item_art(ui, sub(c, 8., mid - z * 0.5, z, z), i);
                 let w = c.width() - x - if plays { 32. } else { 8. };
-                // Without a second line the name sits in the middle.
-                let y = if line.is_empty() && !i.pinned { mid - 11. } else { mid - 19. };
-                text(ui, sub(c, x, y, w, 21.), display, name, weight, color);
-                let pin = if i.pinned { 16. } else { 0. };
+                let downloaded = self.is_downloaded(&i.uri);
+                let mut lead = 0.;
                 if i.pinned {
-                    ui.painter().icon(vec2(c.left() + x + 6., c.top() + mid + 10.), 13., Icon::Pin, accent_color())
+                    lead += 16.;
                 }
-                text(ui, sub(c, x + pin, mid + 1., w - pin, 18.), &line, small, Weight::Regular, MUTED)
+                if downloaded {
+                    lead += 16.;
+                }
+                // Without a second line the name sits in the middle.
+                let y = if line.is_empty() && lead == 0. { mid - 11. } else { mid - 19. };
+                text(ui, sub(c, x, y, w, 21.), display, name, weight, color);
+                let mut icon_x = x;
+                if i.pinned {
+                    ui.painter().icon(vec2(c.left() + icon_x + 6., c.top() + mid + 10.), 13., Icon::Pin, accent_color());
+                    icon_x += 16.;
+                }
+                if downloaded {
+                    ui.painter().icon(vec2(c.left() + icon_x + 6., c.top() + mid + 10.), 12., Icon::Download, accent_color());
+                }
+                text(ui, sub(c, x + lead, mid + 1., w - lead, 18.), &line, small, Weight::Regular, MUTED)
             }
             Shape::Line => {
-                let w = c.width() - 16. - if plays || i.pinned { 24. } else { 0. };
+                let downloaded = self.is_downloaded(&i.uri);
+                let right_icons = if plays {
+                    24.
+                } else {
+                    (if i.pinned { 20. } else { 0. }) + (if downloaded { 20. } else { 0. })
+                };
+                let w = c.width() - 16. - right_icons;
                 let name = ui.ctx.measure(display, 14., Weight::Semibold).x + 10.;
                 text(ui, sub(c, 8., 0., w, c.height()), display, 14., Weight::Semibold, color);
                 // Less than this holds no word.
                 if w - name > 40. {
                     text(ui, sub(c, 8. + name, 0.5, w - name, c.height()), &line, 12.5, Weight::Regular, MUTED)
                 }
-                if i.pinned && !plays {
-                    ui.painter().icon(vec2(c.right() - 16., c.center().y), 13., Icon::Pin, accent_color())
+                if !plays {
+                    let mut rx = c.right() - 16.;
+                    if i.pinned {
+                        ui.painter().icon(vec2(rx, c.center().y), 13., Icon::Pin, accent_color());
+                        rx -= 18.;
+                    }
+                    if downloaded {
+                        ui.painter().icon(vec2(rx, c.center().y), 12., Icon::Download, accent_color());
+                    }
                 }
             }
         }
@@ -1079,7 +1138,7 @@ impl Desk {
             }
             ui.space(16.);
         }
-        let items = if root { self.found(false) } else { self.sorted(2, route, None, None, String::new()) }.unwrap_or_default();
+        let items = if root { self.found(false) } else { self.sorted(2, route, None, None, false, String::new()) }.unwrap_or_default();
         if items.is_empty() {
             let (title, hint) = if root {
                 (tr("Nothing here"), tr("Choose another filter, or clear the search"))
@@ -1773,11 +1832,15 @@ impl Desk {
             text(ui, title, name, size, weight, title_color);
             let mut on_artist = false;
             if artists {
-                let artists_x = if t.explicit {
-                    text_x + explicit_badge(ui, sub(b, text_x, y, 14., 18.))
-                } else {
-                    text_x
-                };
+                let mut artists_x = text_x;
+                if self.downloads.contains_track(&t.uri) {
+                    let badge = sub(b, artists_x, y, 14., 18.);
+                    ui.painter().icon(badge.center(), 12., Icon::Download, accent_color());
+                    artists_x += 17.;
+                }
+                if t.explicit {
+                    artists_x += explicit_badge(ui, sub(b, artists_x, y, 14., 18.));
+                }
                 let artists_w = (cols.title_w - (artists_x - text_x)).max(10.);
                 on_artist = self.artist_line(ui, id.with("by"), sub(b, artists_x, y, artists_w, 18.), t, 12.2);
             }
@@ -2004,40 +2067,66 @@ mod tests {
     fn filters_by_kind_and_text_and_keeps_pins_on_top() {
         let item = |name: &str, kind, pinned| LibraryItem { name: name.into(), uri: name.into(), kind, pinned, ..Default::default() };
         let all = [item("Ochre", LibraryKind::Album, false), item("Road", LibraryKind::Playlist, false), item("Дорога", LibraryKind::Playlist, true)];
-        let names = |kind, q| filter(all.iter(), kind, None, q, LibrarySort::Recents).into_iter().map(|i| i.name).collect::<Vec<_>>();
+        let names = |kind, q| filter(all.iter(), kind, None, None, q, LibrarySort::Recents).into_iter().map(|i| i.name).collect::<Vec<_>>();
         assert_eq!(names(None, ""), ["Дорога", "Ochre", "Road"], "without dates the order stays as it came");
         assert_eq!(names(Some(0), ""), ["Дорога", "Road"]);
         assert_eq!(names(None, " дОРо "), ["Дорога"]);
         assert!(names(Some(2), "").is_empty());
         let vera = LibraryItem { subtitle: "Artist".into(), ..item("Vera", LibraryKind::Artist, false) };
-        assert!(filter([vera].iter(), None, None, "artist", LibrarySort::Name).is_empty(), "every artist is an Artist");
+        assert!(filter([vera].iter(), None, None, None, "artist", LibrarySort::Name).is_empty(), "every artist is an Artist");
         let twice = [item("Road", LibraryKind::Playlist, false), item("Road", LibraryKind::Playlist, false)];
-        assert_eq!(filter(twice.iter(), None, None, "road", LibrarySort::Name).len(), 1, "a list and its folder both have it");
+        assert_eq!(filter(twice.iter(), None, None, None, "road", LibrarySort::Name).len(), 1, "a list and its folder both have it");
     }
     #[test]
     fn sorts_the_library_five_ways_and_filters_playlist_owners() {
-        let item = |name: &str, kind, by: &str, added: &str, played: &str| LibraryItem { name: name.into(), kind, subtitle: by.into(), added_at: added.into(), played_at: played.into(), ..Default::default() };
+        let item = |uri: &str, name: &str, kind, by: &str, added: &str, played: &str| LibraryItem {
+            uri: uri.into(),
+            name: name.into(),
+            kind,
+            subtitle: by.into(),
+            added_at: added.into(),
+            played_at: played.into(),
+            ..Default::default()
+        };
         let all = [
-            item("Mix", LibraryKind::Playlist, "You", "2026-01-05T00:00:00Z", ""),
-            item("Trips", LibraryKind::Folder, "", "", ""),
-            item("ember", LibraryKind::Album, "Vera Lund", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"),
-            item("Night Ferry", LibraryKind::Artist, "Artist", "2026-01-09T00:00:00Z", ""),
-            item("Liked Songs", LibraryKind::LikedSongs, "", "", ""),
-            item("Discover Weekly", LibraryKind::Playlist, "Spotify", "2026-01-02T00:00:00Z", ""),
-            item("Coast", LibraryKind::Playlist, "31abcdefghijklmnopqrstuvw0xy", "2026-01-03T00:00:00Z", "2025-12-01T00:00:00Z"),
+            item("spotify:playlist:mix", "Mix", LibraryKind::Playlist, "You", "2026-01-05T00:00:00Z", ""),
+            item("spotify:user:me:folder:1", "Trips", LibraryKind::Folder, "", "", ""),
+            item("spotify:album:ember", "ember", LibraryKind::Album, "Vera Lund", "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"),
+            item("spotify:artist:nf", "Night Ferry", LibraryKind::Artist, "Artist", "2026-01-09T00:00:00Z", ""),
+            item(LIKED, "Liked Songs", LibraryKind::LikedSongs, "", "", ""),
+            item("spotify:playlist:dw", "Discover Weekly", LibraryKind::Playlist, "Spotify", "2026-01-02T00:00:00Z", ""),
+            item("spotify:playlist:coast", "Coast", LibraryKind::Playlist, "31abcdefghijklmnopqrstuvw0xy", "2026-01-03T00:00:00Z", "2025-12-01T00:00:00Z"),
         ];
-        let names = |sort| filter(all.iter(), None, None, "", sort).into_iter().map(|i| i.name).collect::<Vec<_>>();
+        let names = |sort| filter(all.iter(), None, None, None, "", sort).into_iter().map(|i| i.name).collect::<Vec<_>>();
         assert_eq!(names(LibrarySort::Recents), ["Liked Songs", "ember", "Night Ferry", "Mix", "Coast", "Discover Weekly", "Trips"]);
         assert_eq!(names(LibrarySort::Added), ["Liked Songs", "Night Ferry", "Mix", "Coast", "Discover Weekly", "ember", "Trips"]);
         assert_eq!(names(LibrarySort::Name), ["Coast", "Discover Weekly", "ember", "Liked Songs", "Mix", "Night Ferry", "Trips"]);
         assert_eq!(names(LibrarySort::Creator), ["Liked Songs", "Mix", "Night Ferry", "Discover Weekly", "ember", "Coast", "Trips"], "a generated name is no creator");
         assert_eq!(names(LibrarySort::Custom), ["Mix", "Trips", "ember", "Night Ferry", "Liked Songs", "Discover Weekly", "Coast"], "custom preserves rootlist order");
-        let by_you: Vec<_> = filter(all.iter(), Some(0), Some(PlaylistOwnerFilter::ByYou), "", LibrarySort::Custom)
+        let by_you: Vec<_> = filter(all.iter(), Some(0), Some(PlaylistOwnerFilter::ByYou), None, "", LibrarySort::Custom)
             .into_iter().map(|i| i.name).collect();
         assert_eq!(by_you, ["Mix", "Liked Songs"]);
-        let by_spotify: Vec<_> = filter(all.iter(), Some(0), Some(PlaylistOwnerFilter::BySpotify), "", LibrarySort::Custom)
+        let by_spotify: Vec<_> = filter(all.iter(), Some(0), Some(PlaylistOwnerFilter::BySpotify), None, "", LibrarySort::Custom)
             .into_iter().map(|i| i.name).collect();
         assert_eq!(by_spotify, ["Discover Weekly"]);
+
+        let mut downloads = mystify_core::downloads::OfflineManifest::default();
+        downloads.insert(mystify_core::downloads::OfflinePlaylist {
+            uri: "spotify:playlist:mix".into(),
+            title: "Mix".into(),
+            ..Default::default()
+        });
+        downloads.insert(mystify_core::downloads::OfflinePlaylist {
+            uri: "spotify:playlist:dw".into(),
+            title: "Discover Weekly".into(),
+            ..Default::default()
+        });
+        let only_downloaded: Vec<_> = filter(all.iter(), None, None, Some(&downloads), "", LibrarySort::Custom)
+            .into_iter().map(|i| i.name).collect();
+        assert_eq!(only_downloaded, ["Mix", "Discover Weekly"]);
+        let downloaded_by_you: Vec<_> = filter(all.iter(), Some(0), Some(PlaylistOwnerFilter::ByYou), Some(&downloads), "", LibrarySort::Custom)
+            .into_iter().map(|i| i.name).collect();
+        assert_eq!(downloaded_by_you, ["Mix"]);
     }
     #[test]
     fn track_columns_protect_title_and_never_overlap() {

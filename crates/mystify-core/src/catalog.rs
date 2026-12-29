@@ -304,6 +304,8 @@ pub struct PlaylistPage {
     pub uids: Vec<String>,
     pub total_tracks: u64,
     pub total_ms: u64,
+    #[serde(default)]
+    pub followers: u64,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -1518,6 +1520,10 @@ pub fn parse_playlist_summary(v: &Value, uri: &str) -> PlaylistSummary {
 pub fn parse_playlist_page(v: &Value, uri: &str) -> PlaylistPage {
     let summary = parse_playlist_summary(v, uri);
     let total_tracks = summary.length;
+    let followers = v
+        .get("followers")
+        .and_then(|f| f.as_u64().or_else(|| f.get("total").and_then(|t| t.as_u64())))
+        .unwrap_or(0);
     PlaylistPage {
         uri: uri.to_string(),
         title: summary.title,
@@ -1530,6 +1536,7 @@ pub fn parse_playlist_page(v: &Value, uri: &str) -> PlaylistPage {
         uids: Vec::new(),
         total_tracks,
         total_ms: 0,
+        followers,
     }
 }
 
@@ -2527,6 +2534,10 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
         .and_then(|x| x.as_u64())
         .or_else(|| pl.get("length").and_then(|x| x.as_u64()))
         .unwrap_or(0);
+    let followers = pl
+        .get("followers")
+        .and_then(|f| f.as_u64().or_else(|| f.get("total").and_then(|t| t.as_u64())))
+        .unwrap_or(0);
     PlaylistPage {
         uri: uri.to_string(),
         title,
@@ -2539,6 +2550,7 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
         uids: Vec::new(),
         total_tracks,
         total_ms: 0,
+        followers,
     }
 }
 

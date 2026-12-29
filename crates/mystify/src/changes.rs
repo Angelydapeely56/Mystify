@@ -599,7 +599,12 @@ impl Desk {
             }
         }
         for k in undo.keys {
-            if k == Route::library() || self.pages.contains_key(&k) {
+            let sync_downloaded = !self.v.offline
+                && matches!(&k, Route::Item(u, _) if self.is_downloaded(u));
+            if sync_downloaded {
+                self.v.download_sync_failed.remove(&canonical_uri(k.uri()));
+            }
+            if k == Route::library() || self.pages.contains_key(&k) || sync_downloaded {
                 self.reload(k)
             }
         }
