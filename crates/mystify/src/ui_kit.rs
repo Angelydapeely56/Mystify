@@ -1290,8 +1290,13 @@ impl Art {
             && self.pending.len() < MAX_PENDING_ART + usize::from(avatar)
             && !self.images.contains_key(url)
             && !self.pending.contains(url)
-            && self.failed.get(url).is_none_or(|(t, _)| now - t > 60.)
+            && self.failed.get(url).is_none_or(|(t, gone)| !gone && now - t > 60.)
             && self.pending.insert(url.to_owned())
+    }
+
+    pub fn clear_local_failures(&mut self) {
+        self.failed
+            .retain(|u, _| !u.starts_with(mystify_core::local_files::LOCAL_ART_PREFIX));
     }
 
     pub fn preload_avatar(&mut self, ctx: &Context, jobs: &Jobs, art: &ImageSet, quality: ArtworkQuality) {

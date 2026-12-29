@@ -75,6 +75,14 @@ pub struct AlbumRef {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct AddedBy {
+    pub uri: String,
+    pub name: String,
+    #[serde(default)]
+    pub art: ImageSet,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct Track {
     pub uri: String,
     pub title: String,
@@ -93,6 +101,9 @@ pub struct Track {
     /// collection (empty when the loader has no such metadata).
     #[serde(default)]
     pub added_at: String,
+    /// User who added this track to a collaborative playlist, when available.
+    #[serde(default)]
+    pub added_by: Option<AddedBy>,
     #[serde(skip)]
     pub narration: Option<crate::dj::Clip>,
 }
@@ -304,6 +315,10 @@ pub struct PlaylistPage {
     pub uids: Vec<String>,
     pub total_tracks: u64,
     pub total_ms: u64,
+    #[serde(default)]
+    pub followers: u64,
+    #[serde(default)]
+    pub collaborative: bool,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -732,6 +747,7 @@ pub fn parse_track(v: &Value, fallback_uri: &str) -> Track {
         disc_number,
         playcount,
         added_at: String::new(),
+        added_by: None,
         narration: None,
     }
 }
@@ -1518,6 +1534,14 @@ pub fn parse_playlist_summary(v: &Value, uri: &str) -> PlaylistSummary {
 pub fn parse_playlist_page(v: &Value, uri: &str) -> PlaylistPage {
     let summary = parse_playlist_summary(v, uri);
     let total_tracks = summary.length;
+    let followers = v
+        .get("followers")
+        .and_then(|f| f.as_u64().or_else(|| f.get("total").and_then(|t| t.as_u64())))
+        .unwrap_or(0);
+    let collaborative = v
+        .get("collaborative")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     PlaylistPage {
         uri: uri.to_string(),
         title: summary.title,
@@ -1530,6 +1554,8 @@ pub fn parse_playlist_page(v: &Value, uri: &str) -> PlaylistPage {
         uids: Vec::new(),
         total_tracks,
         total_ms: 0,
+        followers,
+        collaborative,
     }
 }
 
@@ -2527,6 +2553,18 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
         .and_then(|x| x.as_u64())
         .or_else(|| pl.get("length").and_then(|x| x.as_u64()))
         .unwrap_or(0);
+    let followers = pl
+        .get("followers")
+        .and_then(|f| f.as_u64().or_else(|| f.get("total").and_then(|t| t.as_u64())))
+        .unwrap_or(0);
+    let collaborative = pl
+        .get("collaborative")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || pl
+            .pointer("/members/totalCount")
+            .and_then(Value::as_u64)
+            .is_some_and(|n| n > 1);
     PlaylistPage {
         uri: uri.to_string(),
         title,
@@ -2539,6 +2577,8 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
         uids: Vec::new(),
         total_tracks,
         total_ms: 0,
+        followers,
+        collaborative,
     }
 }
 
@@ -2548,6 +2588,42 @@ fn parse_added_at(item: &Value) -> String {
         .and_then(|s| s.as_str())
         .unwrap_or("")
         .to_string()
+}
+
+/// Extracts the user who added a playlist track (`addedBy.data`), including display name and avatar.
+fn parse_added_by(item: &Value) -> Option<AddedBy> {
+    let data = item.pointer("/addedBy/data").or_else(|| item.get("addedBy"))?;
+    let uri = data
+        .get("uri")
+        .and_then(Value::as_str)
+        .or_else(|| item.pointer("/addedBy/_uri").and_then(Value::as_str))
+        .unwrap_or("")
+        .trim()
+        .to_string();
+    let username = data
+        .get("username")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let name = data
+        .get("name")
+        .and_then(Value::as_str)
+        .or_else(|| data.pointer("/profile/name").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .or(username)
+        .unwrap_or("")
+        .to_string();
+    let art = data
+        .get("avatar")
+        .or_else(|| data.get("avatarImage"))
+        .or_else(|| data.pointer("/profile/avatar"))
+        .map(image_set_from_sources)
+        .unwrap_or_default();
+    if name.is_empty() && uri.is_empty() && art.sources.is_empty() {
+        return None;
+    }
+    Some(AddedBy { uri, name, art })
 }
 
 fn decode_local_uri_part(s: &str) -> String {
@@ -2661,6 +2737,7 @@ fn parse_imported_local_episode(it: &Value, data: &Value) -> Option<Track> {
         disc_number: 0,
         playcount: None,
         added_at: parse_added_at(it),
+        added_by: parse_added_by(it),
         narration: None,
     })
 }
@@ -2752,6 +2829,7 @@ fn build_local_playlist_track(
         disc_number: matched.as_ref().map_or(0, |f| f.disc_number),
         playcount: None,
         added_at,
+        added_by: None,
         narration: None,
     }
 }
@@ -2852,6 +2930,9 @@ fn parse_graphql_playlist_page_at(
         } else {
             continue;
         };
+        if track.added_by.is_none() {
+            track.added_by = parse_added_by(it);
+        }
         page.uids.push(
             it.get("uid")
                 .and_then(|u| u.as_str())

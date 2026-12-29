@@ -13,7 +13,7 @@
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-098) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-099) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
 
 </div>
 
@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.8-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.9-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -117,11 +117,12 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.9.8
+## What's New in 0.9.9
 
-- **Bluetooth & audio output controls:** Connecting a new Bluetooth/audio device no longer causes a false disconnect pause, and new **Automatically switch to new audio output** and **Pause when the audio output disconnects** toggles (in **Settings → Audio** and the **Audio output** panel) let you control switching and disconnect behavior independently.
-- **Instant shuffle-style queue updates:** Switching between **Random**, **Balanced**, **Fresh**, and **Smart shuffle** now updates the upcoming queue right away without restarting the current song.
-- **Pitch & Key Shifter, stability & full translations:** Fixed “Current song” pitch resets on next/repeat while preserving restored tracks and output reopens, fixed a `parse_hex_color` UTF-8 panic and Windows MMCSS handle leak, deferred slider drag saves until release, and completed 309 missing translations across all 12 languages.
+- **Native Spotify Jam:** Host or join live Spotify Jams right from the **Devices** panel (or by pasting any `spotify.link` / `open.spotify.com/socialsession/...` URL into search), with invite links, live participant avatars, guest playback permissions, kick/leave controls, and Free vs Premium mode handling.
+- **Pitch & Key Shifter popup + cleaner DSP:** Open a floating 12-key piano popup directly from the playback bar, backed by an upgraded WSOLA phase-aligned cubic pitch shifter for cleaner audio quality.
+- **Dedicated Local Music view & performance fixes:** Browse local music by **Overview**, **Songs**, **Albums**, and **Artists** with circular artist cards, plus fixes for local file scrolling lag and duplicate tracks.
+- **Listening stats, offline sync & UI polish:** Weekly recaps and spotlight cards in **Listening stats**, offline playlist indicators and a **Downloaded** Library filter, full **Arabic** (`العربية`) translation, collaborative playlist "Added by" avatars, edge-to-edge Windows 11 `F11` fullscreen, and a quick Library Grid/List view button.
 
 Read [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full version history.
 

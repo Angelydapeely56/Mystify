@@ -286,7 +286,7 @@ pub fn apply_playlist_covers(page: &mut Page, covers: &HashMap<String, String>) 
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum BarTool {
-    Lyrics, Queue, Details, Devices, Output, Friends, Mini, Full, Song, Canvas, Shuffle, Repeat, Like,
+    Lyrics, Queue, Details, Devices, Output, Friends, Pitch, Mini, Full, Song, Canvas, Shuffle, Repeat, Like,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -503,6 +503,52 @@ impl LibraryView {
         (Self::CompactGrid, "Compact grid", Icon::GridSmall),
         (Self::Grid, "Default grid", Icon::Grid),
     ];
+
+    pub fn is_grid(self) -> bool {
+        matches!(self, Self::Grid | Self::CompactGrid)
+    }
+
+    pub fn toggle_grid(self) -> Self {
+        match self {
+            Self::List => Self::Grid,
+            Self::CompactList => Self::CompactGrid,
+            Self::Grid => Self::List,
+            Self::CompactGrid => Self::CompactList,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct JamUiState {
+    pub session: Option<mystify_core::jam::JamSession>,
+    pub invite_url: Option<String>,
+    pub join_input: String,
+    pub join_mode: mystify_core::jam::JamJoinMode,
+    pub preview: Option<(String, mystify_core::jam::JamSession)>,
+    pub busy: bool,
+    pub error: Option<String>,
+    pub started_locally: bool,
+    pub join_box_open: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum LocalMusicTab {
+    #[default]
+    Overview,
+    Songs,
+    Albums,
+    Artists,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum LocalMusicFocus {
+    #[default]
+    All,
+    Album {
+        album: String,
+        artist: String,
+    },
+    Artist(String),
 }
 /// Order of the library. Pinned entries stay on top in all of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -1507,6 +1553,7 @@ pub struct View {
     pub played_asked: Option<Instant>,
     /// The button the player menu grows from, also used by the expanded player.
     pub more: Rect,
+    pub pitch_anchor: Rect,
     pub settings_find: settings::Find,
     pub settings_tab: settings::SettingsTab,
     pub all_themes: bool,
@@ -1523,6 +1570,10 @@ pub struct View {
     pub dynamic_accent_color: Option<Color>,
     pub enlarged_art: Option<ArtworkPreview>,
     pub local_filter: String,
+    pub local_tab: LocalMusicTab,
+    pub local_focus: LocalMusicFocus,
+    pub local_folders_open: bool,
+    pub jam: JamUiState,
     pub pane: Pane,
     pub last_pane: Pane,
     pub expanded: bool,
@@ -1572,6 +1623,7 @@ pub struct View {
     pub pending_play: Option<Route>,
     pub pending_queue: Option<Route>,
     pub playlist_owner: Option<PlaylistOwnerFilter>,
+    pub library_downloaded: bool,
     pub playlist_recs: HashMap<String, PlaylistRecs>,
     pub playlist_recs_seq: u64,
     pub restore: Option<Route>,
@@ -1639,6 +1691,9 @@ pub struct View {
     pub export: Option<offline::ActiveExport>,
     pub export_queue: Vec<offline::ExportRequest>,
     pub download_queue: Vec<offline::QueuedDownload>,
+    /// Playlists whose automatic incremental download sync failed this session,
+    /// avoiding repeated retries until the user edits or manually triggers sync.
+    pub download_sync_failed: HashSet<String>,
     pub export_seq: u64,
     pub pending_download_pick: Option<offline::ExportPick>,
     /// Track selection mode in the song table.

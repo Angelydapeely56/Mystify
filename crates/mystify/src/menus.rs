@@ -30,6 +30,7 @@ pub enum Menu {
         folder: bool,
     },
     Delete(String, String),
+    RemoveDownload(String, String),
     PlaylistAdd(LibraryItem, Box<Track>, AddCheck),
     /// Something an extension has to say, optionally with sections, progress, and action buttons.
     Message {
@@ -85,7 +86,7 @@ impl Menu {
     }
     /// A box in the middle of the window, in place of a list of actions. Signing out has its own.
     fn is_dialog(&self) -> bool {
-        matches!(self, Edit { .. } | Delete(..) | PlaylistAdd(..) | Clear | ProfileEdit { .. } | Message { .. })
+        matches!(self, Edit { .. } | Delete(..) | RemoveDownload(..) | PlaylistAdd(..) | Clear | ProfileEdit { .. } | Message { .. })
     }
     fn key(&self) -> String {
         match self {
@@ -105,6 +106,7 @@ impl Menu {
             Create => "create".into(),
             Edit { uri, folder, .. } => format!("edit:{uri}:{folder}"),
             Delete(u, _) => format!("delete:{u}"),
+            RemoveDownload(u, _) => format!("remove-download:{u}"),
             PlaylistAdd(item, track, _) => format!("add:{}:{}", item.uri, track.uri),
             Message { from, title, .. } => format!("message:{from}:{title}"),
             Move(u) => format!("move:{u}"),
@@ -464,7 +466,7 @@ impl Desk {
             Edit { uri, folder, .. } if !uri.is_empty() && !*folder => 300.,
             Edit { .. } => 200.,
             ProfileEdit { .. } => 330.,
-            Delete(..) | PlaylistAdd(..) | Clear => 206.,
+            Delete(..) | RemoveDownload(..) | PlaylistAdd(..) | Clear => 206.,
             TrackColumns => 252.,
             // About as much as the text needs. The rest scrolls.
             Message { body, sections, progress, .. } => {
@@ -623,7 +625,7 @@ impl Desk {
                     PlaylistAdd(item, track, status) => {
                         selected = add_dialog(ui, a, item, track, *status, &mut close);
                     }
-                    Delete(..) | Clear => selected = self.confirm_dialog(ui, a, &m, &mut close),
+                    Delete(..) | RemoveDownload(..) | Clear => selected = self.confirm_dialog(ui, a, &m, &mut close),
                     ProfileEdit { .. } => self.profile_dialog(ui, &mut m, &mut close),
                     TrackColumns => self.track_columns_menu(ui),
                     _ => rows = menu_rows(ui, entries),

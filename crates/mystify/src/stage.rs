@@ -500,6 +500,7 @@ impl Desk {
                         }
                         draw_connect_active(ui, card, dev, swap, (1. - swap) * 6.);
                     }
+                    self.jam_section(ui);
                     if !others.is_empty() {
                         ui.space(4.);
                         let h = row(ui, 24.);

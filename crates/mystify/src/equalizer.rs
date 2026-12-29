@@ -1010,7 +1010,7 @@ impl Desk {
     }
 }
 /// A switch that also takes clicks on the rest of `a`: alone it is only 27 high.
-fn switch(ui: &mut Ui, key: &str, a: Rect, on: &mut bool, label: &str) -> bool {
+pub(crate) fn switch(ui: &mut Ui, key: &str, a: Rect, on: &mut bool, label: &str) -> bool {
     let before = *on;
     let line = ui.interact(ui.make_id((key, "line")), a, Sense::Click);
     if line.hovered {
@@ -1181,7 +1181,180 @@ fn piano_key_semitones(pc: usize, _current: f32) -> f32 {
     delta as f32
 }
 
+pub(crate) fn pitch_short_label(semitones: f32) -> String {
+    format!("{} st", signed(semitones))
+}
+
 impl Desk {
+    /// Floating quick-access Piano Shifter popup anchored directly above the playback bar.
+    pub fn pitch_popup(&mut self, ctx: &mut Context) {
+        let id = Self::pitch_popup_id();
+        if !ctx.popup_open(id) {
+            return;
+        }
+        let anchor = if self.v.pitch_anchor.width() > 0. {
+            self.v.pitch_anchor
+        } else {
+            self.v.more
+        };
+        let popup_anchor = anchor.translate(vec2(0., -10.));
+        rust_glass::widgets::popup::popup(ctx, id, popup_anchor, 306., |ui| {
+            let before = (
+                self.extra.pitch_semitones_sanitized(),
+                self.extra.pitch_minor,
+                self.extra.pitch_current_only,
+            );
+            let mut st = before.0;
+            let shifted = st.abs() >= 0.05;
+            let pc = pitch_class(st);
+            let cam = if self.extra.pitch_minor {
+                CAMELOT_MINOR[pc]
+            } else {
+                CAMELOT_MAJOR[pc]
+            };
+            let key_title = format!(
+                "{} {}",
+                NOTE_NAMES[pc],
+                if self.extra.pitch_minor { tr("Minor") } else { tr("Major") }
+            );
+
+            // Header: musical key + Camelot pill + Major/Minor toggle.
+            let head = row(ui, 36.);
+            let cam_w = (ui.ctx.measure(cam, 12., Weight::Bold).x + 14.).max(32.);
+            let cam_rect = sub(head, head.width() - cam_w, 6., cam_w, 24.);
+            ui.painter().fill(
+                cam_rect,
+                6.,
+                if shifted { accent_color() } else { tone(0.14) },
+            );
+            center(
+                ui,
+                cam_rect,
+                cam,
+                12.,
+                Weight::Bold,
+                if shifted { ink_color() } else { WHITE },
+            );
+            let scale_lbl = if self.extra.pitch_minor { "Min" } else { "Maj" };
+            let scale_rect = sub(head, head.width() - cam_w - 46., 6., 40., 24.);
+            if pill(ui, "pop-pitch-scale", scale_rect, scale_lbl, None, self.extra.pitch_minor) {
+                self.extra.pitch_minor ^= true;
+            }
+            let title_w = (head.width() - cam_w - 54.).max(80.);
+            text(ui, sub(head, 2., 0., title_w, 20.), &key_title, 15., Weight::Bold, WHITE);
+            let sub_lbl = if shifted {
+                format!("{} st · {}", signed(st), tr("Pitch shifter"))
+            } else {
+                tr("Original key").to_owned()
+            };
+            text(ui, sub(head, 2., 19., title_w, 16.), &sub_lbl, 11.5, Weight::Medium, MUTED);
+            ui.space(8.);
+
+            // Interactive 12-key piano keyboard.
+            let piano_h = 84.;
+            let piano = row(ui, piano_h);
+            let white_w = piano.width() / 7.;
+            let black_w = white_w * 0.62;
+            let black_h = piano_h * 0.58;
+            let black_rects: Vec<(usize, Rect)> = BLACK_KEYS
+                .iter()
+                .map(|&(kpc, slot)| {
+                    let x = piano.left() + slot * white_w;
+                    (kpc, rect(x, piano.top(), black_w, black_h))
+                })
+                .collect();
+            let pointer_on_black = ui
+                .ctx
+                .input
+                .pointer
+                .is_some_and(|p| black_rects.iter().any(|(_, r)| r.contains(p)));
+            let mut clicked_pc: Option<usize> = None;
+            for (i, &kpc) in WHITE_KEYS.iter().enumerate() {
+                let kr = rect(
+                    piano.left() + i as f32 * white_w + 1.,
+                    piano.top(),
+                    (white_w - 2.).max(12.),
+                    piano_h,
+                );
+                let r = ui.interact(ui.make_id(("pop-piano-key", kpc)), kr, Sense::Click);
+                let selected = pc == kpc && (shifted || kpc == 0);
+                let hovered = r.hovered && !pointer_on_black;
+                if r.clicked && !pointer_on_black {
+                    clicked_pc = Some(kpc);
+                }
+                let bg = if selected {
+                    accent_color().fade(if shifted { 0.92 } else { 0.35 })
+                } else if hovered {
+                    Color::hex(0xebe9f5)
+                } else {
+                    Color::hex(0xe4e2ef)
+                };
+                ui.painter().fill(kr, 6., bg);
+                ui.painter().stroke(kr, 6., 1., Color::black(0.18));
+                let fg = if selected && shifted { ink_color() } else { Color::hex(0x1b1826) };
+                center(ui, rect(kr.left(), kr.bottom() - 20., kr.width(), 16.), NOTE_NAMES[kpc], 11., Weight::Bold, fg);
+            }
+            for &(kpc, kr) in &black_rects {
+                let r = ui.interact(ui.make_id(("pop-piano-key", kpc)), kr, Sense::Click);
+                let selected = pc == kpc && shifted;
+                if r.clicked {
+                    clicked_pc = Some(kpc);
+                }
+                let bg = if selected {
+                    accent_color()
+                } else if r.hovered {
+                    Color::hex(0x343144)
+                } else {
+                    Color::hex(0x181622)
+                };
+                ui.painter().fill(kr, 5., bg);
+                ui.painter().stroke(kr, 5., 1., Color::white(0.12));
+            }
+            if let Some(kpc) = clicked_pc {
+                st = piano_key_semitones(kpc, st);
+            }
+            ui.space(10.);
+
+            // Reset + semitone stepper (- / value / +).
+            let step_row = row(ui, 32.);
+            let reset_w = (ui.ctx.measure(tr("Reset"), 13., Weight::Semibold).x + 26.).max(66.);
+            if pill(ui, "pop-pitch-reset", sub(step_row, 0., 0., reset_w, 32.), tr("Reset"), None, false) {
+                st = 0.;
+            }
+            let right_x = step_row.width() - 106.;
+            if icon(ui, "pop-pitch-minus", sub(step_row, right_x, 0., 32., 32.), Icon::Minus, tr("Pitch down"), false) {
+                st = (st.round() - 1.).clamp(-12., 12.);
+            }
+            center(
+                ui,
+                sub(step_row, right_x + 32., 0., 42., 32.),
+                &signed(st),
+                14.,
+                Weight::Bold,
+                if shifted { accent_color() } else { WHITE },
+            );
+            if icon(ui, "pop-pitch-plus", sub(step_row, right_x + 74., 0., 32., 32.), Icon::Plus, tr("Pitch up"), false) {
+                st = (st.round() + 1.).clamp(-12., 12.);
+            }
+            ui.space(8.);
+
+            // Scope toggle: All tracks vs Current song.
+            let scope_row = row(ui, 30.);
+            let mut all_tracks = !self.extra.pitch_current_only;
+            text(ui, sub(scope_row, 2., 0., scope_row.width() - 56., 30.), tr("All tracks"), 13., Weight::Medium, WHITE);
+            switch(ui, "pop-pitch-all", sub(scope_row, scope_row.width() - 48., 0., 48., 30.), &mut all_tracks, tr("All tracks"));
+            self.extra.pitch_current_only = !all_tracks;
+
+            let after = (st.clamp(-12., 12.), self.extra.pitch_minor, self.extra.pitch_current_only);
+            if (after.0 - before.0).abs() > 0.001 || after.1 != before.1 || after.2 != before.2 {
+                self.extra.pitch_semitones = after.0;
+                self.player.equalizer().configure(self.extra.eq_config());
+                self.save();
+                ui.ctx.request_repaint();
+            }
+        });
+    }
+
     /// Real-time Pitch & Musical Key Shifter with interactive 12-key piano and Camelot notation.
     pub fn pitch_shifter(&mut self, ui: &mut Ui) {
         let width = ui.available_width();
