@@ -89,7 +89,13 @@ impl<'a> Head<'a> {
                     h.owner = &l.owner;
                     h.owner_id = &l.owner_id
                 }
-                h.facts = vec![count(l.total_tracks, "{count} song", "{count} songs"), long(l.total_ms)];
+                let mut facts = Vec::with_capacity(3);
+                if !h.liked && l.followers > 0 {
+                    facts.push(count(l.followers, "{count} save", "{count} saves"));
+                }
+                facts.push(count(l.total_tracks, "{count} song", "{count} songs"));
+                facts.push(long(l.total_ms));
+                h.facts = facts;
             }
             Page::Album(a) => {
                 h.artists = &a.artists;
@@ -1402,6 +1408,98 @@ impl Desk {
                 if icon(ui, "queue-all", mid(x - 4., side, side), Icon::Queue, tr("Add to queue"), false) {
                     let list = tracks();
                     self.queue_tracks_batch(ui.ctx, &list);
+                }
+                x += if flat { step } else { 44. };
+            }
+            if uri.starts_with("spotify:playlist:") || is_liked(uri) {
+                let key = mystify_core::downloads::canonical_uri_str(uri);
+                let downloading = self.is_downloading(key);
+                let downloaded = self.is_downloaded(key);
+                let needs_retry = downloaded
+                    && !downloading
+                    && !self.v.offline
+                    && self.v.download_sync_failed.contains(key);
+                let active_progress = self
+                    .download
+                    .as_ref()
+                    .filter(|d| d.uri == key)
+                    .map(|d| (d.done, d.total));
+                let tip: std::borrow::Cow<'_, str> = if let Some((done, total)) = active_progress {
+                    if total > 0 {
+                        std::borrow::Cow::Owned(tf(
+                            "Downloading {done} of {total}",
+                            &[("done", &done.to_string()), ("total", &total.to_string())],
+                        ))
+                    } else {
+                        std::borrow::Cow::Borrowed(tr("Downloading…"))
+                    }
+                } else if downloading {
+                    std::borrow::Cow::Borrowed(tr("Cancel download"))
+                } else if needs_retry {
+                    std::borrow::Cow::Borrowed(tr("Download new tracks"))
+                } else if downloaded {
+                    std::borrow::Cow::Borrowed(tr("Downloaded · Click to remove"))
+                } else {
+                    std::borrow::Cow::Borrowed(tr("Download"))
+                };
+                let btn_rect = mid(x - 4., side, side);
+                let (r, h) = hit(ui, "playlist-download", btn_rect, &tip);
+                if r.hovered {
+                    tooltip(ui.ctx, r.id, r.rect, &tip);
+                }
+                let d = press(ui, &r);
+                let b = btn_rect.shrink(d * 2.);
+                let acc = accent_color();
+                let ring = Rect::from_center_size(b.center(), Vec2::splat(28.));
+                let mut p = ui.painter();
+                if downloading {
+                    // Distinct downloading state: subtle accent fill + animated spinner.
+                    p.fill(ring, Corner::Capsule, acc.fade(0.16 + 0.12 * h));
+                    p.stroke(ring, Corner::Capsule, 1.8, acc.fade(0.55));
+                    drop(p);
+                    if h > 0.5 {
+                        ui.painter().icon(b.center(), 14., Icon::Close, acc);
+                    } else {
+                        spinner(ui, b.center(), 1.0);
+                    }
+                } else if downloaded && !needs_retry {
+                    // Distinct downloaded state: solid filled accent circle with contrasting arrow.
+                    p.fill(ring.expand(h * 1.2), Corner::Capsule, acc);
+                    p.icon(b.center(), 15., Icon::Download, ink_color());
+                } else if needs_retry {
+                    // Downloaded with pending unsynced tracks: outlined accent circle + dot.
+                    p.fill(ring, Corner::Capsule, acc.fade(0.14 + 0.10 * h));
+                    p.stroke(ring, Corner::Capsule, 1.8, acc);
+                    p.icon(b.center(), 14., Icon::Download, acc);
+                    let dot = Rect::from_center_size(
+                        vec2(ring.right() - 2., ring.top() + 2.),
+                        Vec2::splat(6.),
+                    );
+                    p.fill(dot, Corner::Capsule, acc);
+                } else {
+                    // Not downloaded: muted outline icon matching Shuffle / Queue.
+                    if h > 0.01 {
+                        p.fill(ring, Corner::Capsule, tone(0.08 * h));
+                    }
+                    p.icon(
+                        b.center(),
+                        if flat { 22. } else { 19. },
+                        Icon::Download,
+                        muted_color().lerp(text_color(), h),
+                    );
+                }
+                if r.clicked() {
+                    if downloading {
+                        self.cancel_download(ui.ctx, uri);
+                    } else if needs_retry {
+                        if let Some(Page::List(l)) = self.pages.get(&Route::item(uri)).cloned().as_deref() {
+                            self.sync_download_page(ui.ctx, l, true);
+                        }
+                    } else if downloaded {
+                        self.popup(ui.ctx, Menu::RemoveDownload(uri.into(), name.into()));
+                    } else {
+                        self.start_download(ui.ctx, uri);
+                    }
                 }
                 x += if flat { step } else { 44. };
             }

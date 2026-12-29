@@ -286,6 +286,9 @@ impl Desk {
                 if r.uri() == LIKED {
                     self.remember_likes(l)
                 }
+                if !self.v.offline && self.is_downloaded(&l.uri) {
+                    self.sync_download_page(ctx, l, false);
+                }
             }
             Page::Profile(user) => {
                 self.art.preload_avatar(ctx, &self.jobs, &user.avatar, self.extra.artwork);
