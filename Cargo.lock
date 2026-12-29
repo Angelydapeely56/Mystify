@@ -1998,6 +1998,7 @@ dependencies = [
  "futures-util",
  "image",
  "libc",
+ "log",
  "mystify-core",
  "mystify-player",
  "objc2 0.6.5",
