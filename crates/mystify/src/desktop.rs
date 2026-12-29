@@ -125,11 +125,16 @@ impl Desktop {
             max: vec2(uv(all.max.x, left, x, w), uv(all.max.y, top, y, h)),
         };
         let s = ctx.screen;
-        let dim = want.dim.min(MAX_DIM) as f32 / 100.;
-        // White pages get a second veil, unless the listener wants it clear.
-        let light = ctx.animate(Id::new("desktop-light"), live.light, Tuning::SMOOTH);
-        let veil = (1. - most / (light * (1. - dim)).max(1.)).clamp(0., 1.) * (want.dim as f32 / DIM as f32).min(1.);
-        let dim = 1. - (1. - dim) * (1. - veil);
+        let base_dim = want.dim.min(MAX_DIM) as f32 / 100.;
+        let target_dim = desktop_effective_dim(live.light, want.dim, most);
+        // Only animate desktop dimming while focused; unfocused desktop motion must not spin 60 fps redraws.
+        let dim = if ctx.input.focused && !ctx.theme.reduce_motion {
+            ctx.animate(Id::new("desktop-dim"), target_dim, Tuning::SMOOTH)
+        } else {
+            ctx.set(Id::new("desktop-dim"), rust_glass::animation::Spring::new(target_dim));
+            target_dim
+        };
+        let _ = base_dim;
         let mut p = ctx.background();
         p.image(all, 0., image, uv, WHITE);
         if sheet {
@@ -151,6 +156,15 @@ impl Desktop {
         p.fill(s, 0., css::active().bg_top.unwrap_or(Color::hex(0x080714)).fade(dim));
         true
     }
+}
+
+/// Effective desktop dim opacity after clamping bright windows behind text.
+#[cfg(any(windows, test))]
+fn desktop_effective_dim(light: f32, want_dim: u8, most: f32) -> f32 {
+    let base = want_dim.min(MAX_DIM) as f32 / 100.;
+    let veil = (1. - most / (light * (1. - base)).max(1.)).clamp(0., 1.)
+        * (want_dim as f32 / DIM as f32).min(1.);
+    1. - (1. - base) * (1. - veil)
 }
 
 /// The brightness that a sixth of a BGRA picture is above, from every 61st pixel.
@@ -269,6 +283,15 @@ mod tests {
             assert_eq!(prefs.desktop_pause(true), Duration::from_micros(micros));
             assert_eq!(prefs.desktop_pause(false), Duration::from_millis(500));
         }
+    }
+
+    #[test]
+    fn desktop_dim_stays_flat_on_dark_desktop_brightness_changes() {
+        let a = desktop_effective_dim(20., DIM, 54.);
+        let b = desktop_effective_dim(95., DIM, 54.);
+        assert_eq!(a, 0.5);
+        assert_eq!(b, 0.5);
+        assert!(desktop_effective_dim(240., DIM, 54.) > 0.7);
     }
 
     #[test]
