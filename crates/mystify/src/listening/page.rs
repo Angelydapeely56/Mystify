@@ -1,4 +1,4 @@
-use super::{picture::Picture, *};
+use super::{picture::Picture, recap::{self, Insight, InsightKind, PastWeekSummary, RankDelta}, *};
 use crate::menus::Menu;
 use crate::model::Page as AppPage;
 use std::{
@@ -7,20 +7,22 @@ use std::{
 };
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum Period {
+pub(super) enum Period {
     Today,
     #[default]
     Week,
+    PastWeek(i64),
     Month,
     Year(i64),
 }
 
 impl Period {
-    fn days(self, today: i64) -> std::ops::Range<i64> {
+    pub(super) fn days(self, today: i64) -> std::ops::Range<i64> {
         let (year, month, _) = civil_from_days(today);
         match self {
             Self::Today => today..today + 1,
             Self::Week => today - weekday(today)..today + 1,
+            Self::PastWeek(monday) => monday..monday + 7,
             Self::Month => days_from_civil(year, month, 1)..today + 1,
             Self::Year(y) => days_from_civil(y, 1, 1)..days_from_civil(y + 1, 1, 1),
         }
@@ -36,7 +38,7 @@ enum TimelineFilter {
 }
 
 // Monday = 0. The Unix epoch was a Thursday.
-fn weekday(day: i64) -> i64 {
+pub(super) fn weekday(day: i64) -> i64 {
     (day + 3).rem_euclid(7)
 }
 
@@ -55,7 +57,7 @@ fn day_heading(day: i64, today: i64) -> String {
     }
 }
 
-fn duration(ms: u64) -> String {
+pub(super) fn duration(ms: u64) -> String {
     if ms < 60_000 {
         format_ms(ms)
     } else {
@@ -64,14 +66,14 @@ fn duration(ms: u64) -> String {
 }
 
 #[derive(Clone, Debug)]
-struct RankedItem {
-    uri: String,
-    title: String,
-    subtitle: String,
-    art: String,
-    count: u64,
-    heard_ms: u64,
-    track: Option<Track>,
+pub(super) struct RankedItem {
+    pub uri: String,
+    pub title: String,
+    pub subtitle: String,
+    pub art: String,
+    pub count: u64,
+    pub heard_ms: u64,
+    pub track: Option<Track>,
 }
 
 struct HeapEntry(Reverse<u64>, String, RankedItem);
@@ -94,17 +96,23 @@ impl Ord for HeapEntry {
 }
 
 #[derive(Default)]
-struct Stats {
-    heard: u64,
-    plays: u64,
-    skips: u64,
-    unique_artists: usize,
-    unique_songs: usize,
-    days: BTreeMap<i64, u64>,
-    songs: Vec<RankedItem>,
-    artists: Vec<RankedItem>,
-    playlists: Vec<RankedItem>,
-    skipped: Vec<RankedItem>,
+pub(super) struct Stats {
+    pub heard: u64,
+    pub plays: u64,
+    pub skips: u64,
+    pub unique_artists: usize,
+    pub unique_songs: usize,
+    pub prev_heard: u64,
+    pub prev_plays: u64,
+    pub days: BTreeMap<i64, u64>,
+    pub songs: Vec<RankedItem>,
+    pub artists: Vec<RankedItem>,
+    pub playlists: Vec<RankedItem>,
+    pub skipped: Vec<RankedItem>,
+    pub song_deltas: HashMap<String, RankDelta>,
+    pub artist_deltas: HashMap<String, RankDelta>,
+    pub insights: Vec<Insight>,
+    pub past_weeks: Vec<PastWeekSummary>,
 }
 
 fn rank_items<K>(items: HashMap<K, RankedItem>) -> Vec<RankedItem> {
@@ -125,7 +133,7 @@ fn rank_items<K>(items: HashMap<K, RankedItem>) -> Vec<RankedItem> {
 }
 
 impl Stats {
-    fn build(log: &VecDeque<Play>, period: Period, today: i64) -> Self {
+    pub(super) fn build(log: &VecDeque<Play>, period: Period, today: i64) -> Self {
         let range = period.days(today);
         let mut stats = Self::default();
         let mut songs: HashMap<&str, RankedItem> = HashMap::new();
@@ -202,6 +210,15 @@ impl Stats {
         stats.artists = rank_items(artists);
         stats.playlists = rank_items(playlists);
         stats.skipped = rank_items(skipped);
+        let prev_range = recap::previous_range(period, today);
+        let (prev_heard, prev_plays, prev_songs, prev_artists) =
+            recap::previous_period_stats(log, &prev_range);
+        stats.prev_heard = prev_heard;
+        stats.prev_plays = prev_plays;
+        stats.song_deltas = recap::compute_rank_deltas(&stats.songs, &prev_songs);
+        stats.artist_deltas = recap::compute_rank_deltas(&stats.artists, &prev_artists);
+        stats.insights = recap::compute_insights(log, &range, &stats);
+        stats.past_weeks = recap::compute_past_weeks(log, today, 8);
         stats
     }
 
@@ -211,6 +228,10 @@ impl Stats {
         let (title, dates) = match period {
             Period::Today => (tr("Today").into(), date(today)),
             Period::Week => (tr("This week").into(), format!("{} – {}", date(first), date(last))),
+            Period::PastWeek(monday) => (
+                recap::format_week_range(monday, monday + 6),
+                tr("Weekly recap").into(),
+            ),
             Period::Month => (tr("This month").into(), format!("{} – {}", date(first), date(last))),
             Period::Year(y) => (y.to_string(), tr("Year recap").into()),
         };
@@ -482,11 +503,17 @@ impl Clone for Stats {
             skips: self.skips,
             unique_artists: self.unique_artists,
             unique_songs: self.unique_songs,
+            prev_heard: self.prev_heard,
+            prev_plays: self.prev_plays,
             days: self.days.clone(),
             songs: self.songs.clone(),
             artists: self.artists.clone(),
             playlists: self.playlists.clone(),
             skipped: self.skipped.clone(),
+            song_deltas: self.song_deltas.clone(),
+            artist_deltas: self.artist_deltas.clone(),
+            insights: self.insights.clone(),
+            past_weeks: self.past_weeks.clone(),
         }
     }
 }
@@ -649,6 +676,7 @@ impl Desk {
         glyph: Icon,
         kind: RankKind,
         entries: &[RankedItem],
+        deltas: Option<&HashMap<String, RankDelta>>,
         missing: &mut Vec<String>,
     ) {
         card_frame(ui, area, 16.);
@@ -685,9 +713,18 @@ impl Desk {
                 ui.painter().fill(row_rect, 10., tone(0.065 * h));
             }
             let rank_color = if i == 0 { accent_color() } else { muted_color() };
-            center(ui, sub(row_rect, 0., 0., 24., row_rect.height()), &(i + 1).to_string(), 13.5, Weight::Bold, rank_color);
+            let delta = deltas.and_then(|map| {
+                let key = if item.uri.is_empty() { item.title.as_str() } else { item.uri.as_str() };
+                map.get(key).copied()
+            });
+            if let Some(d) = delta.filter(|d| d.badge_text().is_some()) {
+                center(ui, sub(row_rect, 0., 5., 26., 18.), &(i + 1).to_string(), 13., Weight::Bold, rank_color);
+                draw_delta_badge(ui, sub(row_rect, 0., 25., 26., 16.), d);
+            } else {
+                center(ui, sub(row_rect, 0., 0., 26., row_rect.height()), &(i + 1).to_string(), 13.5, Weight::Bold, rank_color);
+            }
 
-            let art_rect = sub(row_rect, 28., (row_rect.height() - 40.) * 0.5, 40., 40.);
+            let art_rect = sub(row_rect, 30., (row_rect.height() - 40.) * 0.5, 40., 40.);
             let art = self.resolve_history_art(&item.uri, &item.art, ui.ctx.time, missing);
             self.cover(ui, art_rect, &art, round, fallback);
             if matches!(kind, RankKind::Song | RankKind::Skipped) && h > 0.01 {
@@ -695,7 +732,7 @@ impl Desk {
                 ui.painter().icon(art_rect.center(), 18., Icon::Play, WHITE.fade(h));
             }
 
-            let text_x = 78.;
+            let text_x = 80.;
             let count_w = 54.;
             let text_w = (row_rect.width() - text_x - count_w - 8.).max(20.);
             text(ui, sub(row_rect, text_x, 7., text_w, 20.), &item.title, 14., Weight::Semibold, text_color());
@@ -933,14 +970,264 @@ impl Desk {
         }
     }
 
+    fn render_spotlight_cards(
+        &mut self,
+        ui: &mut Ui,
+        stats: &Stats,
+        missing: &mut Vec<String>,
+    ) {
+        let w = ui.available_width();
+        let cols = if w >= 720. { 3 } else { 1 };
+        let card_h = 156.;
+        ui.space(4.);
+        for (i, a) in cells(ui, 3, cols, vec2(12., 12.), card_h) {
+            card_frame(ui, a, 16.);
+            let inner = a.shrink(CARD_PAD);
+            match i {
+                0 => {
+                    // Minutes listened + period-over-period delta.
+                    text(ui, sub(inner, 0., 0., inner.width(), 18.), tr("Minutes listened"), 12.5, Weight::Medium, muted_color());
+                    let mins = if stats.heard > 0 && stats.heard < 60_000 {
+                        format_ms(stats.heard)
+                    } else {
+                        format_count(stats.heard / 60_000)
+                    };
+                    text(ui, sub(inner, 0., 26., inner.width(), 44.), &mins, 36., Weight::Bold, text_color());
+                    if let Some((delta_text, positive)) = recap::format_percent_delta(stats.heard, stats.prev_heard) {
+                        let color = if positive { accent_color() } else { muted_color() };
+                        let bw = (ui.ctx.measure(&delta_text, 11.5, Weight::Semibold).x + 18.).min(inner.width());
+                        let pill = sub(inner, 0., 78., bw, 22.);
+                        ui.painter().fill(pill, Corner::Capsule, color.fade(0.16));
+                        center(ui, pill, &delta_text, 11.5, Weight::Semibold, color);
+                    }
+                    let foot = format!(
+                        "{} {} · {} {}",
+                        format_count(stats.plays),
+                        tr("plays"),
+                        format_count(stats.unique_artists as u64),
+                        tr("artists")
+                    );
+                    text(ui, sub(inner, 0., inner.height() - 18., inner.width(), 18.), &foot, 12., Weight::Regular, muted_color());
+                }
+                1 => {
+                    // Top artist spotlight.
+                    text(ui, sub(inner, 0., 0., inner.width(), 18.), tr("Top artist"), 12.5, Weight::Medium, muted_color());
+                    if let Some(artist) = stats.artists.first() {
+                        let interactive = artist.uri.starts_with("spotify:artist:");
+                        let (r, h) = if interactive {
+                            let label = format!("{} · {}", tr("Open"), artist.title);
+                            let (resp, hov) = hit(ui, ("stats-spot-artist", &artist.uri), a, &label);
+                            (Some(resp), hov)
+                        } else {
+                            (None, 0.)
+                        };
+                        if h > 0.01 {
+                            ui.painter().fill(a, 16., tone(0.055 * h));
+                        }
+                        let art_size = 76.;
+                        let art_rect = sub(inner, inner.width() - art_size, (inner.height() - art_size) * 0.5 + 8., art_size, art_size);
+                        let art = self.resolve_history_art(&artist.uri, &artist.art, ui.ctx.time, missing);
+                        self.cover(ui, art_rect, &art, true, Icon::User);
+
+                        let text_w = (inner.width() - art_size - 12.).max(40.);
+                        text(ui, sub(inner, 0., 26., text_w, 26.), &artist.title, 18., Weight::Bold, text_color());
+                        let meta = format!("{} {} · {}", format_count(artist.count), tr("plays"), duration(artist.heard_ms));
+                        text(ui, sub(inner, 0., 54., text_w, 18.), &meta, 12., Weight::Regular, muted_color());
+                        let key = if artist.uri.is_empty() { artist.title.as_str() } else { artist.uri.as_str() };
+                        if let Some(&d) = stats.artist_deltas.get(key) {
+                            draw_delta_pill(ui, sub(inner, 0., inner.height() - 24., text_w, 22.), d);
+                        }
+                        if r.is_some_and(|resp| resp.clicked()) {
+                            self.go(Route::item(&artist.uri));
+                        }
+                    } else {
+                        text(ui, sub(inner, 0., 44., inner.width(), 22.), tr("No plays yet"), 14., Weight::Medium, muted_color());
+                    }
+                }
+                _ => {
+                    // Top song spotlight.
+                    text(ui, sub(inner, 0., 0., inner.width(), 18.), tr("Top song"), 12.5, Weight::Medium, muted_color());
+                    if let Some(song) = stats.songs.first() {
+                        let interactive = song.track.is_some();
+                        let (r, h) = if interactive {
+                            let label = format!("{} · {}", tr("Play once"), song.title);
+                            let (resp, hov) = hit(ui, ("stats-spot-song", &song.uri), a, &label);
+                            (Some(resp), hov)
+                        } else {
+                            (None, 0.)
+                        };
+                        if h > 0.01 {
+                            ui.painter().fill(a, 16., tone(0.055 * h));
+                        }
+                        let art_size = 76.;
+                        let art_rect = sub(inner, inner.width() - art_size, (inner.height() - art_size) * 0.5 + 8., art_size, art_size);
+                        let art = self.resolve_history_art(&song.uri, &song.art, ui.ctx.time, missing);
+                        self.cover(ui, art_rect, &art, false, Icon::Music);
+                        if h > 0.01 {
+                            ui.painter().fill(art_rect, 8., Color::black(0.45 * h));
+                            ui.painter().icon(art_rect.center(), 22., Icon::Play, WHITE.fade(h));
+                        }
+
+                        let text_w = (inner.width() - art_size - 12.).max(40.);
+                        text(ui, sub(inner, 0., 26., text_w, 24.), &song.title, 17., Weight::Bold, text_color());
+                        let sub_line = if song.subtitle.is_empty() {
+                            format!("{} {}", format_count(song.count), tr("plays"))
+                        } else {
+                            format!("{} · {} {}", song.subtitle, format_count(song.count), tr("plays"))
+                        };
+                        text(ui, sub(inner, 0., 52., text_w, 18.), &sub_line, 12., Weight::Regular, muted_color());
+                        let key = if song.uri.is_empty() { song.title.as_str() } else { song.uri.as_str() };
+                        if let Some(&d) = stats.song_deltas.get(key) {
+                            draw_delta_pill(ui, sub(inner, 0., inner.height() - 24., text_w, 22.), d);
+                        }
+                        if let Some(t) = &song.track {
+                            let mut track = t.clone();
+                            if track.art.sources.is_empty() {
+                                track.art = art;
+                            }
+                            if let Some(resp) = &r {
+                                if resp.rect.intersects(&ui.clip) {
+                                    self.v.right_targets.push((resp.rect, Menu::track(track.clone(), None)));
+                                }
+                                if resp.clicked() {
+                                    self.play_once(ui.ctx, &track);
+                                } else if resp.secondary_clicked {
+                                    self.popup(ui.ctx, Menu::track(track, None));
+                                }
+                            }
+                        }
+                    } else {
+                        text(ui, sub(inner, 0., 44., inner.width(), 22.), tr("No plays yet"), 14., Weight::Medium, muted_color());
+                    }
+                }
+            }
+        }
+    }
+
+    fn render_insights_shelf(
+        &mut self,
+        ui: &mut Ui,
+        insights: &[Insight],
+        missing: &mut Vec<String>,
+    ) {
+        if insights.is_empty() {
+            return;
+        }
+        ui.space(8.);
+        let head = row(ui, 26.);
+        text(ui, head, tr("Insights"), 16.5, Weight::Bold, text_color());
+        ui.space(4.);
+        let w = ui.available_width();
+        let cols = if w >= 980. {
+            insights.len().min(4)
+        } else if w >= 480. {
+            2
+        } else {
+            1
+        };
+        for (i, a) in cells(ui, insights.len(), cols, vec2(10., 10.), 94.) {
+            let ins = &insights[i];
+            let tint = match ins.kind {
+                InsightKind::TopObsession => 0.10,
+                InsightKind::PeakHour => 0.07,
+                InsightKind::Streak => 0.08,
+                InsightKind::Variety => 0.06,
+            };
+            ui.painter().fill(a, 14., tone(0.03).lerp(accent_color(), tint));
+            ui.painter().stroke(a, 14., 1., accent_color().fade(0.20));
+            let inner = a.shrink(12.);
+            let has_art = !ins.art_uri.is_empty() || !ins.art_url.is_empty();
+            let text_x = if has_art {
+                let art_rect = sub(inner, 0., (inner.height() - 52.) * 0.5, 52., 52.);
+                let art = self.resolve_history_art(&ins.art_uri, &ins.art_url, ui.ctx.time, missing);
+                self.cover(ui, art_rect, &art, false, Icon::Music);
+                62.
+            } else {
+                let glyph = match ins.kind {
+                    InsightKind::TopObsession => Icon::Music,
+                    InsightKind::PeakHour => Icon::Clock,
+                    InsightKind::Streak => Icon::Calendar,
+                    InsightKind::Variety => Icon::Heart,
+                };
+                let badge = sub(inner, 0., (inner.height() - 36.) * 0.5, 36., 36.);
+                ui.painter().fill(badge, 10., accent_color().fade(0.16));
+                ui.painter().icon(badge.center(), 17., glyph, accent_color());
+                46.
+            };
+            let tw = (inner.width() - text_x).max(20.);
+            text(ui, sub(inner, text_x, 12., tw, 24.), &ins.headline, 16., Weight::Bold, text_color());
+            text(ui, sub(inner, text_x, 38., tw, 20.), &ins.detail, 12., Weight::Regular, muted_color());
+        }
+    }
+
+    fn render_past_weeks(
+        &mut self,
+        ui: &mut Ui,
+        weeks: &[PastWeekSummary],
+        active: Period,
+        missing: &mut Vec<String>,
+    ) -> Option<i64> {
+        if weeks.is_empty() {
+            return None;
+        }
+        let row_h = 62.;
+        let total_h = CARD_PAD * 2. + CARD_HEAD_H + weeks.len() as f32 * row_h;
+        let area = row(ui, total_h);
+        card_frame(ui, area, 16.);
+        let inner = area.shrink(CARD_PAD);
+        let head = sub(inner, 0., 0., inner.width(), 24.);
+        ui.painter().icon(vec2(head.left() + 10., head.center().y), 16., Icon::Clock, accent_color());
+        text(ui, sub(head, 28., 0., head.width() - 28., 24.), tr("Past weeks"), 15.5, Weight::Bold, text_color());
+
+        let mut picked = None;
+        for (i, week) in weeks.iter().enumerate() {
+            let r_rect = sub(inner, 0., CARD_HEAD_H + i as f32 * row_h, inner.width(), row_h - 6.);
+            let range_label = recap::format_week_range(week.monday, week.sunday);
+            let selected = active == Period::PastWeek(week.monday);
+            let label = format!("{} · {}", range_label, week.top_title);
+            let (r, h) = hit(ui, ("stats-past-week", week.monday), r_rect, &label);
+            if selected {
+                ui.painter().fill(r_rect, 10., accent_color().fade(0.14));
+                ui.painter().stroke(r_rect, 10., 1., accent_color().fade(0.35));
+            } else if h > 0.01 {
+                ui.painter().fill(r_rect, 10., tone(0.065 * h));
+            }
+            let art_rect = sub(r_rect, 8., (r_rect.height() - 42.) * 0.5, 42., 42.);
+            let art = self.resolve_history_art(&week.top_uri, &week.top_art, ui.ctx.time, missing);
+            self.cover(ui, art_rect, &art, false, Icon::Music);
+
+            let text_x = 60.;
+            let right_w = 110.;
+            let tw = (r_rect.width() - text_x - right_w - 28.).max(30.);
+            text(ui, sub(r_rect, text_x, 8., tw, 20.), &range_label, 14., Weight::Bold, text_color());
+            let sub_line = if week.top_title.is_empty() {
+                duration(week.heard_ms)
+            } else {
+                format!("{} · {}", week.top_title, duration(week.heard_ms))
+            };
+            text(ui, sub(r_rect, text_x, 29., tw, 18.), &sub_line, 12., Weight::Regular, muted_color());
+
+            let plays_text = format!("{} {}", format_count(week.plays), tr("plays"));
+            right(ui, sub(r_rect, r_rect.width() - right_w - 26., 0., right_w, r_rect.height()), &plays_text, 12.5, Weight::Semibold, muted_color());
+            ui.painter().icon(vec2(r_rect.right() - 14., r_rect.center().y), 14., Icon::ChevronRight, muted_color());
+
+            if r.clicked() {
+                picked = Some(week.monday);
+            }
+        }
+        picked
+    }
+
     fn render_recap(&mut self, ui: &mut Ui, missing: &mut Vec<String>) -> Option<(Picture, bool)> {
         let today = local_time().0;
+        let current_monday = today - weekday(today);
         let w = ui.available_width();
         let (stats, period) = {
             let log = &mut self.v.listening;
             let (y, _, _) = civil_from_days(today);
             let selected = match log.page.period {
                 Period::Year(_) => Period::Year(y),
+                Period::PastWeek(_) => Period::Week,
                 p => p,
             };
             let periods = [Period::Today, Period::Week, Period::Month, Period::Year(y)];
@@ -956,13 +1243,42 @@ impl Desk {
                     }
                 }
             });
-            let first = log.plays.front().map_or(y, |p| civil_from_days(p.day).0);
-            if let Period::Year(year) = log.page.period {
-                let change = arrows(ui, "recap-year", &format!("{year}"), year > first, year < y);
-                if change != 0 {
-                    log.page.period = Period::Year(year + change);
-                    log.page.calendar = Some(days_from_civil(year + change, 1, 1));
+            let first_day = log.plays.front().map_or(today, |p| p.day);
+            let first_year = civil_from_days(first_day).0;
+            let first_monday = first_day - weekday(first_day);
+            match log.page.period {
+                Period::Year(year) => {
+                    let change = arrows(ui, "recap-year", &format!("{year}"), year > first_year, year < y);
+                    if change != 0 {
+                        log.page.period = Period::Year(year + change);
+                        log.page.calendar = Some(days_from_civil(year + change, 1, 1));
+                    }
                 }
+                Period::Week => {
+                    let label = recap::format_week_range(current_monday, today);
+                    let change = arrows(ui, "recap-week", &label, current_monday > first_monday, false);
+                    if change < 0 {
+                        log.page.period = Period::PastWeek(current_monday - 7);
+                        log.page.calendar = Some(current_monday - 7);
+                    }
+                }
+                Period::PastWeek(monday) => {
+                    let label = recap::format_week_range(monday, monday + 6);
+                    let change = arrows(ui, "recap-week", &label, monday > first_monday, monday < current_monday);
+                    if change < 0 {
+                        log.page.period = Period::PastWeek(monday - 7);
+                        log.page.calendar = Some(monday - 7);
+                    } else if change > 0 {
+                        let next = monday + 7;
+                        log.page.period = if next >= current_monday {
+                            Period::Week
+                        } else {
+                            Period::PastWeek(next)
+                        };
+                        log.page.calendar = Some(next.min(today));
+                    }
+                }
+                _ => {}
             }
             if log.page.stats.as_ref().is_none_or(|(d, p, _)| *d != today || *p != log.page.period) {
                 let built = Arc::new(Stats::build(&log.plays, log.page.period, today));
@@ -972,30 +1288,15 @@ impl Desk {
             (stats, log.page.period)
         };
 
-        // KPI summary strip (4 cards).
-        let kpis = [
-            (Icon::Clock, tr("Listening time"), duration(stats.heard), true),
-            (Icon::Play, tr("Plays"), format_count(stats.plays), true),
-            (Icon::User, tr("Artists"), format_count(stats.unique_artists as u64), true),
-            (Icon::Forward, tr("Skips"), format_count(stats.skips), false),
-        ];
-        let kpi_cols = if w >= 620. { 4 } else { 2 };
-        ui.space(4.);
-        for (i, a) in cells(ui, 4, kpi_cols, vec2(10., 10.), 80.) {
-            card_frame(ui, a, 14.);
-            let (glyph, label, ref value, accent) = kpis[i];
-            let icon_color = if accent { accent_color() } else { muted_color() };
-            let lw = ui.ctx.measure(label, 12.5, Weight::Medium).x;
-            let row_w = lw + 18.;
-            let start_x = ((a.width() - row_w) * 0.5).max(8.);
-            ui.painter().icon(vec2(a.left() + start_x + 6., a.top() + 24.), 13.5, glyph, icon_color);
-            text(ui, sub(a, start_x + 18., 14., (a.width() - start_x - 22.).max(10.), 20.), label, 12.5, Weight::Medium, muted_color());
-            center(ui, sub(a, 6., 38., a.width() - 12., 32.), value, 21., Weight::Bold, text_color());
-        }
+        // Mobile-style Stats spotlight cards (Minutes + delta, Top artist, Top song).
+        self.render_spotlight_cards(ui, &stats, missing);
+
+        // Mobile-style Insights shelf.
+        self.render_insights_shelf(ui, &stats.insights, missing);
 
         let mut shared = None;
         if stats.plays > 0 {
-            ui.space(6.);
+            ui.space(8.);
             ui.horizontal(|ui| {
                 for (label, i, copy) in [(tr("Save as picture"), Icon::Photo, false), (tr("Copy picture"), Icon::Copy, true)] {
                     if action(ui, label, i, false) {
@@ -1007,13 +1308,13 @@ impl Desk {
         }
         para(ui, tr("Listening time includes skipped songs. Only plays without a skip count toward favorites."));
 
-        // Structured 2-column ranked cards with artwork pictures.
+        // Structured 2-column ranked cards with artwork pictures and rank deltas.
         let gap = 12.;
         let two_col = w >= 760.;
         let pair = |desk: &mut Self,
                     ui: &mut Ui,
-                    left: (&str, Icon, RankKind, &[RankedItem]),
-                    right: (&str, Icon, RankKind, &[RankedItem]),
+                    left: (&str, Icon, RankKind, &[RankedItem], Option<&HashMap<String, RankDelta>>),
+                    right: (&str, Icon, RankKind, &[RankedItem], Option<&HashMap<String, RankDelta>>),
                     missing: &mut Vec<String>| {
             let has_l = !left.3.is_empty();
             let has_r = !right.3.is_empty();
@@ -1024,20 +1325,20 @@ impl Desk {
                 let cw = (w - gap) * 0.5;
                 let h = card_height(left.3.len().max(right.3.len()));
                 let area = row(ui, h);
-                desk.render_ranked_card(ui, sub(area, 0., 0., cw, h), left.0, left.1, left.2, left.3, missing);
-                desk.render_ranked_card(ui, sub(area, cw + gap, 0., cw, h), right.0, right.1, right.2, right.3, missing);
+                desk.render_ranked_card(ui, sub(area, 0., 0., cw, h), left.0, left.1, left.2, left.3, left.4, missing);
+                desk.render_ranked_card(ui, sub(area, cw + gap, 0., cw, h), right.0, right.1, right.2, right.3, right.4, missing);
                 ui.space(6.);
             } else {
                 if has_l {
                     let h = card_height(left.3.len());
                     let area = row(ui, h);
-                    desk.render_ranked_card(ui, area, left.0, left.1, left.2, left.3, missing);
+                    desk.render_ranked_card(ui, area, left.0, left.1, left.2, left.3, left.4, missing);
                     ui.space(6.);
                 }
                 if has_r {
                     let h = card_height(right.3.len());
                     let area = row(ui, h);
-                    desk.render_ranked_card(ui, area, right.0, right.1, right.2, right.3, missing);
+                    desk.render_ranked_card(ui, area, right.0, right.1, right.2, right.3, right.4, missing);
                     ui.space(6.);
                 }
             }
@@ -1046,17 +1347,27 @@ impl Desk {
         pair(
             self,
             ui,
-            (tr("Top artists"), Icon::User, RankKind::Artist, &stats.artists),
-            (tr("Top songs"), Icon::Music, RankKind::Song, &stats.songs),
+            (tr("Top artists"), Icon::User, RankKind::Artist, &stats.artists, Some(&stats.artist_deltas)),
+            (tr("Top songs"), Icon::Music, RankKind::Song, &stats.songs, Some(&stats.song_deltas)),
             missing,
         );
         pair(
             self,
             ui,
-            (tr("Favorite playlists"), Icon::Heart, RankKind::Playlist, &stats.playlists),
-            (tr("Most skipped"), Icon::Forward, RankKind::Skipped, &stats.skipped),
+            (tr("Favorite playlists"), Icon::Heart, RankKind::Playlist, &stats.playlists, None),
+            (tr("Most skipped"), Icon::Forward, RankKind::Skipped, &stats.skipped, None),
             missing,
         );
+
+        // Past weeks navigable list.
+        if let Some(monday) = self.render_past_weeks(ui, &stats.past_weeks, period, missing) {
+            let page = &mut self.v.listening.page;
+            page.period = Period::PastWeek(monday);
+            page.calendar = Some(monday);
+        }
+        if !stats.past_weeks.is_empty() {
+            ui.space(6.);
+        }
 
         // Listening calendar card.
         let picked_day = calendar_card(ui, &stats, &mut self.v.listening.page.calendar, today);
@@ -1071,6 +1382,33 @@ impl Desk {
         }
         shared
     }
+}
+
+fn draw_delta_badge(ui: &mut Ui, a: Rect, delta: RankDelta) {
+    let Some(text_label) = delta.badge_text() else {
+        return;
+    };
+    let color = match delta {
+        RankDelta::Up(_) => Color::rgba(0.20, 0.82, 0.45, 1.0),
+        RankDelta::New => accent_color(),
+        RankDelta::Down(_) | RankDelta::Same => muted_color(),
+    };
+    center(ui, a, &text_label, 9.5, Weight::Bold, color);
+}
+
+fn draw_delta_pill(ui: &mut Ui, a: Rect, delta: RankDelta) {
+    let Some(text_label) = delta.badge_text() else {
+        return;
+    };
+    let color = match delta {
+        RankDelta::Up(_) => Color::rgba(0.20, 0.82, 0.45, 1.0),
+        RankDelta::New => accent_color(),
+        RankDelta::Down(_) | RankDelta::Same => muted_color(),
+    };
+    let bw = (ui.ctx.measure(&text_label, 11., Weight::Bold).x + 16.).min(a.width());
+    let pill = sub(a, 0., 0., bw, 20.);
+    ui.painter().fill(pill, Corner::Capsule, color.fade(0.16));
+    center(ui, pill, &text_label, 11., Weight::Bold, color);
 }
 
 fn calendar_card(ui: &mut Ui, stats: &Stats, month: &mut Option<i64>, today: i64) -> Option<i64> {
