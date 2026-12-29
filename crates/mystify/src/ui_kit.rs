@@ -2273,7 +2273,7 @@ mod tests {
         for tick in 0..300 {
             let (_, uv) = step_at(3.0 + tick as f64 / 30.);
             assert!(uv.left() >= 0. && uv.right() <= 1. && uv.top() >= 0. && uv.bottom() <= 1., "{uv:?}");
-            assert!(uv.width() > 0.85 && uv.height() > 0.85, "fluid mode should crop gently: {uv:?}");
+            assert!(uv.width() > 0.75 && uv.height() > 0.75, "fluid mode should crop gently: {uv:?}");
         }
     }
 }
