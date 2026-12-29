@@ -7,6 +7,7 @@ use std::collections::VecDeque;
 mod journal;
 mod page;
 pub mod picture;
+mod recap;
 #[cfg(test)]
 mod tests;
 
