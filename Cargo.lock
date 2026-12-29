@@ -2032,6 +2032,7 @@ dependencies = [
  "lewton",
  "libc",
  "pulseaudio",
+ "rusty_mp3",
  "serde",
  "symphonia",
 ]
@@ -2043,6 +2044,7 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "flate2",
+ "if-addrs",
  "md-5",
  "mdns-sd",
  "mystify-audio",
@@ -2056,6 +2058,7 @@ dependencies = [
  "security-framework",
  "serde",
  "serde_json",
+ "socket2",
  "tempfile",
  "tokio",
  "windows-sys 0.61.2",
@@ -3392,6 +3395,12 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty_mp3"
+version = "1.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad4bac13cf26ab36a6149efe2534f8e11c947b36334eb295cd6171127712d91"
 
 [[package]]
 name = "ryu"
