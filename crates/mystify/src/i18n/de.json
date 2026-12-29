@@ -1150,7 +1150,7 @@
  "160 kbps": "160 kbit/s",
  "30 days": "30 Tage",
  "320 kbps": "320 kbit/s",
- "60 fps": "60 FPS",
+ "60 fps": "30 FPS",
  "7 days": "7 Tage",
  "90 fps": "90 FPS",
  "96 kbps": "96 kbit/s",
@@ -1459,5 +1459,5 @@
   "Classic": "Klassisch",
   "Fluid": "Flie\u00dfend",
   "Subtle low-FPS drift and gentle color glow.": "Dezente Bewegung mit niedriger Bildrate und sanftem Farbleuchten.",
-  "Smooth 60 FPS fluid color orbs inspired by animated album art.": "Fl\u00fcssige 60-FPS-Farbwellen, inspiriert von animierten Albumcovern."
+  "Smooth 30 FPS fluid color orbs inspired by animated album art.": "Fl\u00fcssige 30-FPS-Farbwellen, inspiriert von animierten Albumcovern."
 }

@@ -1148,6 +1148,7 @@ impl Drift {
         self.shown = ctx.animate_bool(Id::new("background-drift"), motion != WallpaperMotion::Off, Tuning::SMOOTH);
         let target = Color::hex(color);
         if motion == WallpaperMotion::Playing && playback_motion(ctx) {
+            // Long gaps count as a short one, as after the mini player.
             let dt = self.last.replace(ctx.time).map_or(0., |last| (ctx.time - last).clamp(0., 0.1));
             self.elapsed += dt;
             self.color = Some(self.color.unwrap_or(target).lerp(target, 1. - (-dt as f32 * 2.5).exp()));
@@ -1157,8 +1158,8 @@ impl Drift {
                     ctx.request_repaint_after(Duration::from_secs_f64(1. / WALL_FPS));
                 }
                 BackgroundMotionStyle::Fluid => {
-                    self.phase = self.elapsed as f32;
-                    ctx.request_repaint_after(Duration::from_millis(16));
+                    self.phase = ((self.elapsed * 30.).floor() / 30.) as f32;
+                    ctx.request_repaint_after(Duration::from_secs_f64(1. / 30.));
                 }
             }
         } else {
@@ -1550,7 +1551,7 @@ impl Art {
         true
     }
     /// `light` is the brightest the picture may get behind text, from 0 to 255.
-        pub fn wallpaper(
+    pub fn wallpaper(
         &mut self,
         ctx: &mut Context,
         art: Option<&ImageSet>,
@@ -1560,6 +1561,7 @@ impl Art {
         motion: WallpaperMotion,
         style: BackgroundMotionStyle,
     ) {
+
         let id = art.and_then(|art| {
             urls(art).find_map(|u| {
                 self.images.get_mut(&*u).and_then(|e| {
@@ -2248,4 +2250,20 @@ mod tests {
         assert!(art.images.contains_key("visible"));
         assert!(!art.images.contains_key("stale"));
     }
+    
+    #[test]
+    fn fluid_background_steps_at_30_fps_and_crops_gently() {
+        let mut ctx = Context::new();
+        let mut drift = Drift::default();
+        drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
+        ctx.time += 0.02;
+        drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
+        assert_eq!(drift.phase, 0.0, "phase should stay quantized until one 30 FPS step elapses");
+        ctx.time += 0.02;
+        drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
+        assert!((drift.phase - (1.0 / 30.0)).abs() < 1e-5, "phase should advance in 1/30 s steps");
+        let uv = drift.crop();
+        assert!(uv.width() > 0.85 && uv.height() > 0.85, "fluid mode should crop gently");
+    }
+
 }

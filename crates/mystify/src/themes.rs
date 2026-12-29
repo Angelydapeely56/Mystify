@@ -349,7 +349,7 @@ impl Desk {
                 self.save()
             }
             settings::setting_hint(ui, tr("The colors of the playing song drift slowly while the window is in front. Uses more of the GPU."));
-                        if self.extra.moving_background {
+            if self.extra.moving_background {
                 let b = self.setting(ui, tr("Background motion"));
                 let labels = BackgroundMotionStyle::ALL.map(|(_, label)| tr(label));
                 let mut idx = BackgroundMotionStyle::ALL
@@ -370,11 +370,11 @@ impl Desk {
                     ui,
                     match self.extra.moving_background_style {
                         BackgroundMotionStyle::Classic => tr("Subtle low-FPS drift and gentle color glow."),
-                        BackgroundMotionStyle::Fluid => tr("Smooth 60 FPS fluid color orbs inspired by animated album art."),
+                        BackgroundMotionStyle::Fluid => tr("Smooth 30 FPS fluid color orbs inspired by animated album art."),
                     },
                 );
             }
-
+        }
         }
         if !css::spotify() && self.extra.graphics != Graphics::Off {
             let custom_glass = self.extra.glass_blur.is_some() || self.extra.glass_opacity.is_some();
