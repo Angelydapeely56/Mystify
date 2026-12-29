@@ -116,7 +116,7 @@ impl Selection {
         if uri.is_empty() {
             uri = from_gid(&t.gid)?;
         }
-        if !item(&uri) {
+        if !item(&uri) && !local_files::is_playable_local(&uri) {
             return None;
         }
         let paused = match text(&c["options"]["restore_paused"])
@@ -285,7 +285,21 @@ impl Selection {
                 }
             }
         }
-        if self.context == self.uri || !item(&self.uri) {
+        if !item(&self.uri) {
+            if let Some(file) = local_files::file_for_uri(&self.uri) {
+                let track = file.as_track();
+                return Some(PlayerCommand::Transfer {
+                    label: track.title.clone(),
+                    uri: track.uri.clone(),
+                    tracks: vec![track.clone()],
+                    index: 0,
+                    position_ms: self.position.min(track.duration_ms.saturating_sub(1)),
+                    paused: self.paused,
+                });
+            }
+            return None;
+        }
+        if self.context == self.uri {
             return None;
         }
         self.select(&jobs.fetch(&Route::item(&self.uri)).await.ok()?)
