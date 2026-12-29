@@ -1956,7 +1956,7 @@ mod tests {
         let mut crop = |time: f64| {
             ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
             ctx.input.focused = true;
-            drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0);
+            drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Classic);
             ctx.end_frame();
             drift.crop()
         };
@@ -1978,7 +1978,7 @@ mod tests {
         art.insert(&mut ctx, cover.sources[0].url.clone(), Ok(pixels()));
         let draw = |ctx: &mut Context, art: &mut Art, time, motion| {
             ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
-            art.wallpaper(ctx, Some(&cover), g, 0, 54., motion);
+            art.wallpaper(ctx, Some(&cover), g, 0, 54., motion, BackgroundMotionStyle::Classic);
             ctx.end_frame();
             ctx.repaint_deadline()
         };
@@ -2006,7 +2006,6 @@ mod tests {
         assert_eq!(draw(&mut ctx, &mut art, 60., Playing), Some(60.05));
         assert_eq!(art.drift.elapsed, elapsed);
     }
-
     #[test]
     fn album_motion_keeps_its_position_across_a_cover_change() {
         let (mut ctx, mut art) = (Context::new(), Art::default());
@@ -2016,7 +2015,7 @@ mod tests {
         let next = listed(&[("next", Some(300))]);
         let draw = |ctx: &mut Context, art: &mut Art, cover, time| {
             ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
-            art.wallpaper(ctx, Some(cover), g, 0, 54., WallpaperMotion::Playing);
+            art.wallpaper(ctx, Some(cover), g, 0, 54., WallpaperMotion::Playing, BackgroundMotionStyle::Classic);
             ctx.end_frame();
         };
         art.insert(&mut ctx, first.sources[0].url.clone(), Ok(pixels()));
