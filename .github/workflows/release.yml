@@ -69,9 +69,48 @@ jobs:
           path: dist/windows/
           if-no-files-found: error
 
+  windows-arm64:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          target: aarch64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - name: Add Windows ARM64 SDK components
+        shell: pwsh
+        run: |
+          # Ensure the ARM64 MSVC libraries and linker are available.
+          # The windows-latest runner includes the Windows 11 SDK; we target ARM64 via lld-link.
+          rustup target add aarch64-pc-windows-msvc
+      - name: Build (ARM64)
+        run: cargo build --locked --release --target aarch64-pc-windows-msvc -p mystify
+      - name: Package (ARM64)
+        shell: pwsh
+        run: |
+          $root = Split-Path $PSScriptRoot -Parent
+          $version = (Select-String '^version = "([^"]+)"' "$root/Cargo.toml").Matches[0].Groups[1].Value
+          $out = New-Item -ItemType Directory -Force -Path "$root/dist/windows-arm64"
+          $portable = Join-Path $out "Mystify-$version-Portable.exe"
+          $setup = Join-Path $out "Mystify-$version-Setup.exe"
+          Copy-Item "$root/target/aarch64-pc-windows-msvc/release/Mystify.exe" $portable -Force
+          Copy-Item $portable $setup -Force
+          [IO.File]::AppendAllText($setup, 'Mystify.Setup.v1', [Text.Encoding]::ASCII)
+          $sums = Get-Item $setup, $portable | ForEach-Object {
+            "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          }
+          [IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS.txt'), ($sums -join "`n") + "`n")
+          Get-ChildItem $out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-arm64
+          path: dist/windows-arm64/
+          if-no-files-found: error
+
   publish:
     if: github.event_name == 'workflow_dispatch'
-    needs: [check, windows]
+    needs: [check, windows, windows-arm64]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -80,13 +119,18 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: windows
-          path: files
+          path: files/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-arm64
+          path: files/windows-arm64
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
-          (cd files && sha256sum -c SHA256SUMS.txt)
+          (cd files/windows && sha256sum -c SHA256SUMS.txt)
+          (cd files/windows-arm64 && sha256sum -c SHA256SUMS.txt)
           tail -n +2 RELEASE_NOTES.md > notes.md
           # GitHub adds the list of merged pull requests and the link to all changes, once there is
           # an earlier release to compare with.
@@ -94,5 +138,5 @@ jobs:
           if [ -n "$(gh release list --limit 1)" ]; then
             changes=(--generate-notes)
           fi
-          gh release create "v$VERSION" files/* --target "$GITHUB_SHA" \
+          gh release create "v$VERSION" files/windows/* files/windows-arm64/* --target "$GITHUB_SHA" \
             --title "Mystify $VERSION" --notes-file notes.md "${changes[@]}"

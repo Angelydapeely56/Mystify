@@ -631,7 +631,7 @@ impl Jobs {
             }
         })
     }
-    /// `full` keeps up to 1280 pixels instead of [`COVER_PX`].
+    /// `full` keeps up to 1024 pixels instead of [`COVER_PX`].
     pub fn image(&self, url: String, avatar: bool, full: bool) {
         fn local_cover_bytes(url: &str) -> Option<Vec<u8>> {
             use std::path::Component;
@@ -664,8 +664,19 @@ impl Jobs {
         let j = self.clone();
         let flat = css::spotify() && !css::backdrop();
         tokio::spawn(async move {
-            let decode = move |data: Vec<u8>, store_url: Option<&str>| {
-                let img = image::load_from_memory(&data).ok()?;
+            /// Decode cover bytes, capping the longer side at `most` pixels so we never allocate
+            /// a full-resolution RGBA buffer for a large cover. Returns (width, height, rgba, avg, backdrop).
+            let decode = move |data: Vec<u8>, store_url: Option<&str>, most: u32| {
+                use std::io::Cursor;
+                let mut reader = image::ImageReader::new(Cursor::new(&data))
+                    .with_guessed_format()
+                    .ok()?;
+                // Reject absurdly large images before they allocate a full RGBA buffer.
+                let mut limits = image::Limits::default();
+                limits.max_alloc = Some(64 * 1024 * 1024);
+                reader.limits(limits);
+                let img = reader.decode().ok()?;
+                let (w, h) = (img.width(), img.height());
                 let (avg, backdrop) = if flat {
                     let avg = img.thumbnail_exact(1, 1).to_rgb8().get_pixel(0, 0).0;
                     (avg, vec![0; 4])
@@ -686,27 +697,28 @@ impl Jobs {
                     cover_cache::store(store_url, &data);
                 }
                 drop(data);
-                // Full-size previews and custom wallpapers stay crisp up to 1920 px.
-                // Avatars are drawn at 30-42 pt, so 256 px is already ~6x supersampled.
-                let most = if full {
-                    1920
-                } else if avatar {
-                    256
-                } else {
-                    COVER_PX
-                };
-                let img = if img.width().max(img.height()) > most {
-                    img.resize(most, most, image::imageops::FilterType::Triangle)
+                let img = if w.max(h) > most {
+                    img.thumbnail(most, most)
                 } else {
                     img
                 };
+                let (w, h) = (img.width(), img.height());
                 Some((
-                    img.width(),
-                    img.height(),
+                    w,
+                    h,
                     img.into_rgba8().into_raw(),
                     u32::from_be_bytes([0, avg[0], avg[1], avg[2]]),
                     backdrop,
                 ))
+            };
+            // Full-size previews and custom wallpapers stay crisp up to 1024 px.
+            // Avatars are drawn at 30-42 pt, so 256 px is already ~6x supersampled.
+            let most = if full {
+                1024
+            } else if avatar {
+                256
+            } else {
+                COVER_PX
             };
             let is_local_art = url.starts_with(local_files::LOCAL_ART_PREFIX)
                 || url.starts_with("mystify-cover:")
@@ -722,7 +734,7 @@ impl Jobs {
                 let disk_url = url.clone();
                 let local_result = tokio::task::spawn_blocking(move || {
                     let bytes = local_cover_bytes(&disk_url)?;
-                    decode(bytes, None)
+                    decode(bytes, None, most)
                 })
                 .await
                 .ok()
@@ -735,7 +747,7 @@ impl Jobs {
             // Load and decode a cached cover in a single blocking job to avoid an extra thread hop.
             let cached_result = tokio::task::spawn_blocking(move || {
                 let bytes = cover_cache::load(&disk_url)?;
-                Some(decode(bytes, None))
+                Some(decode(bytes, None, most))
             })
             .await
             .ok()
@@ -767,7 +779,7 @@ impl Jobs {
             let store_url = url.clone();
             let img = tokio::task::spawn_blocking(move || {
                 let data = data?;
-                decode(data, Some(&store_url))
+                decode(data, Some(&store_url), most)
             })
             .await
             .ok()

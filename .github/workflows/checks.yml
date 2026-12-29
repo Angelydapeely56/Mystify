@@ -25,6 +25,9 @@ jobs:
             os: windows-latest
           - name: Linux
             os: ubuntu-22.04
+          - name: Linux ARM64 (cross)
+            os: ubuntu-22.04
+            target: aarch64-unknown-linux-gnu
     steps:
       - uses: actions/checkout@v4
       - name: Linux libraries
@@ -34,28 +37,51 @@ jobs:
           sudo apt-get install -y --no-install-recommends build-essential pkg-config libasound2-dev libssl-dev
           # Vulkan on the CPU (lavapipe), so shaders and pipelines can be tried without a GPU.
           sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          target: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
+      - name: Install cross-compiler (Linux ARM64)
+        if: matrix.target != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-aarch64-linux-gnu
       - name: Test
+        if: matrix.target == ''
         run: cargo test --locked --no-fail-fast -p rust-glass -p mystify -p mystify-player -p mystify-audio -p mystify-core -p mystify-proto
+      # Cross-compiled targets cannot run their own tests or GUI draw tests on the host.
+      - name: Check (ARM64 cross-compile)
+        if: matrix.target != ''
+        run: cargo check --locked --no-fail-fast --target ${{ matrix.target }} -p rust-glass -p mystify -p mystify-player -p mystify-audio -p mystify-core -p mystify-proto
       # WGSL is only compiled when the program starts, so draw once on a software adapter: WARP
       # on Windows, lavapipe on Linux.
       - name: Draw on a software adapter
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.target == '' }}
         run: cargo test --locked --no-fail-fast -p rust-glass -p mystify -p mystify-player -p mystify-audio -p mystify-core -p mystify-proto --tests see_through_glass -- --ignored --nocapture
       - name: Build
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.target == '' }}
         run: cargo build --locked --release -p mystify
+      - name: Build (ARM64 cross-compile)
+        if: ${{ !cancelled() && matrix.target != '' }}
+        run: cargo build --locked --release --target ${{ matrix.target }} -p mystify
       - name: Pack for trying it out
-        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.target == '' }}
         run: |
           mkdir pack
           cp target/release/Mystify packaging/linux/mystify.desktop packaging/linux/INSTALL.txt pack/
           cp assets/logo-256.png pack/mystify.png
           tar -czf mystify-linux.tar.gz -C pack Mystify mystify.desktop mystify.png INSTALL.txt
+      - name: Pack for trying it out (ARM64)
+        if: ${{ !cancelled() && runner.os == 'Linux' && matrix.target != '' }}
+        run: |
+          mkdir pack
+          cp target/${{ matrix.target }}/release/Mystify packaging/linux/mystify.desktop packaging/linux/INSTALL.txt pack/
+          cp assets/logo-256.png pack/mystify.png
+          tar -czf mystify-linux-arm64.tar.gz -C pack Mystify mystify.desktop mystify.png INSTALL.txt
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() && runner.os == 'Linux' }}
         with:
-          name: mystify-linux
-          path: mystify-linux.tar.gz
+          name: ${{ matrix.target != '' && 'mystify-linux-arm64' || 'mystify-linux' }}
+          path: ${{ matrix.target != '' && 'mystify-linux-arm64.tar.gz' || 'mystify-linux.tar.gz' }}
           if-no-files-found: error

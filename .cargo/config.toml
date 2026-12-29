@@ -1,0 +1,25 @@
+[target.aarch64-pc-windows-msvc]
+linker = "lld-link.exe"
+# Windows on ARM64: uses the same MSVC linker as x86_64, via LLVM's lld-link.
+# Requires: rustup target add aarch64-pc-windows-msvc
+# And: Visual Studio Build Tools with the ARM64 component, or the Windows 11 SDK.
+
+[target.aarch64-apple-darwin]
+linker = "clang"
+# macOS on Apple Silicon (ARM64).
+# Requires: rustup target add aarch64-apple-darwin
+# And: Xcode Command Line Tools.
+
+[target.aarch64-unknown-linux-gnu]
+linker = "aarch64-linux-gnu-gcc"
+# Linux on ARM64 (e.g. Raspberry Pi, AWS Graviton).
+# Requires: rustup target add aarch64-unknown-linux-gnu
+# And: aarch64-linux-gnu-gcc cross-compiler (e.g. gcc-aarch64-linux-gnu on Ubuntu).
+
+[target.x86_64-pc-windows-msvc]
+# Native Windows x86_64 build (current default).
+linker = "link.exe"
+
+[build]
+# Use the rust-glass vendor directory for the wgpu-based UI framework.
+# No additional build flags needed for ARM64 — the codebase is fully portable Rust.

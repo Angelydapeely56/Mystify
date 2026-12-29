@@ -1107,12 +1107,12 @@ struct ImageEntry {
 }
 // Base RGBA surfaces, before GPU mipmaps, which add a third. Keep the memory
 // cache compact; older covers reload quickly from the on-disk cover cache.
-const ART_BUDGET: usize = 24 * 1024 * 1024;
-const MAX_ART_IMAGES: usize = 40;
-const MAX_PENDING_ART: usize = 32;
+const ART_BUDGET: usize = 16 * 1024 * 1024;
+const MAX_ART_IMAGES: usize = 24;
+const MAX_PENDING_ART: usize = 16;
 /// Covers are kept no larger than this until one is shown larger. A power of two, because older
 /// GPUs round textures with mipmaps up to one: 640 pixels take as much memory as 1024.
-pub const COVER_PX: u32 = 512;
+pub const COVER_PX: u32 = 256;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum WallpaperMotion {

@@ -158,6 +158,21 @@ cargo build --locked --release -p mystify
 
 Cargo outputs the binary to `target/release/Mystify.exe`.
 
+### Windows on ARM64
+
+Builds for **Windows on ARM64** (Snapdragon, Copilot+ PCs, etc.) use the same Rust sources
+with no changes — the codebase has no x86_64-specific intrinsics or assembly.
+
+Install the **Visual Studio C++ Build Tools** (with the ARM64 component) and the **Windows 11 SDK**,
+then add the ARM64 target and build:
+
+```bash
+rustup target add aarch64-pc-windows-msvc
+cargo build --locked --release --target aarch64-pc-windows-msvc -p mystify
+```
+
+Cargo outputs the binary to `target/aarch64-pc-windows-msvc/release/Mystify.exe`.
+
 ### Linux & macOS (experimental source builds)
 
 > [!NOTE]
