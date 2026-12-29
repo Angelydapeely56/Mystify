@@ -178,7 +178,7 @@ impl Extras {
         } else if self.lighter_animations() {
             Duration::from_millis(50)
         } else {
-            Duration::from_micros(16_666)
+            Duration::from_micros(33_333)
         }
     }
 }
@@ -256,9 +256,9 @@ mod tests {
     fn preset_timing_and_energy_saver_override() {
         let mut prefs = Extras::default();
         for (graphics, eco, lighter, micros, limit) in [
-            (Graphics::Maximum, false, false, 16_666, FpsLimit::Adaptive),
+            (Graphics::Maximum, false, false, 33_333, FpsLimit::Adaptive),
             (Graphics::Medium, false, true, 50_000, FpsLimit::Fps60),
-            (Graphics::Off, false, false, 16_666, FpsLimit::Adaptive),
+            (Graphics::Off, false, false, 33_333, FpsLimit::Fps60),
             (Graphics::Maximum, true, true, 100_000, FpsLimit::Adaptive),
             (Graphics::Medium, true, true, 100_000, FpsLimit::Fps60),
         ] {
