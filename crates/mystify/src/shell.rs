@@ -408,6 +408,7 @@ impl Desk {
             hint.or(color).unwrap_or(0x9a60ac),
             self.look.light,
             motion,
+            self.extra.moving_background_style,
         );
     }
     pub fn shell(&mut self, ctx: &mut Context, g: ImageId) {

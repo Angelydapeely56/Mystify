@@ -2,6 +2,7 @@
 //! listener's own `custom.css` goes on top of them. [`files`] has the themes that listeners make.
 use super::*;
 use css::{Base, CustomTheme};
+use crate::model::BackgroundMotionStyle;
 
 mod editor;
 pub mod files;
@@ -348,6 +349,32 @@ impl Desk {
                 self.save()
             }
             settings::setting_hint(ui, tr("The colors of the playing song drift slowly while the window is in front. Uses more of the GPU."));
+                        if self.extra.moving_background {
+                let b = self.setting(ui, tr("Background motion"));
+                let labels = BackgroundMotionStyle::ALL.map(|(_, label)| tr(label));
+                let mut idx = BackgroundMotionStyle::ALL
+                    .iter()
+                    .position(|(s, _)| *s == self.extra.moving_background_style)
+                    .unwrap_or(0);
+                if ui
+                    .in_rect("moving-background-style", b, |ui| {
+                        ui.add(Segmented::new(&mut idx, &labels).width(b.width()))
+                    })
+                    .changed()
+                {
+                    self.extra.moving_background_style = BackgroundMotionStyle::ALL[idx].0;
+                    self.save();
+                    ui.ctx.request_repaint();
+                }
+                settings::setting_hint(
+                    ui,
+                    match self.extra.moving_background_style {
+                        BackgroundMotionStyle::Classic => tr("Subtle low-FPS drift and gentle color glow."),
+                        BackgroundMotionStyle::Fluid => tr("Smooth 60 FPS fluid color orbs inspired by animated album art."),
+                    },
+                );
+            }
+
         }
         if !css::spotify() && self.extra.graphics != Graphics::Off {
             let custom_glass = self.extra.glass_blur.is_some() || self.extra.glass_opacity.is_some();
