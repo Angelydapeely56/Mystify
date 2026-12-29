@@ -2260,20 +2260,19 @@ mod tests {
             ctx.input.focused = true;
             drift.step(&mut ctx, WallpaperMotion::Playing, 0x4080c0, BackgroundMotionStyle::Fluid);
             ctx.end_frame();
-            drift.crop()
+            (drift.phase, drift.crop())
         };
-        step_at(1.0);
-        let first_phase = drift.phase;
-        let same_step = step_at(1.01);
-        assert_eq!(drift.phase, first_phase, "phase should stay quantized within a 1/30 s step");
-        assert_eq!(same_step, drift.crop());
-        let next_step = step_at(1.04);
-        assert!(drift.phase > first_phase, "phase should advance after 1/30 s");
-        assert_ne!(same_step, next_step);
+        let (first_phase, _) = step_at(1.0);
+        let (same_phase, same_crop) = step_at(1.01);
+        assert_eq!(same_phase, first_phase, "phase should stay quantized within a 1/30 s step");
+        let (next_phase, next_crop) = step_at(1.04);
+        assert!(next_phase > first_phase, "phase should advance after 1/30 s");
+        assert_ne!(same_crop, next_crop);
         for tick in 0..300 {
-            let uv = step_at(2.0 + tick as f64 / 30.);
+            let (_, uv) = step_at(2.0 + tick as f64 / 30.);
             assert!(uv.left() >= 0. && uv.right() <= 1. && uv.top() >= 0. && uv.bottom() <= 1., "{uv:?}");
             assert!(uv.width() > 0.85 && uv.height() > 0.85, "fluid mode should crop gently: {uv:?}");
         }
     }
 }
+
