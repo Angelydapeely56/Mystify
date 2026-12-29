@@ -375,7 +375,6 @@ impl Desk {
                 );
             }
         }
-        }
         if !css::spotify() && self.extra.graphics != Graphics::Off {
             let custom_glass = self.extra.glass_blur.is_some() || self.extra.glass_opacity.is_some();
             let mut blur = self.extra.glass_blur.unwrap_or(ui.ctx.theme.thick.blur).clamp(0., 64.);
