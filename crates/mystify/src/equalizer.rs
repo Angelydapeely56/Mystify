@@ -235,6 +235,7 @@ impl Extras {
         let mut cfg = self.profile().curve.config(self.eq_enabled);
         cfg.effect = EqEffect::from_index(self.eq_effect as usize);
         cfg.pitch_semitones = self.pitch_semitones_sanitized();
+        cfg.pitch_current_only = self.pitch_current_only;
         cfg
     }
     pub fn pitch_semitones_sanitized(&self) -> f32 {

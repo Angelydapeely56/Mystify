@@ -449,10 +449,10 @@ impl<T> Default for Load<T> {
 
 pub fn parse_hex_color(s: &str) -> Option<u32> {
     let s = s.trim().trim_start_matches('#');
-    if s.len() >= 6 {
-        u32::from_str_radix(&s[..6], 16).ok()
-    } else if s.len() == 3 {
-        let mut out = String::new();
+    if let Some(hex) = s.get(..6) {
+        u32::from_str_radix(hex, 16).ok()
+    } else if s.len() == 3 && s.is_ascii() {
+        let mut out = String::with_capacity(6);
         for ch in s.chars() {
             out.push(ch);
             out.push(ch);
@@ -5221,5 +5221,15 @@ mod tests {
         assert_eq!(page.tracks[2].album.as_ref().map(|a| a.name.as_str()), Some("Geogaddi"));
         assert_eq!(page.tracks[2].duration_ms, 150_000);
         assert_eq!(page.tracks[2].added_at, "2026-01-03T00:00:00Z");
+    }
+
+    #[test]
+    fn parse_hex_color_handles_multibyte_utf8_without_panicking() {
+        assert_eq!(parse_hex_color("#12345”"), None);
+        assert_eq!(parse_hex_color("#”1234"), None);
+        assert_eq!(parse_hex_color("#€"), None);
+        assert_eq!(parse_hex_color("#ff00aa”"), Some(0xff00aa));
+        assert_eq!(parse_hex_color("#abc"), Some(0xaabbcc));
+        assert_eq!(parse_hex_color("#1a2b3c"), Some(0x1a2b3c));
     }
 }

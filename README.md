@@ -13,7 +13,7 @@
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-096) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-098) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
 
 </div>
 
@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.7-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.8-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -117,11 +117,11 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.9.7
+## What's New in 0.9.8
 
-- **Major Desktop Glass & Liquid Glass GPU cuts:** DXGI dirty-rect and move-rect filtering skips Windows desktop captures whenever updates happen outside Mystify's window, removes expensive dispersion/light-spill from the full-window desktop glass sheet, and cuts **Maximum** glass shader fetches by 8x–12x in blurred interiors and rainbow rims.
-- **Overhauled crash reports & live debug logs:** Added a Windows native fatal exception handler (`SetUnhandledExceptionFilter`), `wgpu` GPU error/device-lost capture, global `log` capture, continuous rotating `logs/session.log` files, automatic cleanup of old corrupted crash logs, and a **Performance Profile** section with rolling rendered FPS, redraw drivers, desktop capture counts, and settings/audio/window transition history.
-- **Track Radio seed retention:** Preserves an owned snapshot of the selected track when starting **Go to track radio** from Home cards or queues so the chosen track plays first even if metadata fetching fails.
+- **Bluetooth & audio output controls:** Connecting a new Bluetooth/audio device no longer causes a false disconnect pause, and new **Automatically switch to new audio output** and **Pause when the audio output disconnects** toggles (in **Settings → Audio** and the **Audio output** panel) let you control switching and disconnect behavior independently.
+- **Instant shuffle-style queue updates:** Switching between **Random**, **Balanced**, **Fresh**, and **Smart shuffle** now updates the upcoming queue right away without restarting the current song.
+- **Pitch & Key Shifter, stability & full translations:** Fixed “Current song” pitch resets on next/repeat while preserving restored tracks and output reopens, fixed a `parse_hex_color` UTF-8 panic and Windows MMCSS handle leak, deferred slider drag saves until release, and completed 309 missing translations across all 12 languages.
 
 Read [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full version history.
 

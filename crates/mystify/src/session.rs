@@ -1986,6 +1986,11 @@ impl Desk {
         }
     }
     pub fn tick(&mut self, ctx: &mut Context) {
+        if !self.player.has_waker() {
+            if let Some(waker) = ctx.waker() {
+                self.player.set_waker(move || waker.wake());
+            }
+        }
         self.set_net_paused(false);
         #[cfg(windows)]
         setup::handoff(ctx, &mut self.setup_child);

@@ -67,6 +67,8 @@ pub struct EqConfig {
     pub effect: EqEffect,
     /// Real-time pitch shift in semitones (-12.0..=+12.0). Runs independently of EQ bands; 0.0 is bit-transparent bypass.
     pub pitch_semitones: f32,
+    /// When true, pitch shift resets back to 0 on the next track transition.
+    pub pitch_current_only: bool,
 }
 
 fn finite(v: f32) -> f32 {
@@ -188,6 +190,20 @@ impl EqShared {
     }
     pub fn preamp_db(&self) -> f32 {
         self.settings.lock().unwrap_or_else(|e| e.into_inner()).1
+    }
+    pub fn pitch_semitones(&self) -> f32 {
+        self.settings.lock().unwrap_or_else(|e| e.into_inner()).0.pitch_semitones
+    }
+    /// Resets pitch shift to 0 when `pitch_current_only` is active. Returns true if changed.
+    pub fn reset_pitch_if_current_only(&self) -> bool {
+        let mut guard = self.settings.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.0.pitch_current_only && guard.0.pitch_semitones.abs() >= 0.001 {
+            guard.0.pitch_semitones = 0.0;
+            self.version.fetch_add(1, Ordering::Release);
+            true
+        } else {
+            false
+        }
     }
     /// Brings every song to this loudness in LUFS. `None` plays them as they are.
     pub fn set_level(&self, lufs: Option<f32>) {
@@ -1052,6 +1068,7 @@ mod tests {
                     preamp: Some(6.),
                     effect: EqEffect::None,
                     pitch_semitones: 0.,
+                    pitch_current_only: false,
                 });
             }
             if n == 30000 {
