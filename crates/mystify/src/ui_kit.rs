@@ -2262,14 +2262,16 @@ mod tests {
             ctx.end_frame();
             (drift.phase, drift.crop())
         };
-        let (first_phase, _) = step_at(1.0);
-        let (same_phase, same_crop) = step_at(1.01);
+        (0..60).for_each(|n| { step_at(n as f64 / 30.); });
+        let (first_phase, same_crop) = step_at(2.01);
+        let (same_phase, still_crop) = step_at(2.02);
         assert_eq!(same_phase, first_phase, "phase should stay quantized within a 1/30 s step");
-        let (next_phase, next_crop) = step_at(1.04);
+        assert_eq!(same_crop, still_crop);
+        let (next_phase, next_crop) = step_at(2.05);
         assert!(next_phase > first_phase, "phase should advance after 1/30 s");
-        assert_ne!(same_crop, next_crop);
+        assert_ne!(still_crop, next_crop);
         for tick in 0..300 {
-            let (_, uv) = step_at(2.0 + tick as f64 / 30.);
+            let (_, uv) = step_at(3.0 + tick as f64 / 30.);
             assert!(uv.left() >= 0. && uv.right() <= 1. && uv.top() >= 0. && uv.bottom() <= 1., "{uv:?}");
             assert!(uv.width() > 0.85 && uv.height() > 0.85, "fluid mode should crop gently: {uv:?}");
         }
