@@ -17,9 +17,10 @@
   - Fixes Samsung D-series TV track handoffs, automatic queue advance, multi-interface LAN discovery, and device availability when Spotify Connect is off or offline.
 - **Local files in Windows media controls, Spotify Connect & Liked Songs:**
   - Fixed local file cover art in Windows SMTC / Fluent Flyouts, resolved remote `spotify:local:` metadata instead of showing `"Loading track…"`, fixed the Liked Songs heart toggle for local tracks, allowed Connect transfer of local files into Mystify, and added a clear notice when attempting to transfer a local file to another device.
-- **Spotify Connect Liked Songs & Track Radio fixes:**
+- **Spotify Connect Liked Songs, Track Radio & Unfocused Lyrics fixes:**
   - Fixed Spotify Connect Liked Songs track selection (decoding `playlist/v2` `itemId` UIDs), added cache-first lookup for instant mobile taps in large Liked Songs libraries, and improved cold-start transfer.
   - Fixed **Go to track radio** so the selected song plays first before advancing into recommended radio tracks.
+  - Fixed synced lyrics desyncing and stuttering at 1 fps whenever another window had focus (and added next-line wakeups for Mini Player lyrics while unfocused).
 
 ## Downloads
 
