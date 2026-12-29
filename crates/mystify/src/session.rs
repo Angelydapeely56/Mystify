@@ -1431,6 +1431,19 @@ impl Desk {
         if from.is_empty() || to.is_empty() || from == to {
             return;
         }
+        if from == self.v.connect.local_id
+            && self
+                .local
+                .now_playing
+                .as_ref()
+                .is_some_and(|t| local_files::is_local_uri(&t.uri))
+        {
+            ctx.toast(
+                Some(Icon::Info),
+                tr("Local files can only play on this computer."),
+            );
+            return;
+        }
         let paused = if from == self.v.connect.local_id {
             self.local.paused || !self.local.is_playing()
         } else {

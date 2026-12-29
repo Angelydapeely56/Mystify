@@ -199,6 +199,13 @@ impl Desk {
         if self.audio.now_playing.as_ref().map(|t| &t.uri)
             != next.now_playing.as_ref().map(|t| &t.uri)
         {
+            if self.audio.now_playing.is_some()
+                && self.extra.pitch_current_only
+                && self.extra.pitch_semitones.abs() >= 0.01
+            {
+                self.extra.pitch_semitones = 0.;
+                self.player.equalizer().configure(self.extra.eq_config());
+            }
             let sign = if self.v.stage.requested < 0 { -1. } else { 1. };
             self.v.stage.requested = 0;
             self.v.bar_old = self.audio.now_playing.clone();

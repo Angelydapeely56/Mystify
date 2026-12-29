@@ -533,6 +533,16 @@ impl Desk {
                 if this.fold(ui, "equalizer", tr("Equalizer"), if this.extra.eq_enabled { tr("On") } else { tr("Off") }) {
                     this.fold_body(ui, |this, ui| this.equalizer(ui));
                 }
+                let pitch_st = this.extra.pitch_semitones_sanitized();
+                let pitch_status = if pitch_st.abs() >= 0.05 {
+                    let s = format!("{pitch_st:+.1}").replace('-', "−");
+                    format!("{} st", s.trim_end_matches(".0"))
+                } else {
+                    tr("Off").into()
+                };
+                if this.fold(ui, "pitch-shifter", tr("Pitch & Key Shifter"), &pitch_status) {
+                    this.fold_body(ui, |this, ui| this.pitch_shifter(ui));
+                }
             },
         );
     }

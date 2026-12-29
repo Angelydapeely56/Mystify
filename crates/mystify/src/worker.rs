@@ -802,7 +802,38 @@ impl Jobs {
     pub fn radio(&self, label: String, context: String, seed: String, request: u64) {
         let j = self.clone();
         tokio::spawn(async move {
-            let result = j.similar(&context, seed).await.map_err(|_| tr("Couldn't start radio. Try again."));
+            let result = async {
+                let mut tracks = j.similar(&context, seed.clone()).await?;
+                if context.starts_with("spotify:track:") {
+                    let seed_uri = if seed.is_empty() {
+                        context.as_str()
+                    } else {
+                        seed.as_str()
+                    };
+                    if let Some(pos) = tracks.iter().position(|t| t.uri == seed_uri) {
+                        if pos > 0 {
+                            let first = tracks.remove(pos);
+                            tracks.insert(0, first);
+                        }
+                    } else if let Some(first) = j.tracks_of(&[seed_uri.to_owned()]).await.into_iter().next() {
+                        tracks.insert(0, first);
+                    }
+                    // Keep only the leading copy of the seed track.
+                    let mut seen_seed = false;
+                    tracks.retain(|t| {
+                        if t.uri == seed_uri {
+                            let keep = !seen_seed;
+                            seen_seed = true;
+                            keep
+                        } else {
+                            true
+                        }
+                    });
+                }
+                Ok::<_, SpotifyError>(tracks)
+            }
+            .await
+            .map_err(|_| tr("Couldn't start radio. Try again."));
             j.send(Event::Radio(label, context, request, result));
         });
     }

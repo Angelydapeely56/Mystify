@@ -1123,6 +1123,15 @@ pub struct Extras {
     pub eq_saved: Vec<(String, equalizer::Curve)>,
     pub eq_devices: HashMap<String, equalizer::Profile>,
     pub eq_name: Option<String>,
+    /// Real-time pitch shift in semitones (-12.0..=+12.0).
+    #[serde(default)]
+    pub pitch_semitones: f32,
+    /// Show Minor (A) Camelot keys instead of Major (B) on the pitch piano UI.
+    #[serde(default)]
+    pub pitch_minor: bool,
+    /// When true, reset pitch shift back to 0 when the playing song changes.
+    #[serde(default)]
+    pub pitch_current_only: bool,
     #[serde(default)]
     pub playlist_sort: HashMap<String, PlaylistSortSetting>,
     #[serde(default)]

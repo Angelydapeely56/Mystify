@@ -482,6 +482,27 @@ impl Desk {
         }
         match result {
             Ok(mut tracks) => {
+                if context.starts_with("spotify:track:")
+                    && tracks.first().is_none_or(|t| t.uri != context)
+                {
+                    let seed = self
+                        .audio
+                        .now_playing
+                        .as_ref()
+                        .filter(|t| t.uri == context)
+                        .cloned()
+                        .or_else(|| {
+                            self.pages.values().find_map(|p| {
+                                p.playback().and_then(|(_, _, list)| {
+                                    list.iter().find(|t| t.uri == context).cloned()
+                                })
+                            })
+                        });
+                    if let Some(seed) = seed {
+                        tracks.retain(|t| t.uri != context);
+                        tracks.insert(0, seed);
+                    }
+                }
                 tracks.retain(|t| !self.track_blocked(t));
                 if tracks.is_empty() {
                     ctx.toast(Some(Icon::Warning), tr("No playable tracks for this radio."));
