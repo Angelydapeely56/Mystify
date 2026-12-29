@@ -1454,5 +1454,10 @@
  "queued": "en file",
  "skips": "passés",
  "{count} duplicate": "{count} doublon",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+  "Background motion": "Mouvement de l'arri\u00e8re-plan",
+  "Classic": "Classique",
+  "Fluid": "Fluide",
+  "Subtle low-FPS drift and gentle color glow.": "D\u00e9rive subtile \u00e0 faible IPS et douce lueur color\u00e9e.",
+  "Smooth 60 FPS fluid color orbs inspired by animated album art.": "Orbes de couleur fluides \u00e0 60 IPS inspir\u00e9s des pochettes anim\u00e9es."
 }

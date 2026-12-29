@@ -1454,5 +1454,10 @@
  "queued": "eingereiht",
  "skips": "übersprungen",
  "{count} duplicate": "{count} Duplikat",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+  "Background motion": "Hintergrundbewegung",
+  "Classic": "Klassisch",
+  "Fluid": "Flie\u00dfend",
+  "Subtle low-FPS drift and gentle color glow.": "Dezente Bewegung mit niedriger Bildrate und sanftem Farbleuchten.",
+  "Smooth 60 FPS fluid color orbs inspired by animated album art.": "Fl\u00fcssige 60-FPS-Farbwellen, inspiriert von animierten Albumcovern."
 }

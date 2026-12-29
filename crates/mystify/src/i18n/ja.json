@@ -1454,5 +1454,10 @@
  "queued": "キュー済み",
  "skips": "回スキップ",
  "{count} duplicate": "重複 {count}件",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+  "Background motion": "\u80cc\u666f\u306e\u30e2\u30fc\u30b7\u30e7\u09f3",
+  "Classic": "\u30af\u30e9\u30b7\u30c3\u30af",
+  "Fluid": "\u30d5\u30eb\u30fc\u30c9",
+  "Subtle low-FPS drift and gentle color glow.": "\u4f4eFPS\u306e\u63a7\u3048\u3081\u306a\u52d5\u304d\u3068\u7a4f\u3084\u304b\u306a\u8272\u306e\u8f1d\u304d\u3002",
+  "Smooth 60 FPS fluid color orbs inspired by animated album art.": "\u30a2\u30cb\u30e1\u30fc\u30b7\u30e7\u30f3\u30ab\u30d0\u30fc\u30a2\u30fc\u30c8\u306b\u7740\u60f3\u3092\u5f97\u305f\u6ed1\u3089\u304b\u306a60FPS\u306e\u8272\u5f69\u30e2\u30fc\u30b7\u30e7\u30f3\u3002"
 }
