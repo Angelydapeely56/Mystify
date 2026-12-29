@@ -90,6 +90,17 @@ pub enum Event {
     Friends(Result<Vec<mystify_core::friends::FriendActivity>, String>),
     /// Spotify reachability changed (`true` = online, `false` = offline).
     Connectivity(bool),
+    /// Native Spotify Jam state updates and command results.
+    JamPush(mystify_core::jam::JamUpdate),
+    JamCurrent(Result<Option<mystify_core::jam::JamSession>, String>),
+    JamStarted(Result<(mystify_core::jam::JamSession, Option<String>), (bool, String)>),
+    JamPreview(String, Result<mystify_core::jam::JamSession, String>),
+    JamJoined(Result<mystify_core::jam::JamJoinOutcome, String>),
+    JamEnded(Result<(), String>),
+    JamLeft(Result<(), String>),
+    JamKicked(String, Result<(), String>),
+    JamQueueOnly(bool, Result<(), String>),
+    JamInviteLink(Option<String>),
 }
 #[derive(Clone)]
 pub struct Jobs {
@@ -124,6 +135,137 @@ impl Jobs {
         tokio::spawn(async move {
             let online = j.api.probe_connectivity().await;
             j.report_connectivity(online);
+        });
+    }
+    pub fn jam_refresh(&self, local_device_id: Option<String>, connection_id: Option<String>) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let res = client
+                .current_session(local_device_id.as_deref(), connection_id.as_deref())
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::JamCurrent(res));
+        });
+    }
+    pub fn jam_start(&self, local_device_id: String, connection_id: Option<String>) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            match client
+                .start_session(&local_device_id, connection_id.as_deref())
+                .await
+            {
+                Ok(session) => {
+                    let link = client.generate_invite_link(&session).await;
+                    j.send(Event::JamStarted(Ok((session, link))));
+                }
+                Err(mystify_core::jam::JamError::PremiumRequired) => {
+                    j.send(Event::JamStarted(Err((
+                        true,
+                        "Starting a Jam requires Spotify Premium. Free accounts can still join a friend's Jam.".into(),
+                    ))));
+                }
+                Err(e) => j.send(Event::JamStarted(Err((false, e.to_string())))),
+            }
+        });
+    }
+    pub fn jam_preview(&self, input: String, connection_id: Option<String>) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let token = match mystify_core::jam::resolve_jam_token(&input).await {
+                Ok(t) => t,
+                Err(e) => {
+                    j.send(Event::JamPreview(String::new(), Err(e.to_string())));
+                    return;
+                }
+            };
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let res = client
+                .session_info(&token, connection_id.as_deref())
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::JamPreview(token, res));
+        });
+    }
+    pub fn jam_join(
+        &self,
+        token: String,
+        local_device_id: String,
+        mode: mystify_core::jam::JamJoinMode,
+        connection_id: Option<String>,
+    ) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let res = client
+                .join_session(&token, &local_device_id, mode, connection_id.as_deref())
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::JamJoined(res));
+        });
+    }
+    pub fn jam_end(&self, session_id: String, local_device_id: Option<String>, connection_id: Option<String>) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let res = client
+                .end_session(&session_id, local_device_id.as_deref(), connection_id.as_deref())
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::JamEnded(res));
+        });
+    }
+    pub fn jam_leave(&self, session_id: String, local_device_id: Option<String>, connection_id: Option<String>) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let res = client
+                .leave_session(&session_id, local_device_id.as_deref(), connection_id.as_deref())
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::JamLeft(res));
+        });
+    }
+    pub fn jam_kick(
+        &self,
+        session_id: String,
+        member_id: String,
+        local_device_id: Option<String>,
+        connection_id: Option<String>,
+    ) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let res = client
+                .kick_member(
+                    &session_id,
+                    &member_id,
+                    local_device_id.as_deref(),
+                    connection_id.as_deref(),
+                )
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::JamKicked(member_id, res));
+        });
+    }
+    pub fn jam_set_queue_only(&self, queue_only: bool, connection_id: Option<String>) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let res = client
+                .set_queue_only_mode(queue_only, connection_id.as_deref())
+                .await
+                .map_err(|e| e.to_string());
+            j.send(Event::JamQueueOnly(queue_only, res));
+        });
+    }
+    pub fn jam_invite_link(&self, session: mystify_core::jam::JamSession) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let client = mystify_core::jam::JamClient::new(j.api.clone());
+            let link = client.generate_invite_link(&session).await;
+            j.send(Event::JamInviteLink(link));
         });
     }
     /// Watches Spotify reachability in the background and notifies the UI whenever
@@ -566,10 +708,33 @@ impl Jobs {
                     backdrop,
                 ))
             };
+            let is_local_art = url.starts_with(local_files::LOCAL_ART_PREFIX)
+                || url.starts_with("mystify-cover:")
+                || url.starts_with("mystify-ext-asset:")
+                || url.starts_with(themes::PICTURE);
+            if is_local_art {
+                static LOCAL_ART_LIMIT: std::sync::OnceLock<tokio::sync::Semaphore> =
+                    std::sync::OnceLock::new();
+                let limit = LOCAL_ART_LIMIT.get_or_init(|| tokio::sync::Semaphore::new(4));
+                let Ok(_permit) = limit.acquire().await else {
+                    return;
+                };
+                let disk_url = url.clone();
+                let local_result = tokio::task::spawn_blocking(move || {
+                    let bytes = local_cover_bytes(&disk_url)?;
+                    decode(bytes, None)
+                })
+                .await
+                .ok()
+                .flatten();
+                // Missing local covers must never fall through to HTTP or keep retrying.
+                j.send(Event::Art(url, local_result.ok_or(true), true));
+                return;
+            }
             let disk_url = url.clone();
             // Load and decode a cached cover in a single blocking job to avoid an extra thread hop.
             let cached_result = tokio::task::spawn_blocking(move || {
-                let bytes = local_cover_bytes(&disk_url).or_else(|| cover_cache::load(&disk_url))?;
+                let bytes = cover_cache::load(&disk_url)?;
                 Some(decode(bytes, None))
             })
             .await

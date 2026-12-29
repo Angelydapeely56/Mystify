@@ -435,6 +435,11 @@ impl Desk {
                 if norm != t.uri {
                     u.push(norm);
                 }
+                if let Some(file) = local_files::file_for_uri(&t.uri) {
+                    if !u.contains(&file.uri) {
+                        u.push(file.uri);
+                    }
+                }
             }
             u
         };

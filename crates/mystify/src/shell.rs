@@ -685,7 +685,8 @@ impl Desk {
         self.recent_searches(ctx);
         self.library_menu(ctx);
         self.rail_menu(ctx);
-        self.more_menu(ctx, if expand > 0.5 { f32::MAX } else { bar_w })
+        self.more_menu(ctx, if expand > 0.5 { f32::MAX } else { bar_w });
+        self.pitch_popup(ctx)
     }
     /// Folds the library where the window has no room for it. `most` is what it may take while no
     /// side panel is open. Returns its edge, unless that is stuck, and the room there is for it.
@@ -1136,6 +1137,15 @@ impl Desk {
         self.v.search_at = None;
         self.v.search_history_open = false;
         let q = self.v.query.trim().to_owned();
+        if mystify_core::jam::parse_jam_link(&q, false).is_some() {
+            ui.ctx.set_focus(None);
+            self.v.query.clear();
+            self.v.pane = Pane::Connect;
+            self.v.jam.join_input = q;
+            self.v.jam.join_box_open = true;
+            self.preview_jam_link(ui.ctx);
+            return;
+        }
         if let Some(route) = Route::link(&q) {
             ui.ctx.set_focus(None);
             self.go(route)

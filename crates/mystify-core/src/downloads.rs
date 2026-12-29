@@ -90,6 +90,7 @@ impl OfflinePlaylist {
                 self.tracks.iter().map(|t| t.duration_ms).sum()
             },
             followers: self.followers,
+            collaborative: false,
         }
     }
 

@@ -1202,16 +1202,7 @@ impl Desk {
         } else if u.starts_with("spotify:episode:") && self.likes.contains(u) {
             true
         } else if local_files::is_local_uri(u) {
-            if self.likes.contains(u) {
-                return true;
-            }
-            if let Some(Page::List(liked)) = self.pages.get(&Route::item(LIKED)).map(AsRef::as_ref) {
-                return liked
-                    .tracks
-                    .iter()
-                    .any(|t| t.uri == u || (local_files::is_local_uri(&t.uri) && local_files::same_track_uri(u, t)));
-            }
-            false
+            self.likes.contains(u)
         } else {
             self.pages.iter().any(|(r, p)| {
                 matches!(r, Route::Library(_))
@@ -2223,8 +2214,14 @@ impl Desk {
             self.v.media_error = m.sync(&self.audio).is_err()
         }
         if self.v.fullscreen != w.fullscreen().is_some() {
-            chrome::native_frame(w, !self.v.fullscreen);
-            w.set_fullscreen(self.v.fullscreen.then_some(Fullscreen::Borderless(None)))
+            if self.v.fullscreen {
+                w.set_fullscreen(Some(Fullscreen::Borderless(None)));
+                chrome::native_frame(w, false);
+                chrome::snap_fullscreen(w);
+            } else {
+                w.set_fullscreen(None);
+                chrome::native_frame(w, true);
+            }
         }
     }
 }

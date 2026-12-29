@@ -145,6 +145,16 @@ impl Desk {
                 ctx.request_repaint();
             }
             Event::Connectivity(online) => self.set_connectivity(ctx, online),
+            Event::JamPush(update) => self.on_jam_push(ctx, update),
+            Event::JamCurrent(res) => self.on_jam_current(ctx, res),
+            Event::JamStarted(res) => self.on_jam_started(ctx, res),
+            Event::JamPreview(token, res) => self.on_jam_preview(ctx, token, res),
+            Event::JamJoined(res) => self.on_jam_joined(ctx, res),
+            Event::JamEnded(res) => self.on_jam_ended(ctx, res),
+            Event::JamLeft(res) => self.on_jam_left(ctx, res),
+            Event::JamKicked(member_id, res) => self.on_jam_kicked(ctx, member_id, res),
+            Event::JamQueueOnly(queue_only, res) => self.on_jam_queue_only(ctx, queue_only, res),
+            Event::JamInviteLink(link) => self.on_jam_invite_link(link),
         }
     }
 
@@ -437,6 +447,9 @@ impl Desk {
             likes.insert(t.uri.clone());
             if local_files::is_local_uri(&t.uri) {
                 likes.insert(local_files::spotify_playlist_uri(t));
+                if let Some(file) = local_files::file_for_uri(&t.uri) {
+                    likes.insert(file.uri);
+                }
             }
         }
         self.likes = likes;
@@ -469,6 +482,17 @@ impl Desk {
         if std::mem::take(&mut self.v.rescan) {
             self.scan()
         } else if ok {
+            self.art.clear_local_failures();
+            if let Some(liked) = self
+                .pages
+                .get(&Route::item(LIKED))
+                .and_then(|p| match p.as_ref() {
+                    Page::List(l) => Some(l.clone()),
+                    _ => None,
+                })
+            {
+                self.remember_likes(&liked);
+            }
             self.reload(Route::Files);
             ctx.toast(Some(Icon::Check), tr("Local files updated"))
         } else {
