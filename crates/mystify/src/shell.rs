@@ -183,7 +183,7 @@ impl Desk {
         let command = |ctx: &mut Context, k: Key| {
             let keys = &mut ctx.input.keys;
             let count = keys.len();
-            keys.retain(|(key, m)| !(*key == k && m.command));
+            keys.retain(|(key, m)| !(*key == k && m.command && !m.shift && !m.alt));
             keys.len() != count
         };
         if (self.editing_mix() || self.mixer.confirm.is_some()) && css::spotify() {
@@ -299,7 +299,7 @@ impl Desk {
         let plain = |ctx: &mut Context, k: Key| {
             let keys = &mut ctx.input.keys;
             let count = keys.len();
-            keys.retain(|(key, m)| !(*key == k && !m.command && !m.alt));
+            keys.retain(|(key, m)| !(*key == k && !m.command && !m.alt && !m.shift));
             keys.len() != count
         };
         if plain(ctx, Key::Char('l')) {
@@ -339,6 +339,7 @@ impl Desk {
     }
     /// Starts a frame: shortcuts and the release notes. Returns whether the notes are up.
     fn begin(&mut self, ctx: &mut Context) -> bool {
+        ctx.scroll_speed = self.extra.scroll_speed();
         if let Some(percent) = display::zoom_input(ctx, self.extra.percent()) {
             self.set_zoom(ctx, percent);
         }
@@ -1597,5 +1598,18 @@ mod tests {
             recent_item_menu_with(&album_item, Track::default),
             Some(menus::Menu::Details(uri, name, false)) if uri == "spotify:album:123" && name == "Record"
         ));
+    }
+
+    #[test]
+    fn shift_l_does_not_collide_with_plain_lyrics_shortcut() {
+        use rust_glass::input::Modifiers;
+        let is_plain = |k: Key, m: Modifiers, target: Key| k == target && !m.command && !m.alt && !m.shift;
+        let is_cmd = |k: Key, m: Modifiers, target: Key| k == target && m.command && !m.shift && !m.alt;
+        let shift = Modifiers { shift: true, ..Default::default() };
+        let cmd_shift = Modifiers { command: true, shift: true, ..Default::default() };
+        assert!(!is_plain(Key::Char('l'), shift, Key::Char('l')));
+        assert!(is_plain(Key::Char('l'), Modifiers::default(), Key::Char('l')));
+        assert!(!is_cmd(Key::Char('k'), cmd_shift, Key::Char('k')));
+        assert!(is_cmd(Key::Char('k'), Modifiers { command: true, ..Default::default() }, Key::Char('k')));
     }
 }

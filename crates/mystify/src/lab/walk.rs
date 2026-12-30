@@ -566,6 +566,8 @@ async fn track_headers_sort_in_both_skins() {
             ("Title", PlaylistSort::Title, true),
             ("Album", PlaylistSort::Album, false),
             ("Plays", PlaylistSort::Plays, true),
+            ("Plays", PlaylistSort::Plays, false),
+            ("Plays", PlaylistSort::Custom, false),
             ("Date added", PlaylistSort::Added, true),
             ("Time", PlaylistSort::Duration, true),
         ] {
@@ -576,8 +578,8 @@ async fn track_headers_sort_in_both_skins() {
             assert_eq!(w.desk().playlist_sort_for(route.uri(), false), setting, "{tag}: {label}");
             let saved: Extras = serde_json::from_slice(&std::fs::read(&saved_path).unwrap()).unwrap();
             assert_eq!(saved.playlist_sort.get(route.uri()), Some(&setting), "{tag}: saved {label}");
-            let direction = tr(if desc { "Descending" } else { "Ascending" });
-            assert_eq!(w.node(&header).unwrap().value.as_deref(), Some(direction), "{tag}: arrow for {label}");
+            let direction = (key != PlaylistSort::Custom).then(|| tr(if desc { "Descending" } else { "Ascending" }));
+            assert_eq!(w.node(&header).unwrap().value.as_deref(), direction, "{tag}: arrow for {label}");
             assert!(w.host.ctx.access_nodes().iter().any(|n| {
                 n.role == Role::ComboBox && n.label == playlist_sort_label(key, false)
             }), "{tag}: dropdown must follow {label}");

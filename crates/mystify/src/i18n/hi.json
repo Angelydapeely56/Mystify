@@ -1491,5 +1491,20 @@
   "Morning": "सुबह",
   "Afternoon": "दोपहर",
   "Evening": "शाम",
-  "Night": "रात"
+  "Night": "रात",
+  "File": "फ़ाइल",
+  "Edit": "संपादन",
+  "View": "दृश्य",
+  "Help": "सहायता",
+  "Volume up": "वॉल्यूम बढ़ाएँ",
+  "Volume down": "वॉल्यूम घटाएँ",
+  "Copy": "कॉपी करें",
+  "Paste": "पेस्ट करें",
+  "Select all": "सभी चुनें",
+  "Jump to current song": "मौजूदा गाने पर जाएँ",
+  "Seek forward": "आगे बढ़ाएँ",
+  "Seek backward": "पीछे ले जाएँ",
+  "Cut text": "काटें",
+  "Scroll speed": "स्क्रॉल गति",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "प्लेलिस्ट, लाइब्रेरी और सेटिंग्स में माउस व्हील स्क्रॉल गति समायोजित करें।"
 }

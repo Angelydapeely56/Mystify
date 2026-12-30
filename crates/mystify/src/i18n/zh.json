@@ -1491,5 +1491,20 @@
   "Morning": "上午",
   "Afternoon": "下午",
   "Evening": "傍晚",
-  "Night": "夜间"
+  "Night": "夜间",
+  "File": "文件",
+  "Edit": "编辑",
+  "View": "显示",
+  "Help": "帮助",
+  "Volume up": "调高音量",
+  "Volume down": "调低音量",
+  "Copy": "拷贝",
+  "Paste": "粘贴",
+  "Select all": "全选",
+  "Jump to current song": "跳转到当前歌曲",
+  "Seek forward": "快进",
+  "Seek backward": "快退",
+  "Cut text": "剪切",
+  "Scroll speed": "滚动速度",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "调整歌单、音乐库和设置中的鼠标滚轮滚动速度。"
 }

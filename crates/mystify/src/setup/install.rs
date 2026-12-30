@@ -95,6 +95,7 @@ pub fn sync_version(exe: &Path) -> bool {
             }
         }
     }
+    crate::autostart::retarget_to(exe);
     true
 }
 
@@ -225,6 +226,7 @@ impl Locations {
             key.set_u32("DesktopShortcut", self.desktop.is_some() as u32)?;
             drop(key);
             txn.commit()?;
+            crate::autostart::retarget_to(&exe);
             Ok(())
         })();
         if result.is_err() {

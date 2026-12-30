@@ -1491,5 +1491,20 @@
   "Morning": "Pagi",
   "Afternoon": "Siang",
   "Evening": "Sore",
-  "Night": "Malam"
+  "Night": "Malam",
+  "File": "File",
+  "Edit": "Edit",
+  "View": "Tampilan",
+  "Help": "Bantuan",
+  "Volume up": "Naikkan volume",
+  "Volume down": "Turunkan volume",
+  "Copy": "Salin",
+  "Paste": "Tempel",
+  "Select all": "Pilih semua",
+  "Jump to current song": "Ke lagu saat ini",
+  "Seek forward": "Maju",
+  "Seek backward": "Mundur",
+  "Cut text": "Potong",
+  "Scroll speed": "Kecepatan gulir",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Atur kecepatan gulir roda mouse di playlist, pustaka, dan pengaturan."
 }

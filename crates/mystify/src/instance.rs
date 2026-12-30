@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 /// Installed copies are called `Mystify.exe` (or legacy `Stopify.exe`), downloaded ones carry the version in their name.
 #[cfg(any(windows, test))]
-fn player_file(path: &std::path::Path) -> bool {
+pub(crate) fn player_file(path: &std::path::Path) -> bool {
     let name = path.to_string_lossy().to_ascii_lowercase();
     let name = name.rsplit(['/', '\\']).next().unwrap_or_default();
     name.strip_suffix(".exe")

@@ -262,7 +262,11 @@ impl Desk {
         };
         self.start(label, uri, tracks, index);
         if shuffle_at.is_some() {
-            self.player.set_shuffle(true);
+            if let Some(target) = self.remote_target().map(str::to_owned) {
+                self.connect.set_shuffle(&target, true);
+            } else {
+                self.player.set_shuffle(true);
+            }
         }
     }
     pub fn snoozed(&self, track: &Track) -> bool {

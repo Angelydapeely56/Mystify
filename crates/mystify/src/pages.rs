@@ -2897,10 +2897,17 @@ impl Desk {
             return;
         }
         let on = self.saved(&t.uri);
-        let menu = on && t.uri.starts_with("spotify:track:");
+        let listed = !on && self.in_playlist(&t.uri);
+        let menu = (on || listed && css::spotify()) && t.uri.starts_with("spotify:track:");
         let label = if menu { tr("Add to playlist") } else if on { tr("Remove from Liked Songs") } else { tr("Add to Liked Songs") };
-        let (r, h) = hit(ui, key, a, label);
+        let (r, h) = hit_with(ui, key, a, |n| {
+            n.label(label);
+            if listed {
+                n.value(tr("Added to playlist"));
+            }
+        });
         if css::spotify() {
+            let on = on || listed;
             let c = if on { accent_color() } else { muted_color().lerp(text_color(), h).fade(shown.max(h)) };
             ui.painter().icon(a.center(), 18., if on { Icon::CheckCircle } else { Icon::PlusCircle }, c);
             if r.clicked() {
@@ -2908,9 +2915,13 @@ impl Desk {
             }
             return;
         }
-        let c = if on { PINK.fade(0.86 + 0.14 * h) } else { muted_color().lerp(text_color(), h).fade(shown.max(h)) };
+        let c = if on { PINK.fade(0.86 + 0.14 * h) } else { muted_color().lerp(text_color(), h).fade(if listed { 1. } else { shown.max(h) }) };
         let d = press(ui, &r);
         ui.painter().icon(a.center(), 17. + h - d * 2., if on { Icon::Heart } else { Icon::HeartOutline }, c);
+        if listed {
+            // The heart stays empty, because the song is not liked. The mark says it is in a playlist.
+            ui.painter().icon(a.center() + vec2(8., 7.), 11., Icon::CheckCircle, accent_color());
+        }
         if r.clicked() {
             self.press_heart(ui.ctx, t, a)
         }

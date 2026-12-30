@@ -1491,5 +1491,20 @@
   "Morning": "Rano",
   "Afternoon": "Popołudnie",
   "Evening": "Wieczór",
-  "Night": "Noc"
+  "Night": "Noc",
+  "File": "Plik",
+  "Edit": "Edycja",
+  "View": "Widok",
+  "Help": "Pomoc",
+  "Volume up": "Głośniej",
+  "Volume down": "Ciszej",
+  "Copy": "Kopiuj",
+  "Paste": "Wklej",
+  "Select all": "Zaznacz wszystko",
+  "Jump to current song": "Przejdź do bieżącego utworu",
+  "Seek forward": "Przewiń do przodu",
+  "Seek backward": "Przewiń do tyłu",
+  "Cut text": "Wytnij",
+  "Scroll speed": "Prędkość przewijania",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Dostosuj prędkość przewijania kółkiem myszy na playlistach, w bibliotekach i ustawieniach."
 }

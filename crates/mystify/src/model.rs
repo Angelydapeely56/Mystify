@@ -681,12 +681,19 @@ impl PlaylistSortSetting {
         }
     }
 
-    /// Start a column in its usual direction, or reverse the active column.
-    pub fn click_header(self, key: PlaylistSort) -> Self {
-        if self.key == key {
+    /// The order a list has before anything is sorted. New likes come first.
+    pub fn original(liked: bool) -> Self {
+        if liked { Self::new(PlaylistSort::Added) } else { Self::default() }
+    }
+
+    /// Start a column in its usual direction, then reverse it, then go back to `original`.
+    pub fn click_header(self, key: PlaylistSort, original: Self) -> Self {
+        if self.key != key {
+            Self::new(key)
+        } else if self.desc == key.default_desc() {
             Self { key, desc: !self.desc }
         } else {
-            Self::new(key)
+            original
         }
     }
 }
@@ -1317,6 +1324,9 @@ pub struct Extras {
     /// Shortcuts that work in other windows too.
     #[serde(default)]
     pub hotkeys: bool,
+    /// Mouse wheel scroll speed multiplier (`0.5..=4.0`). `0.0` falls back to `1.0`.
+    #[serde(default = "default_scroll_speed")]
+    pub scroll_speed: f32,
     pub no_connect: bool,
     /// Spotify is not told what is played here.
     pub no_history: bool,
@@ -1404,6 +1414,9 @@ fn normal_size() -> usize {
 fn default_bg_dim() -> u8 {
     45
 }
+fn default_scroll_speed() -> f32 {
+    1.0
+}
 fn flat_eq() -> [f32; EQ_BANDS] {
     [0.0; EQ_BANDS]
 }
@@ -1433,6 +1446,13 @@ pub const EQ_PRESETS: &[(&str, [f32; EQ_BANDS])] = &[
     ("Vocal Booster", [-1.0, -2.0, 0.0, 3.0, 3.0, 2.0]),
 ];
 impl Extras {
+    pub fn scroll_speed(&self) -> f32 {
+        if self.scroll_speed.is_finite() && self.scroll_speed > 0. {
+            self.scroll_speed.clamp(0.5, 4.0)
+        } else {
+            1.0
+        }
+    }
     pub fn crossfade_secs(&self) -> u8 {
         if self.crossfade_length == 0 { 5 } else { self.crossfade_length.min(MAX_CROSSFADE) }
     }
@@ -1778,8 +1798,10 @@ pub struct View {
     pub submenu: Option<menus::Submenu>,
     pub save_menu: Option<save_menu::SaveMenu>,
     pub save_request: u64,
-    /// What is in the listener's playlists, as far as a heart has asked for it.
+    /// What is in the listener's playlists, as far as it has arrived.
     pub list_contents: HashMap<String, save_menu::Contents>,
+    /// What is in the listener's playlists was asked for, so that songs can show they are in one.
+    pub lists_asked: bool,
     pub queued_changes: Vec<changes::Change>,
     pub submenu_pos: Vec2,
     pub submenu_time: f64,
@@ -2237,8 +2259,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn column_headers_start_in_the_expected_direction_and_toggle() {
-        let mut setting = PlaylistSortSetting::default();
+    fn column_headers_sort_reverse_and_return_to_the_original_order() {
+        let original = PlaylistSortSetting::original(false);
+        let mut setting = original;
         for (key, desc) in [
             (PlaylistSort::Title, false),
             (PlaylistSort::Album, false),
@@ -2246,13 +2269,20 @@ mod tests {
             (PlaylistSort::Added, true),
             (PlaylistSort::Duration, true),
         ] {
-            setting = setting.click_header(key);
+            setting = setting.click_header(key, original);
             assert_eq!(setting, PlaylistSortSetting { key, desc });
-            setting = setting.click_header(key);
+            setting = setting.click_header(key, original);
             assert_eq!(setting, PlaylistSortSetting { key, desc: !desc });
-            setting = setting.click_header(key);
-            assert_eq!(setting, PlaylistSortSetting { key, desc });
+            assert_eq!(setting.click_header(PlaylistSort::Artist, original), PlaylistSortSetting::new(PlaylistSort::Artist));
+            setting = setting.click_header(key, original);
+            assert_eq!(setting, original);
         }
+        // Liked Songs start with the newest, so that is what they return to.
+        let liked = PlaylistSortSetting::original(true);
+        assert_eq!(liked, PlaylistSortSetting { key: PlaylistSort::Added, desc: true });
+        let title = PlaylistSortSetting { key: PlaylistSort::Title, desc: true };
+        assert_eq!(title.click_header(PlaylistSort::Title, liked), liked);
+        assert_eq!(liked.click_header(PlaylistSort::Added, liked).click_header(PlaylistSort::Added, liked), liked);
         assert_eq!(
             TrackColumn::DEFAULT_ORDER.map(TrackColumn::sort_key),
             [PlaylistSort::Album, PlaylistSort::Plays, PlaylistSort::Added, PlaylistSort::Duration]
@@ -2417,6 +2447,14 @@ mod tests {
         assert!(WindowBounds { width: f32::NAN, height: 800., maximized: false, ..Default::default() }.sanitized().is_none());
         assert_eq!(extras.audio_quality, AudioQuality::Auto);
         assert_eq!(extras.artwork, ArtworkQuality::Default);
+        assert_eq!(extras.scroll_speed(), 1.0);
+        assert_eq!(Extras::default().scroll_speed(), 1.0);
+        let fast: Extras = serde_json::from_str(r#"{"scroll_speed":2.5}"#).unwrap();
+        assert_eq!(fast.scroll_speed(), 2.5);
+        let clamped_hi: Extras = serde_json::from_str(r#"{"scroll_speed":99.0}"#).unwrap();
+        assert_eq!(clamped_hi.scroll_speed(), 4.0);
+        let clamped_lo: Extras = serde_json::from_str(r#"{"scroll_speed":0.1}"#).unwrap();
+        assert_eq!(clamped_lo.scroll_speed(), 0.5);
         assert_eq!(extras.language, None);
         assert!(!extras.custom_css);
         assert_eq!(
