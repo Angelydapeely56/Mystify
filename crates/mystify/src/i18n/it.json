@@ -1504,5 +1504,7 @@
   "Jump to current song": "Vai al brano in riproduzione",
   "Seek forward": "Manda avanti",
   "Seek backward": "Manda indietro",
-  "Cut text": "Taglia"
+  "Cut text": "Taglia",
+  "Scroll speed": "Velocità di scorrimento",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Regola la velocità di scorrimento della rotellina del mouse in playlist, librerie e impostazioni."
 }

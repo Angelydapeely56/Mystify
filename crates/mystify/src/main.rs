@@ -1248,10 +1248,10 @@ fn run_app() -> Result<(), String> {
         },
         app,
     );
+    drop(instance);
     drop(entered);
     // Dropping the runtime would wait for a running file scan or an open folder dialog.
     rt.shutdown_timeout(Duration::from_millis(250));
-    drop(instance);
     result
 }
 

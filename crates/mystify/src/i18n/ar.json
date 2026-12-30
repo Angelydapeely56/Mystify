@@ -1504,5 +1504,7 @@
   "Jump to current song": "الانتقال إلى الأغنية الحالية",
   "Seek forward": "تقديم",
   "Seek backward": "ترجيع",
-  "Cut text": "قص"
+  "Cut text": "قص",
+  "Scroll speed": "سرعة التمرير",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "اضبط سرعة التمرير بعجلة الماوس عبر قوائم التشغيل والمكتبات والإعدادات."
 }

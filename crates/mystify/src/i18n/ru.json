@@ -1504,5 +1504,7 @@
   "Jump to current song": "Перейти к текущему треку",
   "Seek forward": "Перемотать вперёд",
   "Seek backward": "Перемотать назад",
-  "Cut text": "Вырезать"
+  "Cut text": "Вырезать",
+  "Scroll speed": "Скорость прокрутки",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Настройте скорость прокрутки колёсиком мыши в плейлистах, библиотеке и настройках."
 }

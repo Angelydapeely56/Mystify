@@ -1504,5 +1504,7 @@
   "Jump to current song": "再生中の曲へ移動",
   "Seek forward": "早送り",
   "Seek backward": "早戻し",
-  "Cut text": "カット"
+  "Cut text": "カット",
+  "Scroll speed": "スクロール速度",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "プレイリスト、ライブラリ、設定でのマウスホイールのスクロール速度を調整します。"
 }

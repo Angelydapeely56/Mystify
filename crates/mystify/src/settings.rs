@@ -887,6 +887,27 @@ impl Desk {
                         },
                     )
                 }
+                let mut speed = this.extra.scroll_speed();
+                let speed_rect = this.setting(ui, tr("Scroll speed"));
+                let slider_w = (speed_rect.width() - 56.).max(80.);
+                let speed_r = ui.in_rect("scroll-speed-slider", sub(speed_rect, 0., 2., slider_w, 32.), |ui| {
+                    ui.add(Slider::new(&mut speed, 0.5..=4.0).step(0.25).width(slider_w).scale(0.59).tint(accent_color()))
+                });
+                let speed_label = if (speed - speed.round()).abs() < 0.01 {
+                    format!("{:.0}x", speed)
+                } else {
+                    format!("{speed:.2}x").trim_end_matches('0').to_string().replace(".x", "x")
+                };
+                right(ui, sub(speed_rect, speed_rect.width() - 52., 0., 52., 34.), &speed_label, 13., Weight::Medium, MUTED);
+                if speed_r.changed() {
+                    this.extra.scroll_speed = (speed * 4.).round() / 4.;
+                    if speed_r.held {
+                        this.v.color_dirty = true;
+                    } else {
+                        this.save();
+                    }
+                }
+                setting_hint(ui, tr("Adjust mouse wheel scroll speed across playlists, libraries, and settings."));
                 if cfg!(windows) {
                     if this.setting_switch(ui, tr("Shortcuts in other windows"), this.extra.hotkeys) {
                         this.extra.hotkeys ^= true;

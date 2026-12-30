@@ -1140,6 +1140,8 @@ impl Updater {
                 let mut staged = self.ready.take().unwrap();
                 match staged.install() {
                     Ok(()) => {
+                        self.available = None;
+                        self.offer = None;
                         self.installed = true;
                         self.restarting = true;
                         ctx.host_commands
@@ -1618,10 +1620,8 @@ impl News {
                     false,
                 );
             });
-        if t >= 0.95 || done {
-            if let Some(dir) = self.pending.take() {
-                remember_version(&dir, CURRENT_VERSION);
-            }
+        if let Some(dir) = self.pending.take() {
+            remember_version(&dir, CURRENT_VERSION);
         }
         if done {
             self.closing.get_or_insert(now);
@@ -1663,6 +1663,9 @@ mod tests {
         assert!(pending_news(&dir, CURRENT_VERSION));
         remember_version(&dir, CURRENT_VERSION);
         assert!(!pending_news(&dir, CURRENT_VERSION));
+        assert!(!version_newer("v0.9.10", "0.9.10"));
+        assert!(!version_newer("0.9.10", "0.9.10"));
+        assert!(version_newer("v0.9.11", "0.9.10"));
         fs::remove_dir_all(dir).unwrap();
         // The release workflow asks for the same.
         assert_eq!(include_str!("../../../RELEASE_NOTES.md").lines().next(), Some(&*format!("# Mystify {CURRENT_VERSION}")));

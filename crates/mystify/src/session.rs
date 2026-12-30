@@ -1481,11 +1481,18 @@ impl Desk {
             return;
         }
         let Some(cluster) = &self.v.connect.cluster else { return };
-        let from = cluster.active_device_id.clone();
-        if from.is_empty() || to.is_empty() || from == to {
+        let from = if !cluster.active_device_id.is_empty() {
+            cluster.active_device_id.clone()
+        } else if self.local.is_playing() {
+            self.v.connect.local_id.clone()
+        } else {
+            String::new()
+        };
+        if to.is_empty() || from == to {
             return;
         }
-        if from == self.v.connect.local_id
+        if !from.is_empty()
+            && from == self.v.connect.local_id
             && self
                 .local
                 .now_playing
@@ -1500,6 +1507,8 @@ impl Desk {
         }
         let paused = if from == self.v.connect.local_id {
             self.local.paused || !self.local.is_playing()
+        } else if from.is_empty() {
+            false
         } else {
             cluster.player.is_paused || !cluster.player.is_active_playing()
         };
@@ -1930,6 +1939,23 @@ impl Desk {
         if tracks.is_empty() {
             return;
         }
+        if let Some(target) = self.remote_target().map(str::to_owned) {
+            let track = &tracks[start];
+            if track.uri.starts_with("spotify:track:") || track.uri.starts_with("spotify:episode:") {
+                let queue_only = self
+                    .v
+                    .jam
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.queue_only_mode && !s.is_session_owner);
+                if queue_only {
+                    self.connect.queue(&target, &track.uri, false);
+                } else {
+                    self.connect.play(&target, Some(uri), &track.uri, None);
+                }
+                return;
+            }
+        }
         // By place, not by song: a list may have the same one twice.
         self.player
             .play_context(label.into(), uri.into(), tracks, start)
@@ -1944,6 +1970,22 @@ impl Desk {
         self.v.started = true;
         self.v.pending_play = None;
         self.v.restore = None;
+        if let Some(target) = self.remote_target().map(str::to_owned) {
+            if t.uri.starts_with("spotify:track:") || t.uri.starts_with("spotify:episode:") {
+                let queue_only = self
+                    .v
+                    .jam
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.queue_only_mode && !s.is_session_owner);
+                if queue_only {
+                    self.connect.queue(&target, &t.uri, false);
+                } else {
+                    self.connect.play(&target, None, &t.uri, None);
+                }
+                return;
+            }
+        }
         self.player.play_track(t.clone())
     }
     pub fn play_route(&mut self, ctx: &mut Context, r: Route) {

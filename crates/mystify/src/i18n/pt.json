@@ -1504,5 +1504,7 @@
   "Jump to current song": "Ir para a música atual",
   "Seek forward": "Avançar",
   "Seek backward": "Retroceder",
-  "Cut text": "Recortar"
+  "Cut text": "Recortar",
+  "Scroll speed": "Velocidade de rolagem",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Ajuste a velocidade de rolagem da roda do mouse em playlists, bibliotecas e configurações."
 }

@@ -13,7 +13,7 @@
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0910) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0911) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
 
 </div>
 
@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.10-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.11-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -119,12 +119,12 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.9.10
+## What's New in 0.9.11
 
-- **Local files & metadata toolkit:** Import local tracks straight to Spotify Cloud Local Files, fix missing artwork, tags, and lyrics with atomic tag writes, and explore automatically generated local **For you** mixes.
-- **Discover Weekly & sorting:** Filter Discover Weekly by genre/mood pills, dismiss songs locally with one click, and click track column headers across playlists, albums, search, and Liked Songs to sort.
-- **Appearance, Visualizer & Mix editor:** Tune **Glass tint** alongside blur and opacity, switch playback bar **Cover shape** (`Circle` / `Rounded`), choose whether **Dynamic accent from cover art** applies to the **Whole app** or **Lyrics & full-screen** with smooth song-to-song fades, pick **Fluid** moving backgrounds and customizable **Visualizer** styles (`Ring`, `Bars`, `Wave`, `Mirror`) and palettes (`Cover`, `White`, `Rainbow`, `Sunset`), and use the full interactive Mix transition editor in both Liquid Glass and flat Mystify layouts.
-- **Stats charts, preinstalled Song Sections & bug fixes:** Added a **Daily activity** trend chart with daily average line, proportional **Time of day** circles, **By day of week** bars, and a **Top 5 / Top 10** toggle inside Listening stats, bundled a preinstalled **Song Sections** extension (A-B section bookmarking, looping, and Sections-only playlist playback), and fixed collaborative playlists in the `+` menu, full right-click menus in Recently Played, Discord Rich Presence track-start timestamps, multi-monitor maximized cut-off, and faster Bluetooth disconnect recovery.
+- **Scroll speed, Arabic/RTL & macOS upgrades:** Added a **Scroll speed** slider (`0.5x`–`4x`) in **Settings → Controls**, Arabic RTL layout and IBM Plex Sans Arabic fonts, and a native macOS menu bar with title-bar double-click zoom.
+- **Discover Weekly, sorting & playlist marks:** Fixed Discover Weekly filter pills failing to refresh, made the 3rd column-header click reset to original order, and showed saved indicators for songs already in your playlists.
+- **Echo speakers, Jam sync & podcast playlists:** Surfaced idle Amazon Echo / Alexa devices in **Devices** with Web API transfer fallback, fixed Jam song-click sync across remote hosts and synthetic contexts, and included podcast episodes inside mixed playlists.
+- **Shortcut, rate-limit & updater fixes:** Fixed the `Shift+L` Song Sections shortcut collision, cut Spotify HTTP 429 rate-limit triggers with `Retry-After` backoff and gentler background polling, and fixed update notices re-appearing after updating.
 
 Read [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full version history.
 

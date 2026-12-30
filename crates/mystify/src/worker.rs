@@ -1297,9 +1297,10 @@ impl Jobs {
         });
     }
     /// Finds out what is in the listener's playlists in `library`, also in those of its folders.
-    /// No menu waits for `request` 0.
+    /// No menu waits for `request` 0; background scans run gently and back off on HTTP 429.
     pub fn saved_in(&self, request: u64, library: Vec<LibraryItem>) {
-        const AT_ONCE: usize = 8;
+        let background = request == 0;
+        let at_once = if background { 2 } else { 6 };
         let j = self.clone();
         tokio::spawn(async move {
             let pf = Pathfinder::new(j.api.clone());
@@ -1321,15 +1322,30 @@ impl Jobs {
             }
             let uris: Vec<String> = lists.iter().map(|l| l.uri.clone()).collect();
             j.send(Event::SaveLists(request, lists));
+            let rate_limited = Arc::new(std::sync::atomic::AtomicBool::new(false));
             let mut running = tokio::task::JoinSet::new();
             for uri in uris {
-                if running.len() >= AT_ONCE {
+                if background && rate_limited.load(std::sync::atomic::Ordering::Relaxed) {
+                    break;
+                }
+                if running.len() >= at_once {
                     running.join_next().await;
                 }
+                if background {
+                    tokio::time::sleep(Duration::from_millis(120)).await;
+                }
                 let j = j.clone();
+                let limited = rate_limited.clone();
                 running.spawn(async move {
-                    if let Ok(Some(contents)) = tokio::time::timeout(Duration::from_secs(10), j.contents(&uri)).await {
-                        j.send(Event::SaveContents(uri, contents));
+                    if background && limited.load(std::sync::atomic::Ordering::Relaxed) {
+                        return;
+                    }
+                    match tokio::time::timeout(Duration::from_secs(10), j.contents(&uri)).await {
+                        Ok(Ok(Some(contents))) => j.send(Event::SaveContents(uri, contents)),
+                        Ok(Err(SpotifyError::Status { status: 429, .. })) => {
+                            limited.store(true, std::sync::atomic::Ordering::Relaxed);
+                        }
+                        _ => {}
                     }
                 });
             }
@@ -1338,14 +1354,14 @@ impl Jobs {
         });
     }
     /// The addresses in a playlist, which is one small request however long it is.
-    async fn contents(&self, uri: &str) -> Option<save_menu::Contents> {
+    async fn contents(&self, uri: &str) -> Result<Option<save_menu::Contents>, SpotifyError> {
         #[cfg(feature = "lab")]
         if lab::fixture::active() {
-            let Ok(Page::List(l)) = self.fetch(&Route::item(uri)).await else { return None };
-            return Some(save_menu::Contents { uris: l.tracks.iter().map(|t| t.uri.clone()).collect(), total: l.total_tracks, complete: true, updated: 0 });
+            let Ok(Page::List(l)) = self.fetch(&Route::item(uri)).await else { return Ok(None) };
+            return Ok(Some(save_menu::Contents { uris: l.tracks.iter().map(|t| t.uri.clone()).collect(), total: l.total_tracks, complete: true, updated: 0 }));
         }
-        let v = SpClient::new(self.api.clone()).playlist_v2_json(uri).await.ok()?;
-        playlist_contents(&v)
+        let v = SpClient::new(self.api.clone()).playlist_v2_json(uri).await?;
+        Ok(playlist_contents(&v))
     }
     pub fn connect_tracks(&self, uris: Vec<String>) {
         let j = self.clone();

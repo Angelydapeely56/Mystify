@@ -1504,5 +1504,7 @@
   "Jump to current song": "跳转到当前歌曲",
   "Seek forward": "快进",
   "Seek backward": "快退",
-  "Cut text": "剪切"
+  "Cut text": "剪切",
+  "Scroll speed": "滚动速度",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "调整歌单、音乐库和设置中的鼠标滚轮滚动速度。"
 }

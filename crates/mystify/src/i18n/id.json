@@ -1504,5 +1504,7 @@
   "Jump to current song": "Ke lagu saat ini",
   "Seek forward": "Maju",
   "Seek backward": "Mundur",
-  "Cut text": "Potong"
+  "Cut text": "Potong",
+  "Scroll speed": "Kecepatan gulir",
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Atur kecepatan gulir roda mouse di playlist, pustaka, dan pengaturan."
 }

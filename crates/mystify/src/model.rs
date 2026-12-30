@@ -1263,6 +1263,9 @@ pub struct Extras {
     /// Shortcuts that work in other windows too.
     #[serde(default)]
     pub hotkeys: bool,
+    /// Mouse wheel scroll speed multiplier (`0.5..=4.0`). `0.0` falls back to `1.0`.
+    #[serde(default = "default_scroll_speed")]
+    pub scroll_speed: f32,
     pub no_connect: bool,
     /// Spotify is not told what is played here.
     pub no_history: bool,
@@ -1350,6 +1353,9 @@ fn normal_size() -> usize {
 fn default_bg_dim() -> u8 {
     45
 }
+fn default_scroll_speed() -> f32 {
+    1.0
+}
 fn flat_eq() -> [f32; EQ_BANDS] {
     [0.0; EQ_BANDS]
 }
@@ -1379,6 +1385,13 @@ pub const EQ_PRESETS: &[(&str, [f32; EQ_BANDS])] = &[
     ("Vocal Booster", [-1.0, -2.0, 0.0, 3.0, 3.0, 2.0]),
 ];
 impl Extras {
+    pub fn scroll_speed(&self) -> f32 {
+        if self.scroll_speed.is_finite() && self.scroll_speed > 0. {
+            self.scroll_speed.clamp(0.5, 4.0)
+        } else {
+            1.0
+        }
+    }
     pub fn crossfade_secs(&self) -> u8 {
         if self.crossfade_length == 0 { 5 } else { self.crossfade_length.min(MAX_CROSSFADE) }
     }
@@ -2373,6 +2386,14 @@ mod tests {
         assert!(WindowBounds { width: f32::NAN, height: 800., maximized: false, ..Default::default() }.sanitized().is_none());
         assert_eq!(extras.audio_quality, AudioQuality::Auto);
         assert_eq!(extras.artwork, ArtworkQuality::Default);
+        assert_eq!(extras.scroll_speed(), 1.0);
+        assert_eq!(Extras::default().scroll_speed(), 1.0);
+        let fast: Extras = serde_json::from_str(r#"{"scroll_speed":2.5}"#).unwrap();
+        assert_eq!(fast.scroll_speed(), 2.5);
+        let clamped_hi: Extras = serde_json::from_str(r#"{"scroll_speed":99.0}"#).unwrap();
+        assert_eq!(clamped_hi.scroll_speed(), 4.0);
+        let clamped_lo: Extras = serde_json::from_str(r#"{"scroll_speed":0.1}"#).unwrap();
+        assert_eq!(clamped_lo.scroll_speed(), 0.5);
         assert_eq!(extras.language, None);
         assert!(!extras.custom_css);
         assert_eq!(
