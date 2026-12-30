@@ -1297,6 +1297,7 @@ impl Jobs {
         });
     }
     /// Finds out what is in the listener's playlists in `library`, also in those of its folders.
+    /// No menu waits for `request` 0.
     pub fn saved_in(&self, request: u64, library: Vec<LibraryItem>) {
         const AT_ONCE: usize = 8;
         let j = self.clone();

@@ -681,12 +681,19 @@ impl PlaylistSortSetting {
         }
     }
 
-    /// Start a column in its usual direction, or reverse the active column.
-    pub fn click_header(self, key: PlaylistSort) -> Self {
-        if self.key == key {
+    /// The order a list has before anything is sorted. New likes come first.
+    pub fn original(liked: bool) -> Self {
+        if liked { Self::new(PlaylistSort::Added) } else { Self::default() }
+    }
+
+    /// Start a column in its usual direction, then reverse it, then go back to `original`.
+    pub fn click_header(self, key: PlaylistSort, original: Self) -> Self {
+        if self.key != key {
+            Self::new(key)
+        } else if self.desc == key.default_desc() {
             Self { key, desc: !self.desc }
         } else {
-            Self::new(key)
+            original
         }
     }
 }
@@ -1717,8 +1724,10 @@ pub struct View {
     pub submenu: Option<menus::Submenu>,
     pub save_menu: Option<save_menu::SaveMenu>,
     pub save_request: u64,
-    /// What is in the listener's playlists, as far as a heart has asked for it.
+    /// What is in the listener's playlists, as far as it has arrived.
     pub list_contents: HashMap<String, save_menu::Contents>,
+    /// What is in the listener's playlists was asked for, so that songs can show they are in one.
+    pub lists_asked: bool,
     pub queued_changes: Vec<changes::Change>,
     pub submenu_pos: Vec2,
     pub submenu_time: f64,
@@ -2176,8 +2185,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn column_headers_start_in_the_expected_direction_and_toggle() {
-        let mut setting = PlaylistSortSetting::default();
+    fn column_headers_sort_reverse_and_return_to_the_original_order() {
+        let original = PlaylistSortSetting::original(false);
+        let mut setting = original;
         for (key, desc) in [
             (PlaylistSort::Title, false),
             (PlaylistSort::Album, false),
@@ -2185,13 +2195,20 @@ mod tests {
             (PlaylistSort::Added, true),
             (PlaylistSort::Duration, true),
         ] {
-            setting = setting.click_header(key);
+            setting = setting.click_header(key, original);
             assert_eq!(setting, PlaylistSortSetting { key, desc });
-            setting = setting.click_header(key);
+            setting = setting.click_header(key, original);
             assert_eq!(setting, PlaylistSortSetting { key, desc: !desc });
-            setting = setting.click_header(key);
-            assert_eq!(setting, PlaylistSortSetting { key, desc });
+            assert_eq!(setting.click_header(PlaylistSort::Artist, original), PlaylistSortSetting::new(PlaylistSort::Artist));
+            setting = setting.click_header(key, original);
+            assert_eq!(setting, original);
         }
+        // Liked Songs start with the newest, so that is what they return to.
+        let liked = PlaylistSortSetting::original(true);
+        assert_eq!(liked, PlaylistSortSetting { key: PlaylistSort::Added, desc: true });
+        let title = PlaylistSortSetting { key: PlaylistSort::Title, desc: true };
+        assert_eq!(title.click_header(PlaylistSort::Title, liked), liked);
+        assert_eq!(liked.click_header(PlaylistSort::Added, liked).click_header(PlaylistSort::Added, liked), liked);
         assert_eq!(
             TrackColumn::DEFAULT_ORDER.map(TrackColumn::sort_key),
             [PlaylistSort::Album, PlaylistSort::Plays, PlaylistSort::Added, PlaylistSort::Duration]
