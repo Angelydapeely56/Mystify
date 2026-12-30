@@ -43,7 +43,7 @@ pub enum Event {
     Art(String, Result<(u32, u32, Vec<u8>, u32, Vec<u8>), bool>, bool),
     SearchMore(Route, SearchGroup, u64, Result<SearchData, &'static str>),
     Canvas(String, u64, Result<Option<canvas::CanvasInfo>, ()>),
-    Movie(String, u64, Vec<Arc<Vec<u8>>>),
+    Movie(String, u64, (u32, u32), Vec<Arc<Vec<u8>>>),
     History(Option<Vec<RecentItem>>),
     HistoryArt(Vec<String>, Vec<(String, ImageSet)>),
     Changed(Result<Option<String>, &'static str>),
@@ -1216,7 +1216,7 @@ impl Jobs {
             }
             .await
             .unwrap_or_default();
-            j.send(Event::Movie(u, token, frames));
+            j.send(Event::Movie(u, token, (VW, VH), frames));
         })
     }
     pub fn download_playlist(
