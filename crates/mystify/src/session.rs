@@ -1,6 +1,27 @@
 use super::*;
 pub use mystify_core::util::now_ms;
 
+/// Maximum audio files allowed in one Spotify cloud import batch.
+pub const MAX_IMPORT_BATCH: usize = 10;
+
+/// Formats Spotify's cloud import quota as `"X of Y import hours used"`.
+pub fn format_import_quota(q: &mystify_core::cloud_import::ImportQuota) -> String {
+    let total_hours = q.quota_duration_ms / 3_600_000;
+    let used_ms = q.quota_duration_ms.saturating_sub(q.remaining_duration_ms);
+    let used_hours = if used_ms == 0 {
+        0
+    } else {
+        (used_ms + 1_800_000) / 3_600_000
+    };
+    tf(
+        "{used} of {total} import hours used",
+        &[
+            ("used", &used_hours.to_string()),
+            ("total", &total_hours.to_string()),
+        ],
+    )
+}
+
 mod covers;
 mod events;
 
@@ -1778,6 +1799,101 @@ impl Desk {
             self.save()
         }
         self.scan()
+    }
+    pub fn open_import_modal(&mut self, ctx: &mut Context, items: Vec<menus::ImportDraft>) {
+        if self.v.offline {
+            ctx.toast(
+                Some(Icon::WarningCircle),
+                tr("Importing to Spotify requires an internet connection."),
+            );
+            return;
+        }
+        if self.v.importing_local {
+            ctx.toast(Some(Icon::Info), tr("An import is already in progress."));
+            return;
+        }
+        self.ensure_import_quota();
+        self.popup(ctx, menus::Menu::ImportModal { items, index: 0 });
+    }
+    pub fn ensure_import_quota(&mut self) {
+        if !self.v.offline && !self.v.import_quota_loading {
+            self.v.import_quota_loading = true;
+            self.jobs.fetch_import_quota();
+        }
+    }
+    pub fn start_import_batch(&mut self, ctx: &mut Context, mut items: Vec<menus::ImportDraft>) {
+        if self.v.offline {
+            ctx.toast(
+                Some(Icon::WarningCircle),
+                tr("Importing to Spotify requires an internet connection."),
+            );
+            return;
+        }
+        if self.v.importing_local || items.is_empty() {
+            return;
+        }
+        items.truncate(MAX_IMPORT_BATCH);
+        let total = items.len();
+        let first_name = items[0].title.clone();
+        self.v.importing_local = true;
+        self.v.import_status = if total > 1 {
+            format!("(1/{total}) {first_name}: {}", tr("Preparing upload…"))
+        } else {
+            format!("{first_name}: {}", tr("Preparing upload…"))
+        };
+        let toast_msg = if total == 1 {
+            tf("Importing {name} to Spotify…", &[("name", &first_name)])
+        } else {
+            tf("Importing {count} files to Spotify…", &[("count", &total.to_string())])
+        };
+        ctx.toast(Some(Icon::Upload), &toast_msg);
+        self.jobs.import_local_batch(items);
+    }
+    pub fn import_local_track(&mut self, ctx: &mut Context, t: &Track) {
+        let Some(path) = local_files::path_for_uri(&t.uri) else {
+            ctx.toast(
+                Some(Icon::Warning),
+                tr("Could not locate this local audio file on disk."),
+            );
+            return;
+        };
+        let artist = if t.artist_names.eq_ignore_ascii_case("Unknown artist")
+            || t.artist_names.eq_ignore_ascii_case("Local Files")
+        {
+            String::new()
+        } else {
+            t.artist_names.clone()
+        };
+        let album = t
+            .album
+            .as_ref()
+            .map(|a| a.name.clone())
+            .filter(|n| !n.eq_ignore_ascii_case("Local Files"))
+            .unwrap_or_default();
+        let cover_bytes = local_files::cover_art_for_path(&path).map(Arc::new);
+        let cover_art = if cover_bytes.is_some() {
+            ImageSet {
+                sources: vec![mystify_core::catalog::ImageSource {
+                    url: format!("mystify-import-art:{}", path.display()),
+                    width: None,
+                    height: None,
+                }],
+            }
+        } else {
+            t.art.clone()
+        };
+        let draft = menus::ImportDraft {
+            path,
+            title: t.title.clone(),
+            artist,
+            album,
+            description: String::new(),
+            duration_ms: t.duration_ms,
+            is_explicit: t.explicit,
+            cover_bytes,
+            cover_art,
+        };
+        self.open_import_modal(ctx, vec![draft]);
     }
     pub fn sync_tray(&mut self) {
         let a = &self.audio;

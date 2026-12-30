@@ -306,6 +306,101 @@ pub struct Found {
     q: String,
     items: Rc<Vec<LibraryItem>>,
 }
+pub(crate) struct LocalAlbum {
+    pub album: String,
+    pub artist: String,
+    pub album_lower: String,
+    pub artist_lower: String,
+    pub art: ImageSet,
+}
+pub(crate) struct LocalArtist {
+    pub artist: String,
+    pub artist_lower: String,
+    pub art: ImageSet,
+    pub song_count: usize,
+}
+pub(crate) struct LocalCollectionData {
+    pub albums: Vec<LocalAlbum>,
+    pub artists: Vec<LocalArtist>,
+}
+/// Cached album/artist index for a track slice, rebuilt only when the underlying tracks change.
+pub struct LocalCollectionIndex {
+    ptr: usize,
+    len: usize,
+    first_uri: String,
+    last_uri: String,
+    data: Rc<LocalCollectionData>,
+}
+
+impl LocalCollectionIndex {
+    /// Returns the cached album/artist grouping for `ts`, rebuilding only when the slice changes.
+    pub(crate) fn get_or_build(slot: &mut Option<Self>, ts: &[Track]) -> Rc<LocalCollectionData> {
+        let ptr = ts.as_ptr() as usize;
+        let len = ts.len();
+        let first_uri = ts.first().map(|t| t.uri.as_str()).unwrap_or("");
+        let last_uri = ts.last().map(|t| t.uri.as_str()).unwrap_or("");
+        if let Some(c) = slot.as_ref().filter(|c| {
+            c.ptr == ptr && c.len == len && c.first_uri == first_uri && c.last_uri == last_uri
+        }) {
+            return c.data.clone();
+        }
+        let mut albums_map: HashMap<(String, String), usize> = HashMap::new();
+        let mut albums: Vec<LocalAlbum> = Vec::new();
+        let mut artists_map: HashMap<String, usize> = HashMap::new();
+        let mut artists: Vec<LocalArtist> = Vec::new();
+        for t in ts {
+            let artist_trim = t.artist_names.trim();
+            let artist_name = if artist_trim.is_empty() {
+                "Unknown artist"
+            } else {
+                artist_trim
+            };
+            let album_name = t
+                .album
+                .as_ref()
+                .map(|a| a.name.trim())
+                .filter(|s| !s.is_empty())
+                .unwrap_or("Local Files");
+            let artist_lower = artist_name.to_lowercase();
+            let album_lower = album_name.to_lowercase();
+            let akey = (album_lower.clone(), artist_lower.clone());
+            if !albums_map.contains_key(&akey) {
+                let pos = albums.len();
+                albums_map.insert(akey, pos);
+                albums.push(LocalAlbum {
+                    album: album_name.to_string(),
+                    artist: artist_name.to_string(),
+                    album_lower,
+                    artist_lower: artist_lower.clone(),
+                    art: t.art.clone(),
+                });
+            }
+            if let Some(&pos) = artists_map.get(&artist_lower) {
+                artists[pos].song_count += 1;
+            } else {
+                let pos = artists.len();
+                artists_map.insert(artist_lower.clone(), pos);
+                artists.push(LocalArtist {
+                    artist: artist_name.to_string(),
+                    artist_lower,
+                    art: t.art.clone(),
+                    song_count: 1,
+                });
+            }
+        }
+        albums.sort_by(|a, b| a.album_lower.cmp(&b.album_lower));
+        artists.sort_by(|a, b| a.artist_lower.cmp(&b.artist_lower));
+        let data = Rc::new(LocalCollectionData { albums, artists });
+        *slot = Some(LocalCollectionIndex {
+            ptr,
+            len,
+            first_uri: first_uri.to_string(),
+            last_uri: last_uri.to_string(),
+            data: data.clone(),
+        });
+        data
+    }
+}
 /// How an entry is drawn: a line of text, a cover next to two lines, or just a cover this large.
 #[derive(Clone, Copy)]
 enum Shape {
@@ -335,6 +430,10 @@ pub fn item_route(i: &LibraryItem) -> Option<Route> {
 }
 /// "Album, Vera Lund": the kind first, then whatever is known.
 pub fn item_line(i: &LibraryItem) -> String {
+    if i.uri == mystify_core::cloud_import::CLOUD_LOCAL_FILES_PLAYLIST_URI {
+        let sep = if css::spotify() { " • " } else { ", " };
+        return format!("{}{sep}Spotify", tr("Imported"));
+    }
     use LibraryKind::*;
     let raw_kind = match i.kind {
         Playlist => "Playlist",
@@ -450,9 +549,11 @@ fn filter<'a>(
         LibrarySort::Creator => out.sort_by_cached_key(creator),
         LibrarySort::Custom => {}
     }
-    // Liked Songs and Your Episodes were never saved on a day, and would end up last for it.
+    // Liked Songs, cloud Local Files, and Your Episodes were never saved on a day, and would end up last for it.
     let undated = |i: &LibraryItem| {
-        matches!(i.kind, LibraryKind::LikedSongs | LibraryKind::YourEpisodes)
+        (matches!(i.kind, LibraryKind::LikedSongs | LibraryKind::YourEpisodes)
+            || (i.uri.starts_with("spotify:playlist:37i9dQZE")
+                && i.name.eq_ignore_ascii_case("Local Files")))
             && match sort {
                 LibrarySort::Recents => used(i).is_empty(),
                 LibrarySort::Added => i.added_at.is_empty(),
@@ -518,10 +619,22 @@ impl Desk {
             }
             n += 1
         }
-        let all = lists.iter().flat_map(|p| match &**p {
-            Page::Library(l) => &l.items[..],
-            _ => &[],
-        });
+        let cloud_local = (*route == Route::library())
+            .then(|| self.extra.cloud_local_playlist.as_ref())
+            .flatten()
+            .filter(|cloud| {
+                !lists.iter().any(|p| match &**p {
+                    Page::Library(l) => l.items.iter().any(|i| i.uri == cloud.uri),
+                    _ => false,
+                })
+            });
+        let all = lists
+            .iter()
+            .flat_map(|p| match &**p {
+                Page::Library(l) => &l.items[..],
+                _ => &[],
+            })
+            .chain(cloud_local);
         let items = Rc::new(filter(all, kind, owner, downloaded.then_some(&self.downloads), &q, sort));
         self.v.found[slot] = Some(Found { page, pages, kind, owner, downloaded, sort, q, items: items.clone() });
         Some(items)
@@ -2267,76 +2380,16 @@ impl Desk {
             return;
         }
 
-        // Group local tracks into albums and artists for the dedicated Local Music views.
-        struct LocalAlbum {
-            album: String,
-            artist: String,
-            art: ImageSet,
-            indices: Vec<usize>,
-        }
-        struct LocalArtist {
-            artist: String,
-            art: ImageSet,
-            indices: Vec<usize>,
-            albums: HashSet<String>,
-        }
-        let mut albums_map: HashMap<(String, String), usize> = HashMap::new();
-        let mut albums: Vec<LocalAlbum> = Vec::new();
-        let mut artists_map: HashMap<String, usize> = HashMap::new();
-        let mut artists: Vec<LocalArtist> = Vec::new();
-        for (idx, t) in ts.iter().enumerate() {
-            let artist_name = if t.artist_names.trim().is_empty() {
-                "Unknown artist".to_string()
-            } else {
-                t.artist_names.trim().to_string()
-            };
-            let album_name = t
-                .album
-                .as_ref()
-                .map(|a| a.name.trim())
-                .filter(|s| !s.is_empty())
-                .unwrap_or("Local Files")
-                .to_string();
-            let akey = (album_name.to_lowercase(), artist_name.to_lowercase());
-            if let Some(&pos) = albums_map.get(&akey) {
-                albums[pos].indices.push(idx);
-            } else {
-                let pos = albums.len();
-                albums_map.insert(akey, pos);
-                albums.push(LocalAlbum {
-                    album: album_name.clone(),
-                    artist: artist_name.clone(),
-                    art: t.art.clone(),
-                    indices: vec![idx],
-                });
-            }
-            let rkey = artist_name.to_lowercase();
-            if let Some(&pos) = artists_map.get(&rkey) {
-                artists[pos].indices.push(idx);
-                artists[pos].albums.insert(album_name.to_lowercase());
-            } else {
-                let pos = artists.len();
-                artists_map.insert(rkey, pos);
-                let mut set = HashSet::new();
-                set.insert(album_name.to_lowercase());
-                artists.push(LocalArtist {
-                    artist: artist_name,
-                    art: t.art.clone(),
-                    indices: vec![idx],
-                    albums: set,
-                });
-            }
-        }
-        albums.sort_by(|a, b| a.album.to_lowercase().cmp(&b.album.to_lowercase()));
-        artists.sort_by(|a, b| a.artist.to_lowercase().cmp(&b.artist.to_lowercase()));
+        let index = self.local_collection_index(0, ts);
 
         // Header: title + stats summary.
         page_title(ui, tr("Local files"));
         let summary = format!(
-            "{} · {} · {}",
+            "{} · {} · {} · {}",
+            tr("On this device"),
             tf("{count} songs", &[("count", &ts.len().to_string())]),
-            tf("{count} albums", &[("count", &albums.len().to_string())]),
-            tf("{count} artists", &[("count", &artists.len().to_string())]),
+            tf("{count} albums", &[("count", &index.albums.len().to_string())]),
+            tf("{count} artists", &[("count", &index.artists.len().to_string())]),
         );
         let sub_row = row(ui, 20.);
         text(ui, sub_row, &summary, 13., Weight::Medium, MUTED);
@@ -2402,47 +2455,91 @@ impl Desk {
 
         ui.space(12.);
         let q = self.v.local_filter.trim().to_lowercase();
+        self.render_music_collection(ui, tr("Local files"), LOCAL, ts, None, &q, false);
+    }
 
-        // Navigation tabs (Overview / Songs / Albums / Artists) + Play All button.
+    /// Returns the cached album/artist grouping for `ts`, rebuilding only when the slice changes.
+    fn local_collection_index(&mut self, slot: usize, ts: &[Track]) -> Rc<LocalCollectionData> {
+        LocalCollectionIndex::get_or_build(&mut self.v.collection_index[slot], ts)
+    }
+
+    /// Shared Overview / Songs / Albums / Artists browser used by both
+    /// on-disk `Local files` and Spotify's cloud `Local Files` playlist.
+    pub(crate) fn render_music_collection(
+        &mut self,
+        ui: &mut Ui,
+        context_name: &str,
+        context_uri: &str,
+        ts: &[Track],
+        own: Option<&PlaylistPage>,
+        q: &str,
+        is_cloud: bool,
+    ) {
+        let index = self.local_collection_index(usize::from(is_cloud), ts);
+        let albums = &index.albums;
+        let artists = &index.artists;
+
+        let id_ns = if is_cloud { "cloud-local" } else { "local" };
+
+        // Navigation tabs (Overview / Songs / Albums / Artists) + optional Play button.
         let tab_bar = row(ui, 36.);
         let tab_labels = [tr("Overview"), tr("Songs"), tr("Albums"), tr("Artists")];
-        let mut tab_idx = match self.v.local_tab {
+        let active_tab = if is_cloud { self.v.cloud_local_tab } else { self.v.local_tab };
+        let mut tab_idx = match active_tab {
             LocalMusicTab::Overview => 0,
             LocalMusicTab::Songs => 1,
             LocalMusicTab::Albums => 2,
             LocalMusicTab::Artists => 3,
         };
-        let seg_w = (tab_bar.width() - 120.).clamp(240., 380.);
-        if ui.in_rect("local-tabs", sub(tab_bar, 0., 1., seg_w, 34.), |ui| {
+        let seg_w = (tab_bar.width() - if is_cloud { 0. } else { 120. }).clamp(240., 380.);
+        if ui.in_rect((id_ns, "tabs"), sub(tab_bar, 0., 1., seg_w, 34.), |ui| {
             ui.add(Segmented::new(&mut tab_idx, &tab_labels).width(seg_w))
         }).changed() {
-            self.v.local_tab = match tab_idx {
+            let next = match tab_idx {
                 0 => LocalMusicTab::Overview,
                 1 => LocalMusicTab::Songs,
                 2 => LocalMusicTab::Albums,
                 _ => LocalMusicTab::Artists,
             };
-            self.v.local_focus = LocalMusicFocus::All;
+            if is_cloud {
+                self.v.cloud_local_tab = next;
+                self.v.cloud_local_focus = LocalMusicFocus::All;
+            } else {
+                self.v.local_tab = next;
+                self.v.local_focus = LocalMusicFocus::All;
+            }
         }
-        if !ts.is_empty() && tab_bar.width() >= seg_w + 104. {
+        if !is_cloud && !ts.is_empty() && tab_bar.width() >= seg_w + 104. {
             let play_w = button_width(ui, tr("Play"), 13.5, 42., 92.);
-            if pill(ui, "local-play-all", sub(tab_bar, tab_bar.width() - play_w, 1., play_w, 34.), tr("Play"), Some(Icon::Play), true) {
-                let order = self.cached_list_order(ts, self.playlist_sort_for(LOCAL, false), LOCAL);
+            if pill(ui, (id_ns, "play-all"), sub(tab_bar, tab_bar.width() - play_w, 1., play_w, 34.), tr("Play"), Some(Icon::Play), true) {
+                let order = self.cached_list_order(ts, self.playlist_sort_for(context_uri, false), context_uri);
                 let tracks: Vec<_> = order.iter().filter_map(|&i| ts.get(i).cloned()).collect();
-                self.play_index(tr("Local files"), LOCAL, &tracks, 0, ui.ctx.time);
+                self.play_index(context_name, context_uri, &tracks, 0, ui.ctx.time);
             }
         }
         ui.space(14.);
 
         if ts.is_empty() {
-            state(ui, Icon::Music, tr("No songs in these folders"), tr("Add another one, or rescan after copying music here"), None);
+            state(
+                ui,
+                Icon::Music,
+                if is_cloud { tr("No imported songs yet") } else { tr("No songs in these folders") },
+                if is_cloud { tr("Upload an audio file to add it to Spotify") } else { tr("Add another one, or rescan after copying music here") },
+                None,
+            );
             return;
         }
 
-        // Drill-down detail view for a clicked local Album or Artist.
-        if !matches!(self.v.local_focus, LocalMusicFocus::All) {
+        let current_focus = if is_cloud {
+            self.v.cloud_local_focus.clone()
+        } else {
+            self.v.local_focus.clone()
+        };
+
+        // Drill-down detail view for a clicked Album or Artist.
+        if !matches!(current_focus, LocalMusicFocus::All) {
             let (focus_title, focus_sub, focus_art, focus_round, indices): (String, String, ImageSet, bool, Vec<usize>) =
-                match self.v.local_focus.clone() {
+                match current_focus {
                     LocalMusicFocus::Album { album, artist } => {
                         let matching: Vec<usize> = ts
                             .iter()
@@ -2452,7 +2549,7 @@ impl Desk {
                                 let ar = if t.artist_names.trim().is_empty() { "Unknown artist" } else { t.artist_names.trim() };
                                 al.eq_ignore_ascii_case(&album)
                                     && ar.eq_ignore_ascii_case(&artist)
-                                    && (q.is_empty() || pages::track_matches_filter(t, &q))
+                                    && (q.is_empty() || pages::track_matches_filter(t, q))
                             })
                             .map(|(i, _)| i)
                             .collect();
@@ -2466,7 +2563,7 @@ impl Desk {
                             .filter(|(_, t)| {
                                 let ar = if t.artist_names.trim().is_empty() { "Unknown artist" } else { t.artist_names.trim() };
                                 ar.eq_ignore_ascii_case(&artist)
-                                    && (q.is_empty() || pages::track_matches_filter(t, &q))
+                                    && (q.is_empty() || pages::track_matches_filter(t, q))
                             })
                             .map(|(i, _)| i)
                             .collect();
@@ -2482,8 +2579,12 @@ impl Desk {
             let back_row = row(ui, 34.);
             let back_lbl = tr("Back");
             let back_w = button_width(ui, back_lbl, 13.5, 42., 92.);
-            if pill(ui, "local-focus-back", sub(back_row, 0., 0., back_w, 32.), back_lbl, Some(Icon::ChevronLeft), false) {
-                self.v.local_focus = LocalMusicFocus::All;
+            if pill(ui, (id_ns, "focus-back"), sub(back_row, 0., 0., back_w, 32.), back_lbl, Some(Icon::ChevronLeft), false) {
+                if is_cloud {
+                    self.v.cloud_local_focus = LocalMusicFocus::All;
+                } else {
+                    self.v.local_focus = LocalMusicFocus::All;
+                }
                 ui.ctx.request_repaint();
                 return;
             }
@@ -2495,41 +2596,39 @@ impl Desk {
             text(ui, sub(hero, 108., 40., hero.width() - 220., 22.), &focus_sub, 14., Weight::Medium, MUTED);
             if !indices.is_empty() {
                 let play_w = button_width(ui, tr("Play"), 13.5, 42., 92.);
-                if pill(ui, "local-focus-play", sub(hero, hero.width() - play_w, 29., play_w, 34.), tr("Play"), Some(Icon::Play), true) {
+                if pill(ui, (id_ns, "focus-play"), sub(hero, hero.width() - play_w, 29., play_w, 34.), tr("Play"), Some(Icon::Play), true) {
                     let ordered: Vec<Track> = indices.iter().filter_map(|&i| ts.get(i).cloned()).collect();
-                    self.play_index(&focus_title, LOCAL, &ordered, 0, ui.ctx.time);
+                    self.play_index(&focus_title, context_uri, &ordered, 0, ui.ctx.time);
                 }
             }
             ui.space(14.);
             if indices.is_empty() {
                 state(ui, Icon::Music, tr("No songs match the filter"), tr("Try part of a title or an artist"), None);
             } else {
-                self.rows_with_order(ui, Rows { name: &focus_title, uri: LOCAL, tracks: ts, order: Some(&indices), own: None, limit: usize::MAX, art: ui.available_width() >= pages::TIGHT }, Some(&indices));
+                self.rows_with_order(ui, Rows { name: &focus_title, uri: context_uri, tracks: ts, order: Some(&indices), own, limit: usize::MAX, art: ui.available_width() >= pages::TIGHT }, Some(&indices));
             }
             return;
         }
 
-        // Helper closure to render album card grid.
         let filtered_albums: Vec<&LocalAlbum> = albums
             .iter()
-            .filter(|a| q.is_empty() || a.album.to_lowercase().contains(&q) || a.artist.to_lowercase().contains(&q))
+            .filter(|a| q.is_empty() || a.album_lower.contains(q) || a.artist_lower.contains(q))
             .collect();
         let filtered_artists: Vec<&LocalArtist> = artists
             .iter()
-            .filter(|a| q.is_empty() || a.artist.to_lowercase().contains(&q))
+            .filter(|a| q.is_empty() || a.artist_lower.contains(q))
             .collect();
 
-        // If searching while on Overview, show matching songs directly too.
-        match self.v.local_tab {
+        let current_tab = if is_cloud { self.v.cloud_local_tab } else { self.v.local_tab };
+        match current_tab {
             LocalMusicTab::Overview => {
-                // Albums showcase (up to 10 cards).
                 if !filtered_albums.is_empty() {
                     let sh = row(ui, 30.);
                     text(ui, sub(sh, 0., 0., sh.width() - 90., 28.), tr("Albums"), 18., Weight::Bold, WHITE);
                     if filtered_albums.len() > 10 {
                         let all_w = (ui.ctx.measure(tr("Show all"), 13., Weight::Semibold).x + 12.).max(64.);
-                        if link_text_ex(ui, "local-all-albums", sub(sh, sh.width() - all_w, 4., all_w, 24.), tr("Show all"), 13., Weight::Semibold, MUTED).0 {
-                            self.v.local_tab = LocalMusicTab::Albums;
+                        if link_text_ex(ui, (id_ns, "all-albums"), sub(sh, sh.width() - all_w, 4., all_w, 24.), tr("Show all"), 13., Weight::Semibold, MUTED).0 {
+                            if is_cloud { self.v.cloud_local_tab = LocalMusicTab::Albums; } else { self.v.local_tab = LocalMusicTab::Albums; }
                         }
                     }
                     ui.space(8.);
@@ -2542,7 +2641,7 @@ impl Desk {
                         let r = row(ui, card_w + 54.);
                         for (c_idx, al) in chunk.iter().enumerate() {
                             let cr = sub(r, c_idx as f32 * (card_w + 14.), 0., card_w, card_w + 48.);
-                            let (hr, h) = hit(ui, ("local-ov-al", &al.album, &al.artist), cr, &al.album);
+                            let (hr, h) = hit(ui, (id_ns, "ov-al", &al.album, &al.artist), cr, &al.album);
                             ui.painter().fill(cr, 12., tone(0.06 * h));
                             let art_r = sub(cr, 6., 6., card_w - 12., card_w - 12.);
                             self.cover(ui, art_r, &al.art, false, Icon::Music);
@@ -2555,21 +2654,21 @@ impl Desk {
                         ui.space(10.);
                     }
                     if let Some((album, artist)) = chosen {
-                        self.v.local_focus = LocalMusicFocus::Album { album, artist };
+                        let next = LocalMusicFocus::Album { album, artist };
+                        if is_cloud { self.v.cloud_local_focus = next; } else { self.v.local_focus = next; }
                         ui.ctx.request_repaint();
                         return;
                     }
                 }
 
-                // Circular Artists showcase (matching Lunar-Music style).
                 if !filtered_artists.is_empty() {
                     ui.space(6.);
                     let sh = row(ui, 30.);
                     text(ui, sub(sh, 0., 0., sh.width() - 90., 28.), tr("Artists"), 18., Weight::Bold, WHITE);
                     if filtered_artists.len() > 10 {
                         let all_w = (ui.ctx.measure(tr("Show all"), 13., Weight::Semibold).x + 12.).max(64.);
-                        if link_text_ex(ui, "local-all-artists", sub(sh, sh.width() - all_w, 4., all_w, 24.), tr("Show all"), 13., Weight::Semibold, MUTED).0 {
-                            self.v.local_tab = LocalMusicTab::Artists;
+                        if link_text_ex(ui, (id_ns, "all-artists"), sub(sh, sh.width() - all_w, 4., all_w, 24.), tr("Show all"), 13., Weight::Semibold, MUTED).0 {
+                            if is_cloud { self.v.cloud_local_tab = LocalMusicTab::Artists; } else { self.v.local_tab = LocalMusicTab::Artists; }
                         }
                     }
                     ui.space(8.);
@@ -2582,12 +2681,12 @@ impl Desk {
                         let r = row(ui, card_w + 52.);
                         for (c_idx, ar) in chunk.iter().enumerate() {
                             let cr = sub(r, c_idx as f32 * (card_w + 14.), 0., card_w, card_w + 46.);
-                            let (hr, h) = hit(ui, ("local-ov-ar", &ar.artist), cr, &ar.artist);
+                            let (hr, h) = hit(ui, (id_ns, "ov-ar", &ar.artist), cr, &ar.artist);
                             ui.painter().fill(cr, 12., tone(0.06 * h));
                             let art_r = sub(cr, 10., 6., card_w - 20., card_w - 20.);
                             self.cover(ui, art_r, &ar.art, true, Icon::User);
                             center(ui, sub(cr, 6., card_w - 8., card_w - 12., 20.), &ar.artist, 13.5, Weight::Semibold, WHITE);
-                            let sc = tf("{count} songs", &[("count", &ar.indices.len().to_string())]);
+                            let sc = tf("{count} songs", &[("count", &ar.song_count.to_string())]);
                             center(ui, sub(cr, 6., card_w + 12., card_w - 12., 18.), &sc, 11.5, Weight::Regular, MUTED);
                             if hr.clicked() {
                                 chosen = Some(ar.artist.clone());
@@ -2596,48 +2695,48 @@ impl Desk {
                         ui.space(10.);
                     }
                     if let Some(artist) = chosen {
-                        self.v.local_focus = LocalMusicFocus::Artist(artist);
+                        let next = LocalMusicFocus::Artist(artist);
+                        if is_cloud { self.v.cloud_local_focus = next; } else { self.v.local_focus = next; }
                         ui.ctx.request_repaint();
                         return;
                     }
                 }
 
-                // Quick songs list below Overview shelves.
                 ui.space(6.);
                 let sh = row(ui, 30.);
                 text(ui, sub(sh, 0., 0., sh.width() - 90., 28.), tr("Songs"), 18., Weight::Bold, WHITE);
                 if ts.len() > 25 {
                     let all_w = (ui.ctx.measure(tr("Show all"), 13., Weight::Semibold).x + 12.).max(64.);
-                    if link_text_ex(ui, "local-all-songs", sub(sh, sh.width() - all_w, 4., all_w, 24.), tr("Show all"), 13., Weight::Semibold, MUTED).0 {
-                        self.v.local_tab = LocalMusicTab::Songs;
+                    if link_text_ex(ui, (id_ns, "all-songs"), sub(sh, sh.width() - all_w, 4., all_w, 24.), tr("Show all"), 13., Weight::Semibold, MUTED).0 {
+                        if is_cloud { self.v.cloud_local_tab = LocalMusicTab::Songs; } else { self.v.local_tab = LocalMusicTab::Songs; }
                     }
                 }
                 ui.space(6.);
                 let filter = (!q.is_empty()).then(|| {
                     ts.iter()
                         .enumerate()
-                        .filter(|(_, t)| pages::track_matches_filter(t, &q))
+                        .filter(|(_, t)| pages::track_matches_filter(t, q))
                         .map(|(i, _)| i)
                         .collect::<Vec<_>>()
                 });
                 if filter.as_ref().map_or(ts.is_empty(), Vec::is_empty) {
                     state(ui, Icon::Music, tr("No songs match the filter"), tr("Try part of a title or an artist"), None);
                 } else {
-                    self.rows_with_order(ui, Rows { name: tr("Local files"), uri: LOCAL, tracks: ts, order: filter.as_deref(), own: None, limit: if q.is_empty() { 25 } else { usize::MAX }, art: ui.available_width() >= pages::TIGHT }, None);
+                    self.rows_with_order(ui, Rows { name: context_name, uri: context_uri, tracks: ts, order: filter.as_deref(), own, limit: if q.is_empty() { 25 } else { usize::MAX }, art: ui.available_width() >= pages::TIGHT }, None);
                 }
             }
             LocalMusicTab::Songs => {
                 let filter = (!q.is_empty()).then(|| {
                     ts.iter()
                         .enumerate()
-                        .filter(|(_, t)| pages::track_matches_filter(t, &q))
+                        .filter(|(_, t)| pages::track_matches_filter(t, q))
                         .map(|(i, _)| i)
                         .collect::<Vec<_>>()
                 });
                 if filter.as_ref().map_or(ts.is_empty(), Vec::is_empty) {
                     state(ui, Icon::Music, tr("No songs match the filter"), tr("Try part of a title or an artist"), None);
                 } else {
-                    self.rows_with_order(ui, Rows { name: tr("Local files"), uri: LOCAL, tracks: ts, order: filter.as_deref(), own: None, limit: usize::MAX, art: ui.available_width() >= pages::TIGHT }, None);
+                    self.rows_with_order(ui, Rows { name: context_name, uri: context_uri, tracks: ts, order: filter.as_deref(), own, limit: usize::MAX, art: ui.available_width() >= pages::TIGHT }, None);
                 }
             }
             LocalMusicTab::Albums => {
@@ -2653,7 +2752,7 @@ impl Desk {
                     let r = row(ui, card_w + 54.);
                     for (c_idx, al) in chunk.iter().enumerate() {
                         let cr = sub(r, c_idx as f32 * (card_w + 14.), 0., card_w, card_w + 48.);
-                        let (hr, h) = hit(ui, ("local-al", &al.album, &al.artist), cr, &al.album);
+                        let (hr, h) = hit(ui, (id_ns, "al", &al.album, &al.artist), cr, &al.album);
                         ui.painter().fill(cr, 12., tone(0.06 * h));
                         let art_r = sub(cr, 6., 6., card_w - 12., card_w - 12.);
                         self.cover(ui, art_r, &al.art, false, Icon::Music);
@@ -2666,7 +2765,8 @@ impl Desk {
                     ui.space(10.);
                 }
                 if let Some((album, artist)) = chosen {
-                    self.v.local_focus = LocalMusicFocus::Album { album, artist };
+                    let next = LocalMusicFocus::Album { album, artist };
+                    if is_cloud { self.v.cloud_local_focus = next; } else { self.v.local_focus = next; }
                     ui.ctx.request_repaint();
                 }
             }
@@ -2683,12 +2783,12 @@ impl Desk {
                     let r = row(ui, card_w + 52.);
                     for (c_idx, ar) in chunk.iter().enumerate() {
                         let cr = sub(r, c_idx as f32 * (card_w + 14.), 0., card_w, card_w + 46.);
-                        let (hr, h) = hit(ui, ("local-ar", &ar.artist), cr, &ar.artist);
+                        let (hr, h) = hit(ui, (id_ns, "ar", &ar.artist), cr, &ar.artist);
                         ui.painter().fill(cr, 12., tone(0.06 * h));
                         let art_r = sub(cr, 10., 6., card_w - 20., card_w - 20.);
                         self.cover(ui, art_r, &ar.art, true, Icon::User);
                         center(ui, sub(cr, 6., card_w - 8., card_w - 12., 20.), &ar.artist, 13.5, Weight::Semibold, WHITE);
-                        let sc = tf("{count} songs", &[("count", &ar.indices.len().to_string())]);
+                        let sc = tf("{count} songs", &[("count", &ar.song_count.to_string())]);
                         center(ui, sub(cr, 6., card_w + 12., card_w - 12., 18.), &sc, 11.5, Weight::Regular, MUTED);
                         if hr.clicked() {
                             chosen = Some(ar.artist.clone());
@@ -2697,7 +2797,8 @@ impl Desk {
                     ui.space(10.);
                 }
                 if let Some(artist) = chosen {
-                    self.v.local_focus = LocalMusicFocus::Artist(artist);
+                    let next = LocalMusicFocus::Artist(artist);
+                    if is_cloud { self.v.cloud_local_focus = next; } else { self.v.local_focus = next; }
                     ui.ctx.request_repaint();
                 }
             }
@@ -3480,4 +3581,104 @@ pub(crate) fn apply_column_resize(
     }
 
     *prefs != before
+}
+
+#[cfg(test)]
+mod local_collection_index_tests {
+    use super::*;
+    use mystify_core::catalog::AlbumRef;
+
+    fn track(uri: &str, artist: &str, album: Option<&str>) -> Track {
+        Track {
+            uri: uri.to_string(),
+            artist_names: artist.to_string(),
+            album: album.map(|name| AlbumRef {
+                uri: String::new(),
+                name: name.to_string(),
+            }),
+            ..Track::default()
+        }
+    }
+
+    #[test]
+    fn reuses_cached_rc_for_same_slice() {
+        let tracks = vec![
+            track("spotify:local:::a:1", "Artist A", Some("Album 1")),
+            track("spotify:local:::b:2", "Artist B", Some("Album 2")),
+        ];
+        let mut slot = None;
+        let first = LocalCollectionIndex::get_or_build(&mut slot, &tracks);
+        let second = LocalCollectionIndex::get_or_build(&mut slot, &tracks);
+        assert!(Rc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn invalidates_on_length_or_boundary_uri_change() {
+        let mut tracks = vec![
+            track("spotify:local:::a:1", "Artist A", Some("Album 1")),
+            track("spotify:local:::b:2", "Artist B", Some("Album 2")),
+        ];
+        let mut slot = None;
+        let initial = LocalCollectionIndex::get_or_build(&mut slot, &tracks);
+
+        // Mutate last URI in place (same ptr & len) -> must rebuild.
+        tracks[1].uri = "spotify:local:::c:3".to_string();
+        tracks[1].artist_names = "Artist C".to_string();
+        let after_boundary = LocalCollectionIndex::get_or_build(&mut slot, &tracks);
+        assert!(!Rc::ptr_eq(&initial, &after_boundary));
+        assert_eq!(after_boundary.artists[1].artist, "Artist C");
+
+        // Change length -> must rebuild.
+        tracks.push(track("spotify:local:::d:4", "Artist D", Some("Album 3")));
+        let after_push = LocalCollectionIndex::get_or_build(&mut slot, &tracks);
+        assert!(!Rc::ptr_eq(&after_boundary, &after_push));
+        assert_eq!(after_push.artists.len(), 3);
+        assert_eq!(after_push.albums.len(), 3);
+    }
+
+    #[test]
+    fn groups_deduplicates_falls_back_and_sorts_case_insensitively() {
+        let tracks = vec![
+            track("u1", "  ", Some("  ")),
+            track("u2", "zoe", None),
+            track("u3", "ZOE", Some("Alpha")),
+            track("u4", "beta", Some("alpha")),
+            track("u5", "Zoe", Some("ALPHA")),
+        ];
+        let mut slot = None;
+        let data = LocalCollectionIndex::get_or_build(&mut slot, &tracks);
+
+        // Artists sorted by lowercase: beta (1), Unknown artist (1), zoe (3)
+        assert_eq!(data.artists.len(), 3);
+        assert_eq!(data.artists[0].artist_lower, "beta");
+        assert_eq!(data.artists[0].song_count, 1);
+        assert_eq!(data.artists[1].artist, "Unknown artist");
+        assert_eq!(data.artists[1].song_count, 1);
+        assert_eq!(data.artists[2].artist_lower, "zoe");
+        assert_eq!(data.artists[2].song_count, 3);
+
+        // Albums: (alpha, beta), (alpha, zoe), (local files, unknown artist), (local files, zoe)
+        assert_eq!(data.albums.len(), 4);
+        let album_keys: Vec<(&str, &str)> = data
+            .albums
+            .iter()
+            .map(|a| (a.album_lower.as_str(), a.artist_lower.as_str()))
+            .collect();
+        assert!(album_keys.contains(&("alpha", "beta")));
+        assert!(album_keys.contains(&("alpha", "zoe")));
+        assert!(album_keys.contains(&("local files", "unknown artist")));
+        assert!(album_keys.contains(&("local files", "zoe")));
+        // Verify sorted by album_lower
+        assert!(data.albums.windows(2).all(|w| w[0].album_lower <= w[1].album_lower));
+    }
+
+    #[test]
+    fn handles_empty_slice_and_caches_it() {
+        let mut slot = None;
+        let first = LocalCollectionIndex::get_or_build(&mut slot, &[]);
+        assert!(first.albums.is_empty());
+        assert!(first.artists.is_empty());
+        let second = LocalCollectionIndex::get_or_build(&mut slot, &[]);
+        assert!(Rc::ptr_eq(&first, &second));
+    }
 }
