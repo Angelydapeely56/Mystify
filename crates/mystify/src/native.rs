@@ -475,7 +475,22 @@ pub fn decode_canvas_sized(bytes: Vec<u8>, width: u32, height: u32) -> Option<Ve
                     return None;
                 }
             }
-            let frame = Arc::new(scale_to(&tmp, w, h, pitch, rows, dw, dh));
+            let uv_src = pitch.saturating_mul(rows);
+            let mut packed = vec![0u8; w * h * 3 / 2];
+            for y in 0..h {
+                let src_row = y.saturating_mul(pitch);
+                let dst_row = y * w;
+                let n = w.min(tmp.len().saturating_sub(src_row));
+                packed[dst_row..dst_row + n].copy_from_slice(&tmp[src_row..src_row + n]);
+            }
+            let uv_dst = w * h;
+            for y in 0..(h / 2) {
+                let src_row = uv_src.saturating_add(y.saturating_mul(pitch));
+                let dst_row = uv_dst + y * w;
+                let n = w.min(tmp.len().saturating_sub(src_row));
+                packed[dst_row..dst_row + n].copy_from_slice(&tmp[src_row..src_row + n]);
+            }
+            let frame = Arc::new(scale_to(&packed, w, h, w, h, dw, dh));
             while frames.len() < index.min(179) {
                 frames.push(frames.last().cloned().unwrap_or_else(|| frame.clone()))
             }
