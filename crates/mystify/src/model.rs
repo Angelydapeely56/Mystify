@@ -406,9 +406,10 @@ pub enum ExtensionsView {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FpsLimit {
-    #[default]
     Fps60,
     Fps90,
+    /// As often as the display refreshes.
+    #[default]
     #[serde(alias = "Monitor")]
     Adaptive,
 }
@@ -617,11 +618,7 @@ impl Extras {
     }
 
     pub fn frame_limit(&self) -> FpsLimit {
-        self.fps_limit.unwrap_or(if self.graphics != Graphics::Maximum {
-            FpsLimit::Fps60
-        } else {
-            FpsLimit::Adaptive
-        })
+        self.fps_limit.unwrap_or_default()
     }
 
     pub const MAX_TRACK_OFFSET_MS: i32 = 30_000;
@@ -1230,6 +1227,9 @@ pub struct Extras {
     pub crossfade: bool,
     /// 0 is the usual length, see [`Extras::crossfade_secs`].
     pub crossfade_length: u8,
+    /// Also crossfade when manually skipping or picking another song.
+    #[serde(default)]
+    pub manual_crossfade: bool,
     pub canvas: bool,
     pub animated_cover: bool,
     #[serde(default)]
@@ -1291,6 +1291,10 @@ pub struct Extras {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fps_limit: Option<FpsLimit>,
     pub close_behavior: CloseBehavior,
+    /// macOS: only the note in the menu bar, without the song.
+    pub hide_menu_song: bool,
+    /// macOS: the song and its controls around the notch.
+    pub notch: bool,
     /// One-time migration so existing installs switch from the legacy tray default to Quit.
     #[serde(default)]
     pub close_behavior_v2: bool,
@@ -1463,6 +1467,7 @@ impl Extras {
             gapless: !self.no_gapless,
             crossfade_ms: if self.crossfade { u64::from(self.crossfade_secs()) * 1000 } else { 0 },
         });
+        player.send(PlayerCommand::SetManualCrossfade(self.manual_crossfade));
     }
     pub fn toggle_mute(&mut self, current: f32) -> f32 {
         if current > 0.0 {
@@ -1730,7 +1735,7 @@ pub struct View {
     pub home_dir: f32,
     pub home_at: f64,
     /// Glass that floats over the page: the player, search, playlist find bar, and hover sidebar.
-    pub floating: [Rect; 4],
+    pub floating: [Rect; 5],
     /// How far the page is scrolled.
     pub page_scroll: f32,
     /// Horizontal shelf being dragged, and the momentum after letting go.
@@ -2423,9 +2428,9 @@ mod tests {
         );
     }
     #[test]
-    fn frame_rate_limit_follows_preset_unless_saved() {
+    fn frame_rate_limit_follows_the_display_unless_saved() {
         let extras: Extras = serde_json::from_str("{}").unwrap();
-        assert_eq!(extras.frame_limit(), FpsLimit::Fps60);
+        assert_eq!(extras.frame_limit(), FpsLimit::Adaptive);
         for limit in [FpsLimit::Adaptive, FpsLimit::Fps90, FpsLimit::Fps60] {
             let saved = serde_json::json!({ "fps_limit": limit });
             let mut prefs: Extras = serde_json::from_value(saved).unwrap();

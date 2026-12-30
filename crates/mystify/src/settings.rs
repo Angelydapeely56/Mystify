@@ -395,7 +395,10 @@ impl Desk {
                         this.save();
                         crate::tray::refresh_language();
                         #[cfg(target_os = "macos")]
-                        crate::menubar::init();
+                        {
+                            crate::menubar::init();
+                            crate::now_playing::refresh_language();
+                        }
                         this.v.last_tray = None;
                         // Spotify's own titles are in the old language.
                         this.pages.retain(|r, _| matches!(r, Route::Profile | Route::Library(_)));
@@ -456,6 +459,22 @@ impl Desk {
                         (true, false) => tr("Closing the window quits Mystify."),
                     },
                 );
+                #[cfg(target_os = "macos")]
+                {
+                    let shown = !this.extra.hide_menu_song;
+                    if this.setting_switch(ui, tr("Show the song in the menu bar"), shown) {
+                        this.extra.hide_menu_song = shown;
+                        this.save();
+                    }
+                    setting_hint(ui, tr("Click it for the cover, controls, and lyrics."));
+                    if this.extra.notch || crate::now_playing::has_notch() {
+                        if this.setting_switch(ui, tr("Show the song at the notch"), this.extra.notch) {
+                            this.extra.notch ^= true;
+                            this.save();
+                        }
+                        setting_hint(ui, tr("Move the pointer there for controls and lyrics."));
+                    }
+                }
             },
         );
     }
@@ -563,7 +582,13 @@ impl Desk {
                     this.save()
                 }
                 if this.extra.crossfade {
-                    this.crossfade_length(ui)
+                    this.crossfade_length(ui);
+                    if this.setting_switch(ui, tr("Crossfade on manual skip"), this.extra.manual_crossfade) {
+                        this.extra.manual_crossfade ^= true;
+                        this.extra.apply_sound(&this.player);
+                        this.save();
+                    }
+                    setting_hint(ui, tr("Also crossfade when you skip tracks or pick another song manually."));
                 }
                 setting_hint(ui, tr("The end of a song fades into the start of the next one."));
                 if this.setting_switch(ui, tr("Gapless playback"), !this.extra.no_gapless) {

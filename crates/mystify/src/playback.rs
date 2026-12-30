@@ -3,6 +3,8 @@ use menus::Menu;
 use mystify_player::{UpcomingItem, UpcomingSource};
 use std::hash::{Hash, Hasher};
 pub const COMPACT_BAR: f32 = 740.;
+/// From here on even the bar with two rows has room for a cover of its full height.
+const WIDE_COVER: f32 = 560.;
 
 impl BarTool {
     fn info(self) -> (Icon, &'static str, Option<Pane>) {
@@ -860,19 +862,40 @@ impl Desk {
         if speaking {
             self.v.seek = None;
         }
-        let art = sub(a, 14., if small { 10. } else { 14. }, 48., 48.);
-        self.now_cover(ui, art);
+        // The cover fills the left end of the bar, cut to its shape. Round ones and records keep their
+        // own shape, and a narrow bar has no room.
+        let round = self.extra.cover_shape == CoverShape::Circle;
+        let filled = !round && css::active().parts.get(css::Part::PlayerCover) != 1 && (!small || w >= WIDE_COVER);
+        let (clip, mask) = (ui.clip, ui.mask);
+        let art = if filled {
+            // The rim of the glass stays free.
+            let inside = a.shrink(1.);
+            let radius = if small { self.look.radius } else { a.height() * 0.5 };
+            ui.mask = ui.painter().add_mask(inside, (radius - 1.).max(0.), false, Default::default());
+            let art = sub(inside, 0., 0., inside.height(), inside.height());
+            ui.clip = clip.intersect(art);
+            // A little larger, so that the corners of the cover itself lie outside.
+            self.now_cover(ui, art.expand(cover_radius(art.width()) * 0.3 + 1.));
+            art
+        } else {
+            let art = sub(a, 14., if small { 10. } else { 14. }, 48., 48.);
+            self.now_cover(ui, art);
+            art
+        };
+        // Where the text begins.
+        let x = if filled { a.height() + 14. } else { 74. };
         let (r, h) = hit(ui, "expand", art, tr("Expand player"));
         if let Some(t) = self.audio.now_playing.clone().filter(library::can_drag_track) {
             self.maybe_start_song_drag(ui.ctx, r.id, || vec![t]);
         }
-        let cover_corner = if self.extra.cover_shape == CoverShape::Circle {
+        let cover_corner = if round {
             Corner::Capsule
         } else {
-            Corner::from(8.)
+            Corner::from(if filled { 0. } else { 8. })
         };
         ui.painter().fill(art, cover_corner, Color::black(0.5 * h));
         ui.painter().icon(art.center(), 20., Icon::ArrowsOut, WHITE.fade(h));
+        (ui.clip, ui.mask) = (clip, mask);
         if r.clicked() && !self.v.expanded && ui.ctx.dragged::<library::DraggedSongs>().is_none() {
             self.expand_player()
         } else if r.secondary_clicked {
@@ -881,17 +904,18 @@ impl Desk {
         if small {
             let volume = (w * 0.26).clamp(108., 156.);
             let mid = w - volume - 74.;
-            self.track_line(ui, sub(a, 74., 12., mid - 138., 48.), 14.5);
+            self.track_line(ui, sub(a, x, 12., mid - x - 64., 48.), 14.5);
             self.steps(ui, vec2(a.left() + mid, a.top() + 34.));
             self.volume(ui, sub(a, w - volume - 10., 17., volume, 34.));
             if !speaking {
-                self.progress(ui, sub(a, 10., 63., w - 164., 32.));
+                let left = if filled { x } else { 10. };
+                self.progress(ui, sub(a, left, 63., w - left - 154., 32.));
             }
             self.bar_buttons(ui, a, 62.);
             return;
         }
         let (mid, mid_w) = self.bar_center(ui, a, 21., 368.);
-        self.track_line(ui, sub(a, 74., 17., mid - mid_w * 0.5 - 86., 48.), 14.5);
+        self.track_line(ui, sub(a, x, 17., mid - mid_w * 0.5 - x - 12., 48.), 14.5);
         self.transport(ui, vec2(a.left() + mid, a.top() + 27.), 0.82);
         if !speaking {
             self.progress(ui, sub(a, mid - mid_w * 0.5, 43., mid_w, 32.));
@@ -1249,7 +1273,11 @@ impl Desk {
             };
             text(ui, sub(a, 4., 0., w, 36.), title, 17., Weight::Bold, WHITE)
         }
-        if icon(ui, "close", sub(a, a.width() - 34., 1., 34., 34.), Icon::Close, tr("Close panel"), false) {
+        let r = side_button(ui, "close", sub(a, a.width() - 34., 1., 34., 34.), Icon::SidebarRight, tr("Close panel"));
+        if r.hovered {
+            tooltip(ui.ctx, r.id, r.rect, tr("Close panel"))
+        }
+        if r.clicked() {
             self.v.pane = Pane::None
         }
         match pane {

@@ -57,6 +57,8 @@ mod local_foryou;
 mod menubar;
 mod menus;
 mod native;
+#[cfg(target_os = "macos")]
+mod now_playing;
 mod offline;
 mod own_sections;
 mod pages;
@@ -289,6 +291,7 @@ impl Mystify {
             ctx.request_repaint();
         }
         menubar::sync(self.desk.as_ref());
+        now_playing::sync(self.desk.as_mut());
     }
     /// Tracks the normal logical window size and maximized state (ignoring mini-player,
     /// fullscreen, and minimized states) so closing and reopening restores the listener's resize.
@@ -816,6 +819,8 @@ impl App for Mystify {
             d.sync_tray();
             d.extensions_step(None);
         }
+        #[cfg(target_os = "macos")]
+        now_playing::sync(self.desk.as_mut());
         if std::mem::take(&mut self.idle_trimmed) {
             native::trim_working_set();
         }

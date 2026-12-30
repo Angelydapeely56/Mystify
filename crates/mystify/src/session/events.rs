@@ -46,6 +46,8 @@ impl Desk {
             }
             Event::Tags(tags, last) => self.v.moods.loaded(tags, last),
             Event::Art(u, img, cached) => self.art.insert_with(ctx, u, img, cached),
+            Event::ArtworkDownloaded(Ok(name)) => ctx.toast(Some(Icon::Check), tf("Downloaded {name}", &[("name", &name)])),
+            Event::ArtworkDownloaded(Err(message)) => ctx.toast(Some(Icon::Warning), message),
             Event::Canvas(u, token, result) => self.canvas_found(ctx, &u, token, result),
             Event::Movie(u, token, size, frames) => self.canvas_decoded(ctx, &u, token, size, frames),
             Event::History(searches) => {
