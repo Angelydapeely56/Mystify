@@ -1713,7 +1713,7 @@ impl Desk {
     }
 
     pub fn rows_with_order(&mut self, ui: &mut Ui, list: Rows, playback: Option<&[usize]>) {
-        let liked_page = pages::is_liked(list.uri) || list.uri.starts_with(LIKED_BY);
+        let liked_page = pages::is_liked(list.uri) || list.uri.starts_with(moods::CONTEXT) || list.uri.starts_with(LIKED_BY);
         let sort = self.playlist_sort_for(list.uri, liked_page);
         let sorted = (sort.key != PlaylistSort::Custom)
             .then(|| self.cached_list_order(list.tracks, sort, list.uri));
