@@ -655,12 +655,13 @@ pub enum PlaylistSort {
     Title,
     Artist,
     Album,
+    Plays,
     Added,
     Duration,
 }
 impl PlaylistSort {
     pub fn default_desc(self) -> bool {
-        matches!(self, Self::Added)
+        matches!(self, Self::Plays | Self::Added | Self::Duration)
     }
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -676,12 +677,22 @@ impl PlaylistSortSetting {
             desc: key.default_desc(),
         }
     }
+
+    /// Start a column in its usual direction, or reverse the active column.
+    pub fn click_header(self, key: PlaylistSort) -> Self {
+        if self.key == key {
+            Self { key, desc: !self.desc }
+        } else {
+            Self::new(key)
+        }
+    }
 }
-pub const PLAYLIST_SORTS: [PlaylistSort; 6] = [
+pub const PLAYLIST_SORTS: [PlaylistSort; 7] = [
     PlaylistSort::Custom,
     PlaylistSort::Title,
     PlaylistSort::Artist,
     PlaylistSort::Album,
+    PlaylistSort::Plays,
     PlaylistSort::Added,
     PlaylistSort::Duration,
 ];
@@ -702,11 +713,12 @@ impl EpisodeSort {
         }
     }
 }
-pub const LIKED_SORTS: [PlaylistSort; 5] = [
+pub const LIKED_SORTS: [PlaylistSort; 6] = [
     PlaylistSort::Added,
     PlaylistSort::Title,
     PlaylistSort::Artist,
     PlaylistSort::Album,
+    PlaylistSort::Plays,
     PlaylistSort::Duration,
 ];
 pub fn playlist_sort_label(key: PlaylistSort, liked: bool) -> &'static str {
@@ -715,6 +727,7 @@ pub fn playlist_sort_label(key: PlaylistSort, liked: bool) -> &'static str {
         PlaylistSort::Title => tr("Title"),
         PlaylistSort::Artist => tr("Artist"),
         PlaylistSort::Album => tr("Album"),
+        PlaylistSort::Plays => tr("Plays"),
         PlaylistSort::Added if liked => tr("Recently added"),
         PlaylistSort::Added => tr("Added to playlist"),
         PlaylistSort::Duration => tr("Duration"),
@@ -740,6 +753,15 @@ pub fn playlist_sort_order(tracks: &[Track], setting: PlaylistSortSetting) -> Ve
                 let an = a.album.as_ref().map_or("", |x| x.name.as_str());
                 let bn = b.album.as_ref().map_or("", |x| x.name.as_str());
                 an.to_lowercase().cmp(&bn.to_lowercase())
+            }
+            PlaylistSort::Plays => {
+                return match (a.playcount, b.playcount) {
+                    (None, None) => std::cmp::Ordering::Equal,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (Some(a), Some(b)) if desc => b.cmp(&a),
+                    (Some(a), Some(b)) => a.cmp(&b),
+                };
             }
             PlaylistSort::Added => {
                 return match (a.added_at.is_empty(), b.added_at.is_empty()) {
@@ -794,6 +816,15 @@ pub enum TrackColumn {
 
 impl TrackColumn {
     pub const DEFAULT_ORDER: [Self; 4] = [Self::Album, Self::Plays, Self::Added, Self::Time];
+
+    pub fn sort_key(self) -> PlaylistSort {
+        match self {
+            Self::Album => PlaylistSort::Album,
+            Self::Plays => PlaylistSort::Plays,
+            Self::Added => PlaylistSort::Added,
+            Self::Time => PlaylistSort::Duration,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -2019,6 +2050,85 @@ pub fn recent_item_from_track(t: &Track) -> RecentItem {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn column_headers_start_in_the_expected_direction_and_toggle() {
+        let mut setting = PlaylistSortSetting::default();
+        for (key, desc) in [
+            (PlaylistSort::Title, false),
+            (PlaylistSort::Album, false),
+            (PlaylistSort::Plays, true),
+            (PlaylistSort::Added, true),
+            (PlaylistSort::Duration, true),
+        ] {
+            setting = setting.click_header(key);
+            assert_eq!(setting, PlaylistSortSetting { key, desc });
+            setting = setting.click_header(key);
+            assert_eq!(setting, PlaylistSortSetting { key, desc: !desc });
+            setting = setting.click_header(key);
+            assert_eq!(setting, PlaylistSortSetting { key, desc });
+        }
+        assert_eq!(
+            TrackColumn::DEFAULT_ORDER.map(TrackColumn::sort_key),
+            [PlaylistSort::Album, PlaylistSort::Plays, PlaylistSort::Added, PlaylistSort::Duration]
+        );
+        assert!(PLAYLIST_SORTS.contains(&PlaylistSort::Plays));
+        assert!(LIKED_SORTS.contains(&PlaylistSort::Plays));
+    }
+
+    #[test]
+    fn plays_sort_numerically_with_stable_ties_and_unknown_counts_last() {
+        let tracks: Vec<_> = [None, Some(9), Some(100), Some(0), Some(9), None, Some(u64::MAX)]
+            .into_iter()
+            .map(|playcount| Track { uri: "spotify:track:repeat".into(), playcount, ..Track::default() })
+            .collect();
+        assert_eq!(
+            playlist_sort_order(&tracks, PlaylistSortSetting::new(PlaylistSort::Plays)),
+            [6, 2, 1, 4, 3, 0, 5]
+        );
+        assert_eq!(
+            playlist_sort_order(&tracks, PlaylistSortSetting { key: PlaylistSort::Plays, desc: false }),
+            [3, 1, 4, 2, 6, 0, 5]
+        );
+    }
+
+    #[test]
+    fn track_sort_keys_work_in_both_directions_without_changing_custom_order() {
+        let make = |title: &str, album: &str, added_at: &str, duration_ms| Track {
+            title: title.into(),
+            album: Some(AlbumRef { name: album.into(), ..AlbumRef::default() }),
+            added_at: added_at.into(),
+            duration_ms,
+            ..Track::default()
+        };
+        let tracks = [
+            make("zebra", "ALPHA", "2026-12-29T00:00:00Z", 900),
+            make("Alpha", "zebra", "", 100),
+            make("alpha", "alpha", "2026-01-01T00:00:00Z", 100),
+        ];
+        for (key, ascending, descending) in [
+            (PlaylistSort::Title, vec![1, 2, 0], vec![0, 1, 2]),
+            (PlaylistSort::Album, vec![0, 2, 1], vec![1, 0, 2]),
+            (PlaylistSort::Added, vec![2, 0, 1], vec![0, 2, 1]),
+            (PlaylistSort::Duration, vec![1, 2, 0], vec![0, 1, 2]),
+        ] {
+            assert_eq!(playlist_sort_order(&tracks, PlaylistSortSetting { key, desc: false }), ascending);
+            assert_eq!(playlist_sort_order(&tracks, PlaylistSortSetting { key, desc: true }), descending);
+        }
+        assert_eq!(playlist_sort_order(&tracks, PlaylistSortSetting::default()), [0, 1, 2]);
+        assert!(playlist_sort_order(&[], PlaylistSortSetting::new(PlaylistSort::Plays)).is_empty());
+    }
+
+    #[test]
+    fn saved_track_sorts_keep_existing_directions_and_roundtrip_plays() {
+        let legacy: PlaylistSortSetting = serde_json::from_str(r#"{"key":"duration","desc":false}"#).unwrap();
+        assert_eq!(legacy, PlaylistSortSetting { key: PlaylistSort::Duration, desc: false });
+        assert_eq!(serde_json::from_str::<PlaylistSortSetting>("{}").unwrap(), PlaylistSortSetting::default());
+        let plays = PlaylistSortSetting::new(PlaylistSort::Plays);
+        let restored: PlaylistSortSetting = serde_json::from_slice(&serde_json::to_vec(&plays).unwrap()).unwrap();
+        assert_eq!(restored, plays);
+    }
+
     #[test]
     fn a_place_stays_at_its_item_through_widths() {
         let list = Some((ListKind::Cards, 57.));

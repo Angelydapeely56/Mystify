@@ -28,6 +28,39 @@ pub struct DraggedLibraryItem {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DraggedTrackColumn(pub TrackColumn);
 
+fn track_header_hit(
+    ui: &mut Ui,
+    key: impl std::hash::Hash,
+    area: Rect,
+    label: &str,
+    direction: Option<bool>,
+    draggable: bool,
+) -> Response {
+    let hint = format!("{}: {label}", tr("Sort by"));
+    let (r, _) = hit_with(ui, key, area, |n| {
+        n.label(&hint);
+        if let Some(desc) = direction {
+            n.value(tr(if desc { "Descending" } else { "Ascending" }));
+        }
+    });
+    if r.hovered {
+        let hint = if draggable { format!("{hint} · {}", tr("Drag to reorder")) } else { hint };
+        tooltip(ui.ctx, r.id, area, &hint);
+    }
+    r
+}
+
+/// A drag release can also be reported as a click. Use the drag state captured before any
+/// drop target consumes it, and ignore releases that moved past the drag threshold.
+fn header_sort_clicked(ctx: &Context, r: &Response, dragging: bool) -> bool {
+    r.clicked() && !dragging
+        && (!r.released || ctx.input.pointer.is_some_and(|p| (p - ctx.input.press_origin).length() <= 5.))
+}
+
+fn track_sort_arrow(ui: &mut Ui, area: Rect, desc: bool) {
+    ui.painter().icon(area.center(), 12., if desc { Icon::ArrowDown } else { Icon::ArrowUp }, accent_color());
+}
+
 /// Real Spotify tracks and local audio files can be dragged into playlists (or queue).
 pub fn can_drag_track(t: &Track) -> bool {
     t.uri.starts_with("spotify:track:") || local_files::is_local_uri(&t.uri)
@@ -63,6 +96,18 @@ fn playback_index(order: Option<&[usize]>, source: usize) -> Option<usize> {
     }
 }
 
+/// Project a complete track sort onto the allowed source indices of a filtered list.
+pub(crate) fn sorted_subset(full: &[usize], subset: Option<&[usize]>) -> Vec<usize> {
+    let Some(subset) = subset else { return full.to_vec() };
+    let mut allowed = vec![false; full.len()];
+    for &source in subset {
+        if let Some(slot) = allowed.get_mut(source) {
+            *slot = true;
+        }
+    }
+    full.iter().copied().filter(|&source| allowed.get(source).copied().unwrap_or(false)).collect()
+}
+
 #[test]
 fn filtered_row_starts_in_the_full_sorted_context() {
     let sorted = [3, 1, 0, 2];
@@ -70,6 +115,167 @@ fn filtered_row_starts_in_the_full_sorted_context() {
     assert_eq!(playback_index(Some(&sorted), filtered[1]), Some(3));
     assert_eq!(playback_index(None, filtered[0]), Some(1));
     assert_eq!(playback_index(Some(&sorted), 4), None);
+}
+#[test]
+fn sorted_subsets_keep_only_allowed_rows_in_the_full_order() {
+    let full = [3, 1, 0, 2];
+    assert_eq!(sorted_subset(&full, Some(&[2, 1])), [1, 2]);
+    assert_eq!(sorted_subset(&full, Some(&[0, 1, 2, 3])), full);
+    assert_eq!(sorted_subset(&full, None), full);
+    assert!(sorted_subset(&full, Some(&[])).is_empty());
+    assert!(sorted_subset(&[], None).is_empty());
+    assert!(sorted_subset(&[], Some(&[0])).is_empty());
+}
+#[test]
+fn sorted_subsets_preserve_distinct_instances_of_the_same_track() {
+    let tracks = [
+        Track { uri: "spotify:track:repeat".into(), title: "Alpha".into(), ..Default::default() },
+        Track { uri: "spotify:track:other".into(), title: "Beta".into(), ..Default::default() },
+        Track { uri: "spotify:track:repeat".into(), title: "Alpha".into(), ..Default::default() },
+    ];
+    let full = playlist_sort_order(&tracks, PlaylistSortSetting { key: PlaylistSort::Title, desc: true });
+    let subset = sorted_subset(&full, Some(&[2, 0]));
+    assert_eq!(subset, [0, 2]);
+    assert_eq!(playback_index(Some(&full), subset[0]), Some(1));
+    assert_eq!(playback_index(Some(&full), subset[1]), Some(2));
+}
+#[test]
+fn sorted_display_and_playback_subsets_keep_their_own_membership() {
+    let full = [3, 1, 0, 2];
+    let display = sorted_subset(&full, Some(&[2, 1]));
+    let playback = sorted_subset(&full, Some(&[0, 1, 2]));
+    assert_eq!(display, [1, 2]);
+    assert_eq!(playback, [1, 0, 2]);
+    assert_eq!(playback_index(Some(&playback), display[1]), Some(2));
+    assert_eq!(playback_index(Some(&playback), 3), None);
+}
+#[test]
+fn track_header_sorts_once_on_pointer_release() {
+    use rust_glass::input::Event::*;
+    let mut ctx = Context::new();
+    let mut clicks = 0;
+    let area = rect(20., 20., 180., 26.);
+    for frame in 0..6 {
+        let events = match frame {
+            1 => vec![PointerMoved(vec2(60., 30.))],
+            2 => vec![PointerDown],
+            4 => vec![PointerUp],
+            _ => vec![],
+        };
+        ctx.begin_frame(vec2(400., 200.), 1., frame as f64 / 60., &events);
+        region(&mut ctx, "headers", area, |ui| {
+            let r = track_header_hit(ui, "title", area, "Title", None, false);
+            let clicked = header_sort_clicked(ui.ctx, &r, false);
+            assert_eq!(clicked, frame == 4);
+            clicks += usize::from(clicked);
+        });
+        ctx.end_frame();
+    }
+    assert_eq!(clicks, 1);
+}
+#[test]
+fn track_header_drag_stays_suppressed_after_its_drop_is_consumed() {
+    use rust_glass::input::Event::*;
+    let mut ctx = Context::new();
+    let mut clicks = 0;
+    let mut drops = 0;
+    let area = rect(20., 20., 180., 26.);
+    for frame in 0..7 {
+        let events = match frame {
+            1 | 4 => vec![PointerMoved(vec2(60., 30.))],
+            2 => vec![PointerDown],
+            3 => vec![PointerMoved(vec2(80., 30.))],
+            5 => vec![PointerUp],
+            _ => vec![],
+        };
+        ctx.begin_frame(vec2(400., 200.), 1., frame as f64 / 60., &events);
+        region(&mut ctx, "headers", area, |ui| {
+            let dragging = ui.ctx.dragged::<DraggedTrackColumn>().is_some();
+            if ui.ctx.input.released && dragging {
+                let dropped = ui.ctx.take_drop::<DraggedTrackColumn>(area);
+                assert_eq!(dropped, Some(DraggedTrackColumn(TrackColumn::Album)));
+                assert!(ui.ctx.dragged_id().is_none());
+                drops += 1;
+            }
+            let r = track_header_hit(ui, "album", area, "Album", None, true);
+            if frame == 3 {
+                assert!(r.held);
+                assert!((ui.ctx.input.pointer.unwrap() - ui.ctx.input.press_origin).length() > 5.);
+                ui.ctx.start_drag(r.id, Box::new(DraggedTrackColumn(TrackColumn::Album)), Vec2::ZERO, vec2(80., 28.));
+            }
+            if frame == 5 {
+                assert!(r.clicked(), "the header also receives a click after dragging back to its origin");
+                assert!(header_sort_clicked(ui.ctx, &r, false), "the captured drag state must suppress this click");
+            }
+            clicks += usize::from(header_sort_clicked(ui.ctx, &r, dragging));
+        });
+        ctx.end_frame();
+    }
+    assert_eq!(drops, 1);
+    assert_eq!(clicks, 0);
+}
+#[test]
+fn column_divider_release_does_not_sort_the_overlapping_header() {
+    use rust_glass::input::Event::*;
+    let mut ctx = Context::new();
+    let mut clicks = 0;
+    let mut divider_releases = 0;
+    let area = rect(20., 20., 180., 26.);
+    let divider = rect(190., 20., 12., 26.);
+    for frame in 0..6 {
+        let events = match frame {
+            1 => vec![PointerMoved(vec2(195., 30.))],
+            2 => vec![PointerDown],
+            3 => vec![PointerMoved(vec2(198., 30.))],
+            4 => vec![PointerUp],
+            _ => vec![],
+        };
+        ctx.begin_frame(vec2(400., 200.), 1., frame as f64 / 60., &events);
+        region(&mut ctx, "headers", rect(0., 0., 400., 200.), |ui| {
+            let r = track_header_hit(ui, "album", area, "Album", None, true);
+            clicks += usize::from(header_sort_clicked(ui.ctx, &r, false));
+            let id = ui.make_id("divider");
+            let divider = ui.interact(id, divider, Sense::Drag);
+            divider_releases += usize::from(divider.released);
+        });
+        ctx.end_frame();
+    }
+    assert_eq!(divider_releases, 1);
+    assert_eq!(clicks, 0);
+}
+#[test]
+fn track_header_supports_keyboard_and_screen_reader_activation() {
+    use rust_glass::accessibility::{Action, Role};
+    use rust_glass::input::{Event, Key};
+    let mut ctx = Context::new();
+    ctx.set_accessibility(true);
+    let mut clicks = 0;
+    let mut header_id = None;
+    let area = rect(20., 20., 180., 26.);
+    for frame in 0..7 {
+        let events = match frame {
+            1 => vec![Event::Key(Key::Tab)],
+            2 => vec![Event::Key(Key::Enter)],
+            4 => vec![Event::Key(Key::Space)],
+            5 => vec![Event::Access(header_id.unwrap(), Action::Click)],
+            _ => vec![],
+        };
+        ctx.begin_frame(vec2(400., 200.), 1., frame as f64 / 60., &events);
+        region(&mut ctx, "headers", area, |ui| {
+            let r = track_header_hit(ui, "title", area, "Title", Some(true), false);
+            header_id = Some(r.id);
+            let clicked = header_sort_clicked(ui.ctx, &r, false);
+            assert_eq!(clicked, matches!(frame, 2 | 4 | 5));
+            clicks += usize::from(clicked);
+            let node = ui.ctx.access_nodes().iter().find(|n| n.id == r.id).unwrap();
+            assert_eq!(node.role, Role::Button);
+            assert_eq!(node.label, format!("{}: Title", tr("Sort by")));
+            assert_eq!(node.value.as_deref(), Some(tr("Descending")));
+            assert!(node.focusable);
+        });
+        ctx.end_frame();
+    }
+    assert_eq!(clicks, 3);
 }
 /// Height of an entry in the column: with its cover, as a line of text, and as a cover in the rail.
 const ITEM: f32 = 46.;
@@ -1498,27 +1704,37 @@ impl Desk {
     }
 
     pub fn rows_with_order(&mut self, ui: &mut Ui, list: Rows, playback: Option<&[usize]>) {
+        let liked_page = pages::is_liked(list.uri) || list.uri.starts_with(LIKED_BY);
+        let sort = self.playlist_sort_for(list.uri, liked_page);
+        let sorted = (sort.key != PlaylistSort::Custom)
+            .then(|| self.cached_list_order(list.tracks, sort, list.uri));
+        // A table may show an artist, album, mood, or search subset of its backing tracks.
+        // Keep that membership, and keep playback's full context separate from visible matches.
+        let display_order = sorted.as_ref().map(|full| sorted_subset(full, list.order));
+        let playback_order = sorted.as_ref().map(|full| sorted_subset(full, playback));
+        let list = Rows { order: display_order.as_deref().or(list.order), ..list };
+        let playback = playback_order.as_deref().or(playback);
         let (w, h) = (ui.available_width(), self.look.row);
         let ts = list.tracks;
         let len = list.order.map_or(ts.len(), |o| o.len().min(ts.len()));
         // Artist likes share the backing collection, but only the matching songs inform the columns.
-        let sample = || (0..30).map_while(|i| ts.get(match playback {
+        // Check the whole context so sorting sparse metadata cannot make its column disappear.
+        let context_tracks = || (0..ts.len()).map_while(|i| ts.get(match playback {
             Some(order) => *order.get(i)?,
             None => i,
         }));
         let has_album = !list.uri.starts_with("spotify:album:")
-            && sample().any(|t| t.album.as_ref().is_some_and(|a| !a.name.is_empty()));
+            && context_tracks().any(|t| t.album.as_ref().is_some_and(|a| !a.name.is_empty()));
         let mix = self.mixes(list.uri);
         if mix {
             self.want_tempos(list.uri, ts.len(), ts.iter().map(|t| t.uri.as_str()))
         }
-        let has_plays = !mix && sample().any(|t| t.playcount.is_some());
+        let has_plays = !mix && context_tracks().any(|t| t.playcount.is_some());
         let flat = css::spotify();
         if self.v.selecting && canonical_uri(list.uri) == self.v.selection_uri {
             self.track_selection_bar(ui, &list);
         }
         let choosing = self.v.selecting && canonical_uri(list.uri) == self.v.selection_uri;
-        let liked_page = list.uri == LIKED || list.uri == LIKED_SONGS_URI || self.route.uri() == LIKED || list.uri.starts_with(LIKED_BY);
         let is_collaborative = list.uri.starts_with("spotify:playlist:")
             && (self
                 .pages
@@ -1526,17 +1742,18 @@ impl Desk {
                 .is_some_and(|p| matches!(p.as_ref(), Page::List(l) if l.collaborative))
                 || {
                     let mut adders: HashSet<&str> = HashSet::new();
-                    for t in sample() {
+                    for t in context_tracks() {
                         if let Some(ab) = t.added_by.as_ref() {
                             let key = if !ab.uri.is_empty() { ab.uri.as_str() } else { ab.name.as_str() };
                             if !key.is_empty() {
                                 adders.insert(key);
+                                if adders.len() > 1 { break; }
                             }
                         }
                     }
                     adders.len() > 1
                 });
-        let has_added = liked_page || is_collaborative || sample().any(|t| !t.added_at.is_empty());
+        let has_added = liked_page || is_collaborative || context_tracks().any(|t| !t.added_at.is_empty());
         let can_reorder = list.own.is_some()
             && self.playlist_sort_for(list.uri, liked_page).key == PlaylistSort::Custom
             && self.list_query().is_none();
@@ -1550,19 +1767,9 @@ impl Desk {
             has_plays,
             self.extra.track_columns,
         );
-        // Keep the header visible on playlists/albums/likes even when all optional columns are hidden,
-        // so the user can always right-click or click the columns icon to bring them back.
-        let names = if flat {
-            !list.uri.starts_with("spotify:artist:")
-        } else {
-            !list.uri.starts_with("spotify:artist:")
-                || cols.show_album
-                || cols.show_plays
-                || cols.show_added
-                || cols.show_time
-                || cols.tempo_w > 0.
-        };
-        if names {
+        // Every track table keeps its sortable header, including artist tracks and tables
+        // with all optional columns hidden. The columns button can bring them back.
+        {
             let a = row(ui, if flat { 34. } else { 26. });
             let size = if flat { 12.5 } else { 12. };
             let a = sub(a, 0., 0., w, if flat { 32. } else { 26. });
@@ -1570,19 +1777,32 @@ impl Desk {
                 center(ui, sub(a, 0., 0., 42., 26.), "#", size, Weight::Regular, muted_color());
                 ui.painter().fill(sub(a, 0., 31., w, 1.), 0., tone(0.1))
             }
+            // Snapshot before processing any drop targets: a drop can consume the drag payload.
+            let active_drag = ui.ctx.dragged::<DraggedTrackColumn>().map(|d| d.0);
+            let mut picked_sort = None;
+            let title_x = if flat { 46. } else { text_x };
+            let title_rect = sub(a, title_x, 0., text_x + cols.title_w - title_x, 26.);
+            let title_direction = (sort.key == PlaylistSort::Title).then_some(sort.desc);
+            let title_r = track_header_hit(ui, ("track-title-hdr", list.uri), title_rect, tr("Title"), title_direction, false);
+            if header_sort_clicked(ui.ctx, &title_r, active_drag.is_some()) {
+                picked_sort = Some(PlaylistSort::Title);
+            }
             text(
                 ui,
-                sub(a, if flat { 46. } else { text_x }, 0., cols.title_w.min(120.), 26.),
+                sub(title_rect, 0., 0., (title_rect.width() - 18.).max(0.).min(120.), 26.),
                 tr("Title"),
                 size,
                 Weight::Medium,
-                muted_color(),
+                if title_direction.is_some() { accent_color() } else if title_r.hovered { text_color() } else { muted_color() },
             );
+            if let Some(desc) = title_direction {
+                let label_w = ui.ctx.measure(tr("Title"), size, Weight::Medium).x;
+                track_sort_arrow(ui, sub(title_rect, label_w.min((title_rect.width() - 18.).max(0.)) + 2., 0., 14., 26.), desc);
+            }
             if cols.tempo_w > 0. {
                 text(ui, sub(a, cols.tempo_x, 0., 60., 26.), tr("BPM"), size, Weight::Medium, muted_color());
                 text(ui, sub(a, cols.tempo_x + 76., 0., 70., 26.), tr("Key"), size, Weight::Medium, muted_color())
             }
-            let active_drag = ui.ctx.dragged::<DraggedTrackColumn>().map(|d| d.0);
             for (col, col_x, col_w) in cols.visible_slots() {
                 let slot_rect = sub(a, col_x, 0., col_w, 26.);
                 let pill_rect = rect(
@@ -1591,8 +1811,12 @@ impl Desk {
                     (slot_rect.width() + 4.).min(a.right() - (slot_rect.left() - 2.).max(a.left())),
                     22.,
                 );
-                let col_id = ui.make_id(("track-col-hdr", list.uri, col));
-                let col_r = ui.interact(col_id, slot_rect, Sense::Click);
+                let direction = (sort.key == col.sort_key()).then_some(sort.desc);
+                let col_r = track_header_hit(ui, ("track-col-hdr", list.uri, col), slot_rect, tr(col.label()), direction, true);
+                let col_id = col_r.id;
+                if header_sort_clicked(ui.ctx, &col_r, active_drag.is_some()) {
+                    picked_sort = Some(col.sort_key());
+                }
                 if ui.ctx.input.down
                     && ui.ctx.is_active(col_id)
                     && ui.ctx.dragged_id().is_none()
@@ -1639,35 +1863,43 @@ impl Desk {
                     if hv > 0.01 {
                         ui.painter().fill(pill_rect, 8., tone(0.08 * hv));
                     }
-                    if col_r.hovered {
-                        ui.ctx.cursor = rust_glass::context::Cursor::Grab;
-                        tooltip(ui.ctx, col_id, slot_rect, tr("Drag to reorder"));
-                    }
                 }
                 let old_op = ui.opacity;
                 ui.opacity *= opacity_mul;
-                let color = if active_drag.is_none() && col_r.hovered {
+                let color = if direction.is_some() {
+                    accent_color()
+                } else if active_drag.is_none() && col_r.hovered {
                     text_color()
                 } else {
                     muted_color()
                 };
+                let label_rect = sub(slot_rect, 0., 0., (col_w - if direction.is_some() { 18. } else { 0. }).max(0.), 26.);
                 match col {
                     TrackColumn::Album => {
-                        text(ui, sub(slot_rect, 0., 0., col_w.min(120.), 26.), tr("Album"), size, Weight::Medium, color);
+                        text(ui, sub(label_rect, 0., 0., label_rect.width().min(120.), 26.), tr("Album"), size, Weight::Medium, color);
                     }
                     TrackColumn::Added => {
-                        text(ui, sub(slot_rect, 0., 0., col_w, 26.), tr("Date added"), size, Weight::Medium, color);
+                        text(ui, label_rect, tr("Date added"), size, Weight::Medium, color);
                     }
                     TrackColumn::Plays => {
-                        right(ui, sub(slot_rect, 0., 0., col_w, 26.), tr("Plays"), size, Weight::Medium, color);
+                        right(ui, label_rect, tr("Plays"), size, Weight::Medium, color);
                     }
                     TrackColumn::Time => {
                         if flat {
-                            ui.painter().icon(vec2(slot_rect.right() - 8., slot_rect.center().y), 17., Icon::Clock, color);
+                            ui.painter().icon(vec2(label_rect.right() - 8., label_rect.center().y), 17., Icon::Clock, color);
                         } else {
-                            right(ui, sub(slot_rect, 0., 0., col_w, 26.), tr("Time"), size, Weight::Medium, color);
+                            right(ui, label_rect, tr("Time"), size, Weight::Medium, color);
                         }
                     }
+                }
+                if let Some(desc) = direction {
+                    let arrow_x = if matches!(col, TrackColumn::Album | TrackColumn::Added) {
+                        let label_w = ui.ctx.measure(tr(col.label()), size, Weight::Medium).x;
+                        label_w.min(label_rect.width()) + 2.
+                    } else {
+                        col_w - 14.
+                    };
+                    track_sort_arrow(ui, sub(slot_rect, arrow_x, 0., 14., 26.), desc);
                 }
                 ui.opacity = old_op;
             }
@@ -1737,6 +1969,10 @@ impl Desk {
                 menu_open,
             ) {
                 self.popup(ui.ctx, Menu::TrackColumns);
+            }
+            if let Some(key) = picked_sort {
+                self.set_playlist_sort(list.uri, sort.click_header(key));
+                ui.ctx.request_repaint();
             }
         }
         let found = playback.and_then(|_| self.found_context(list.name, list.uri));
@@ -2174,7 +2410,9 @@ impl Desk {
         if !ts.is_empty() && tab_bar.width() >= seg_w + 104. {
             let play_w = button_width(ui, tr("Play"), 13.5, 42., 92.);
             if pill(ui, "local-play-all", sub(tab_bar, tab_bar.width() - play_w, 1., play_w, 34.), tr("Play"), Some(Icon::Play), true) {
-                self.play_index(tr("Local files"), LOCAL, ts, 0, ui.ctx.time);
+                let order = self.cached_list_order(ts, self.playlist_sort_for(LOCAL, false), LOCAL);
+                let tracks: Vec<_> = order.iter().filter_map(|&i| ts.get(i).cloned()).collect();
+                self.play_index(tr("Local files"), LOCAL, &tracks, 0, ui.ctx.time);
             }
         }
         ui.space(14.);
@@ -2221,6 +2459,8 @@ impl Desk {
                     }
                     LocalMusicFocus::All => unreachable!(),
                 };
+            let full = self.cached_list_order(ts, self.playlist_sort_for(LOCAL, false), LOCAL);
+            let indices = sorted_subset(&full, Some(&indices));
 
             let back_row = row(ui, 34.);
             let back_lbl = tr("Back");
