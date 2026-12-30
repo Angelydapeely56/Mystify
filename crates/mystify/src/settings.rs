@@ -685,6 +685,21 @@ impl Desk {
                     this.extra.animated_cover ^= true;
                     this.save()
                 }
+                if this.extra.animated_cover {
+                    let b = this.setting(ui, tr("Animated cover quality"));
+                    let labels = [tr("Low"), tr("Medium"), tr("High")];
+                    let mut quality = this.extra.animated_cover_quality.index();
+                    let picked = ui.in_rect("animated-cover-quality", b, |ui| {
+                        ComboBox::new(&mut quality, &labels)
+                            .width(b.width())
+                            .show(ui)
+                    });
+                    if picked {
+                        this.extra.animated_cover_quality = AnimatedCoverQuality::from_index(quality);
+                        this.save();
+                    }
+                    setting_hint(ui, tr(this.extra.animated_cover_quality.detail()));
+                }
                 if this.setting_switch(ui, tr("Custom CSS (hot-reload)"), this.extra.custom_css) {
                     this.extra.custom_css ^= true;
                     this.save();

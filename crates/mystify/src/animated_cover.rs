@@ -2,21 +2,43 @@
 //! Playback is not wired up yet.
 
 use super::cover_cache;
+use crate::model::AnimatedCoverQuality;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 const API: &str = "https://artwork.m8tec.top/api/v1/artwork/search";
-/// Medium quality. The other sizes come with the quality setting.
-const SIZE: u32 = 486;
-const BITRATE: u64 = 1_100_000;
+#[derive(Clone, Copy)]
+struct QualityProfile {
+    size: u32,
+    bitrate: u64,
+}
+
+fn quality_profile(quality: AnimatedCoverQuality) -> QualityProfile {
+    match quality {
+        AnimatedCoverQuality::Low => QualityProfile {
+            size: 486,
+            bitrate: 750_000,
+        },
+        AnimatedCoverQuality::Medium => QualityProfile {
+            size: 486,
+            bitrate: 1_100_000,
+        },
+        AnimatedCoverQuality::High => QualityProfile {
+            size: 768,
+            bitrate: 2_100_000,
+        },
+    }
+}
+
 const MAX_VIDEO: usize = 24 * 1024 * 1024;
 const BUDGET: u64 = 512 * 1024 * 1024;
 /// Short, because a "not found" can be temporary.
 const MISSING_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-
-static CURRENT: Mutex<Option<(String, tokio::task::JoinHandle<()>)>> = Mutex::new(None);
+static NEXT_GEN: AtomicU64 = AtomicU64::new(1);
+static CURRENT: Mutex<Option<(String, u64, tokio::task::JoinHandle<()>)>> = Mutex::new(None);
 
 pub fn dir() -> PathBuf {
     cover_cache::dir().with_file_name("animated cover")
@@ -34,39 +56,84 @@ pub fn clear() {
     }
 }
 
+pub fn cached_path(album_uri: &str, quality: AnimatedCoverQuality) -> Option<PathBuf> {
+    let id = album_uri
+        .strip_prefix("spotify:album:")
+        .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()))?;
+    let base = dir();
+    let preferred = base.join(format!("{id}-{}.mp4", quality_profile(quality).size));
+    if preferred.is_file() {
+        return Some(preferred);
+    }
+    for q in [
+        AnimatedCoverQuality::Medium,
+        AnimatedCoverQuality::Low,
+        AnimatedCoverQuality::High,
+    ] {
+        let candidate = base.join(format!("{id}-{}.mp4", quality_profile(q).size));
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+
 /// Safe to call every frame: only a new album starts work, and it cancels the old one.
 /// Must run inside the tokio runtime.
 pub fn request(album_uri: &str, album: &str, artist: &str) {
+    request_with_quality(album_uri, album, artist, AnimatedCoverQuality::Medium);
+}
+
+pub fn request_with_quality(
+    album_uri: &str,
+    album: &str,
+    artist: &str,
+    quality: AnimatedCoverQuality,
+) {
     let Some(id) = album_uri
         .strip_prefix("spotify:album:")
         .filter(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric()))
     else {
         return;
     };
+    let profile = quality_profile(quality);
+    let key = format!("{id}@{}", profile.size);
     let Ok(mut current) = CURRENT.lock() else { return };
-    if current.as_ref().is_some_and(|(last, _)| last == id) {
+    if current.as_ref().is_some_and(|(last, _, _)| last == &key) {
         return;
     }
-    if let Some((_, task)) = current.take() {
+    if let Some((_, _, task)) = current.take() {
         task.abort();
     }
+    let generation = NEXT_GEN.fetch_add(1, Ordering::Relaxed);
     let (id, album, artist) = (id.to_owned(), album.to_owned(), artist.to_owned());
-    let key = id.clone();
     let task = tokio::spawn(async move {
-        let status = match fetch(&id, &album, &artist).await {
+        let status = match fetch(&id, &album, &artist, profile).await {
             Ok(status) => status.to_owned(),
             Err(error) => format!("failed: {error}"),
         };
-        // Lets a tester see what happened without logs.
-        if fs::create_dir_all(dir()).is_ok() {
-            let _ = fs::write(dir().join("last-status.txt"), format!("{artist} - {album}: {status}\n"));
+        let still_current = CURRENT
+            .lock()
+            .ok()
+            .is_some_and(|g| g.as_ref().is_some_and(|(_, gen, _)| *gen == generation));
+        if still_current && fs::create_dir_all(dir()).is_ok() {
+            let _ = fs::write(
+                dir().join("last-status.txt"),
+                format!("{artist} - {album}: {status}\n"),
+            );
         }
     });
-    *current = Some((key, task));
+    *current = Some((key, generation, task));
 }
 
-async fn fetch(id: &str, album: &str, artist: &str) -> Result<&'static str, String> {
-    let video = dir().join(format!("{id}-{SIZE}.mp4"));
+async fn fetch(
+    id: &str,
+    album: &str,
+    artist: &str,
+    profile: QualityProfile,
+) -> Result<&'static str, String> {
+    let video = dir().join(format!("{id}-{}.mp4", profile.size));
     if video.is_file() {
         if let Ok(file) = fs::File::options().write(true).open(&video) {
             let _ = file.set_modified(SystemTime::now());
@@ -112,7 +179,7 @@ async fn fetch(id: &str, album: &str, artist: &str) -> Result<&'static str, Stri
 
     let master_url = apple_url(&master_url)?;
     let master = text(&client, master_url.clone()).await?;
-    let variant = pick_variant(&master).ok_or("no H.264 variant")?;
+    let variant = pick_variant(&master, profile).ok_or("no H.264 variant")?;
     let media_url = apple_url(master_url.join(variant).map_err(|e| e.to_string())?.as_str())?;
     let media = text(&client, media_url.clone()).await?;
     let file = single_file(&media).ok_or("unsupported playlist")?;
@@ -170,7 +237,7 @@ fn base_name(name: &str) -> String {
 }
 
 /// The H.264 variant closest to `SIZE`, then to `BITRATE`.
-fn pick_variant(master: &str) -> Option<&str> {
+fn pick_variant(master: &str, profile: QualityProfile) -> Option<&str> {
     let mut lines = master.lines();
     let mut best: Option<((u32, u64), &str)> = None;
     while let Some(line) = lines.next() {
@@ -185,7 +252,7 @@ fn pick_variant(master: &str) -> Option<&str> {
         };
         let Some(width) = number("RESOLUTION=") else { continue };
         let bitrate = number("AVERAGE-BANDWIDTH=").unwrap_or(0);
-        let score = ((width as u32).abs_diff(SIZE), bitrate.abs_diff(BITRATE));
+        let score = ((width as u32).abs_diff(profile.size), bitrate.abs_diff(profile.bitrate));
         if best.is_none_or(|(s, _)| score < s) {
             best = Some((score, url));
         }
@@ -213,7 +280,7 @@ fn store(path: &Path, data: &[u8]) -> std::io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    let tmp = path.with_extension("tmp");
+    let tmp = PathBuf::from(format!("{}.part", path.display()));
     fs::write(&tmp, data)?;
     fs::rename(&tmp, path)
 }
@@ -257,7 +324,9 @@ mod tests {
             line("avc1.64001f", 2_123_379, 768, "high"),
         ]
         .concat();
-        assert_eq!(pick_variant(&master), Some("medium"));
+        assert_eq!(pick_variant(&master, quality_profile(AnimatedCoverQuality::Medium)), Some("medium"));
+        assert_eq!(pick_variant(&master, quality_profile(AnimatedCoverQuality::Low)), Some("low"));
+        assert_eq!(pick_variant(&master, quality_profile(AnimatedCoverQuality::High)), Some("high"));
     }
 
     #[test]

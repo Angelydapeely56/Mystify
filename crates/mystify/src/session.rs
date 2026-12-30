@@ -2289,11 +2289,23 @@ impl Desk {
         })
     }
     fn sync_canvas(&mut self, ctx: &mut Context) {
+        let album_uri = self
+            .audio
+            .now_playing
+            .as_ref()
+            .and_then(|t| t.album.as_ref())
+            .map(|a| a.uri.clone())
+            .unwrap_or_default();
         if self.extra.animated_cover {
             if let Some(t) = &self.audio.now_playing {
                 if let Some(album) = &t.album {
                     let artist = t.artists.first().map_or("", |a| a.name.as_str());
-                    animated_cover::request(&album.uri, &album.name, artist);
+                    animated_cover::request_with_quality(
+                        &album.uri,
+                        &album.name,
+                        artist,
+                        self.extra.animated_cover_quality,
+                    );
                 }
             }
         }
@@ -2327,13 +2339,32 @@ impl Desk {
             let token = self.movie.next_token();
             self.movie.meta_task = Some(self.jobs.canvas_meta(uri.to_owned(), token));
         }
+        let want_anim = self.extra.animated_cover
+            && !ctx.software_renderer()
+            && !uri.is_empty()
+            && !album_uri.is_empty()
+            && (!self.extra.canvas || self.movie.available == Some(false));
+        if panel
+            && want_anim
+            && self.movie.frames.is_empty()
+            && self.movie.task.is_none()
+            && self.movie.video_due(ctx.time)
+        {
+            if let Some(path) =
+                animated_cover::cached_path(&album_uri, self.extra.animated_cover_quality)
+            {
+                let token = self.movie.next_token();
+                self.movie.task =
+                    Some(self.jobs.animated_cover_movie(uri.to_owned(), path, token));
+            }
+        }
         let stage_without_lyrics = self.v.expanded
             && (self.v.stage.mode == 0
                 || self.audio.now_playing.as_ref().is_none_or(|t| !self.stage_lyrics_ready_or_loading(t)));
         let visible = panel && (self.v.pane == Pane::Details || stage_without_lyrics);
-        if !visible || !self.extra.canvas {
+        if !visible || (!self.extra.canvas && !want_anim) {
             // Let the closing animation finish and avoid decoding again on a quick reopen.
-            if !self.extra.canvas || ctx.time - self.movie.last_visible > 1. {
+            if (!self.extra.canvas && !want_anim) || ctx.time - self.movie.last_visible > 1. {
                 self.movie.release_video(ctx);
             }
             return;

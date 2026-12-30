@@ -1425,6 +1425,28 @@ impl Jobs {
             j.send(Event::Movie(u, token, frames));
         })
     }
+    pub fn animated_cover_movie(
+        &self,
+        u: String,
+        path: std::path::PathBuf,
+        token: u64,
+    ) -> tokio::task::JoinHandle<()> {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let frames = tokio::task::spawn_blocking(move || {
+                let bytes = std::fs::read(path).ok()?;
+                if bytes.len() > 24 * 1024 * 1024 {
+                    return None;
+                }
+                decode_canvas(bytes)
+            })
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+            j.send(Event::Movie(u, token, frames));
+        })
+    }
     pub fn download_playlist(
         &self,
         uri: String,

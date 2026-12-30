@@ -1112,6 +1112,54 @@ pub enum CoverShape {
     Circle,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnimatedCoverQuality {
+    Low,
+    Medium,
+    High,
+}
+
+impl Default for AnimatedCoverQuality {
+    fn default() -> Self {
+        Self::Medium
+    }
+}
+
+impl AnimatedCoverQuality {
+    pub fn from_index(index: usize) -> Self {
+        match index {
+            0 => Self::Low,
+            2 => Self::High,
+            _ => Self::Medium,
+        }
+    }
+
+    pub fn index(self) -> usize {
+        match self {
+            Self::Low => 0,
+            Self::Medium => 1,
+            Self::High => 2,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+        }
+    }
+
+    pub fn detail(self) -> &'static str {
+        match self {
+            Self::Low => "Smaller video file and faster loading",
+            Self::Medium => "Balanced resolution and bitrate",
+            Self::High => "Highest available cover quality",
+        }
+    }
+}
+
 impl CoverShape {
     pub const ALL: [(Self, &'static str); 2] = [
         (Self::Circle, "Circle"),
@@ -1169,6 +1217,8 @@ pub struct Extras {
     pub crossfade_length: u8,
     pub canvas: bool,
     pub animated_cover: bool,
+    #[serde(default)]
+    pub animated_cover_quality: AnimatedCoverQuality,
     pub reduce: bool,
     /// The colors of the background drift while a song plays.
     #[serde(default)]
