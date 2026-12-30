@@ -388,21 +388,22 @@ impl Desk {
 
     // ----- collections -----
 
-    fn cached_list_order(
+    pub(crate) fn cached_list_order(
         &mut self,
         tracks: &[Track],
         sort: PlaylistSortSetting,
         uri: &str,
     ) -> std::rc::Rc<Vec<usize>> {
+        let uri = session::track_sort_scope(uri, &self.route);
         let ptr = tracks.as_ptr() as usize;
         let len = tracks.len();
         if let Some((c_ptr, c_len, c_sort, c_uri, cached)) = &self.v.list_order {
-            if *c_ptr == ptr && *c_len == len && *c_sort == sort && c_uri == uri {
+            if *c_ptr == ptr && *c_len == len && *c_sort == sort && *c_uri == uri {
                 return cached.clone();
             }
         }
         let rc = std::rc::Rc::new(playlist_sort_order(tracks, sort));
-        self.v.list_order = Some((ptr, len, sort, uri.to_owned(), rc.clone()));
+        self.v.list_order = Some((ptr, len, sort, uri, rc.clone()));
         rc
     }
 
@@ -417,6 +418,12 @@ impl Desk {
             order = Some(if self.extra.search_plays_all { full } else { self.list_matches(ui.ctx, &l.tracks, &full) });
         }
         let Some(h) = Head::of(p) else { return };
+        if order.is_none() && !matches!(p, Page::Show(..)) {
+            let sort = self.playlist_sort_for(h.rows.uri, false);
+            if sort.key != PlaylistSort::Custom {
+                order = Some(self.cached_list_order(h.rows.tracks, sort, h.rows.uri));
+            }
+        }
         ui.spacing = 0.;
         self.head(ui, &h, order.as_deref().map(Vec::as_slice));
         ui.space(12.);
@@ -867,6 +874,9 @@ impl Desk {
         }
         let title = likes.title();
         let uri = likes.context();
+        let sort = self.playlist_sort_for(&uri, true);
+        let full = self.cached_list_order(&list.tracks, sort, &uri);
+        let order = library::sorted_subset(&full, Some(&likes.order));
         let side = if css::spotify() { 52. } else { 44. };
         let bar = row(ui, side);
         let on = self.audio.is_context_active(&uri);
@@ -874,7 +884,8 @@ impl Desk {
             if on {
                 self.toggle();
             } else {
-                self.start_collection(&title, &uri, &likes.tracks(list), None);
+                let tracks: Vec<_> = order.iter().filter_map(|&i| list.tracks.get(i).cloned()).collect();
+                self.start_collection(&title, &uri, &tracks, None);
             }
         }
         let x = side + 16.;
@@ -882,7 +893,7 @@ impl Desk {
         self.head_title(ui, sub(bar, x, 0., bar.width() - x, side), &title, size, false);
         ui.space(16.);
         self.rows(ui, Rows {
-            name: &title, uri: &uri, tracks: &list.tracks, order: Some(&likes.order),
+            name: &title, uri: &uri, tracks: &list.tracks, order: Some(&order),
             own: None, limit: usize::MAX, art: ui.available_width() >= TIGHT,
         });
     }
@@ -918,16 +929,6 @@ impl Desk {
                 self.open_playlist_find(ui.ctx);
             }
         }
-        if flat && self.mixes(uri) {
-            let r = ui.interact(ui.make_id(("mixed-sort", uri)), combo, Sense::Hover);
-            text(ui, sub(combo, 12., 0., combo.width() - 36., combo.height()), tr("Custom order"), 14., Weight::Medium, MUTED);
-            ui.painter().icon(vec2(combo.right() - 12., combo.center().y), 16., Icon::Sliders, MUTED);
-            if r.hovered {
-                ui.ctx.cursor = rust_glass::context::Cursor::NotAllowed;
-                tooltip(ui.ctx, r.id, combo, tr("Turn off mix to change your sort order"));
-            }
-            return current;
-        }
         let picked = ui.in_rect(("playlist-sort", uri), combo, |ui| {
             ComboBox::new(&mut idx, &labels)
                 .width(combo.width())
@@ -954,8 +955,7 @@ impl Desk {
             }
         }
         if next != current {
-            self.extra.playlist_sort.insert(uri.to_string(), next);
-            self.save();
+            self.set_playlist_sort(uri, next);
         }
         next
     }

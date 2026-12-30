@@ -192,14 +192,52 @@ fn refreshable_playlist_matches_liked_and_playlists_only() {
     assert!(!is_refreshable_playlist(&Route::Home(String::new())));
 }
 
+/// Keep aliases and filtered playback contexts on their containing table's sort setting.
+pub(crate) fn track_sort_scope(uri: &str, route: &Route) -> String {
+    let uri = found::list_of(uri);
+    if uri == LIKED || uri == LIKED_SONGS_URI || uri.starts_with(moods::CONTEXT) {
+        LIKED.to_owned()
+    } else if uri.is_empty() {
+        format!("mystify:tracklist:{}", route.kind_label())
+    } else {
+        uri.to_owned()
+    }
+}
+
+#[test]
+fn track_sort_scopes_share_liked_aliases_and_filtered_contexts() {
+    let route = Route::item(LIKED);
+    for uri in [
+        LIKED.to_owned(),
+        LIKED_SONGS_URI.to_owned(),
+        format!("{}calm", moods::CONTEXT),
+        format!("mystify:found:{LIKED_SONGS_URI}?rain"),
+        format!("mystify:found:{}calm?rain", moods::CONTEXT),
+    ] {
+        assert_eq!(track_sort_scope(&uri, &route), LIKED);
+    }
+    let playlist = "spotify:playlist:abc";
+    assert_eq!(track_sort_scope(playlist, &route), playlist);
+    assert_eq!(track_sort_scope(&format!("mystify:found:{playlist}?rain"), &route), playlist);
+}
+
+#[test]
+fn track_sort_scopes_keep_artist_likes_and_route_kinds_separate() {
+    let search = Route::Search("rain".into());
+    let artist_a = format!("{LIKED_BY}spotify:artist:a");
+    let artist_b = format!("{LIKED_BY}spotify:artist:b");
+    assert_eq!(track_sort_scope(&artist_a, &search), artist_a);
+    assert_ne!(track_sort_scope(&artist_a, &search), track_sort_scope(&artist_b, &search));
+    assert_ne!(track_sort_scope(&artist_a, &search), track_sort_scope(LIKED, &search));
+    assert_eq!(track_sort_scope("", &search), track_sort_scope("", &Route::Search("sun".into())));
+    assert_ne!(track_sort_scope("", &search), track_sort_scope("", &Route::Discover));
+}
+
 impl Desk {
     pub fn playlist_sort_for(&self, uri: &str, liked: bool) -> PlaylistSortSetting {
-        if css::spotify() && self.mixes(uri) {
-            return PlaylistSortSetting::new(PlaylistSort::Custom);
-        }
         self.extra
             .playlist_sort
-            .get(uri)
+            .get(&track_sort_scope(uri, &self.route))
             .copied()
             .unwrap_or_else(|| {
                 if liked {
@@ -208,6 +246,10 @@ impl Desk {
                     PlaylistSortSetting::default()
                 }
             })
+    }
+    pub fn set_playlist_sort(&mut self, uri: &str, sort: PlaylistSortSetting) {
+        self.extra.playlist_sort.insert(track_sort_scope(uri, &self.route), sort);
+        self.save();
     }
     pub fn episode_sort_for(&self, uri: &str) -> EpisodeSort {
         self.extra.show_sort.get(uri).copied().unwrap_or_default()
