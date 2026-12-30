@@ -2368,7 +2368,7 @@ impl Desk {
                 self.movie.release_video(ctx);
             }
             return;
-        }lt
+        }
         self.movie.last_visible = ctx.time;
         if self.movie.available == Some(true)
             && self.movie.frames.is_empty()
