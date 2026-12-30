@@ -712,6 +712,18 @@ pub fn icon(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, on: bool
     icon_hover(ui, key, a, i, label, on, |ui, r| tooltip(ui.ctx, r.id, r.rect, label))
 }
 
+/// A button that opens or closes a side panel. Unlike [`icon`] it has a face of its own at rest,
+/// so it is found without the pointer.
+pub fn side_button(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str) -> Response {
+    let (r, h) = hit(ui, key, a, label);
+    let b = a.shrink(press(ui, &r) * 2.);
+    let mut p = ui.painter();
+    p.fill(b, Corner::Capsule, tone(0.14 + 0.12 * h));
+    p.stroke(b, Corner::Capsule, 1., tone(0.16 + 0.12 * h));
+    p.icon(a.center(), a.width().min(a.height()) * 0.58, i, text_color());
+    r
+}
+
 pub fn icon_hover(ui: &mut Ui, key: impl Hash, a: Rect, i: Icon, label: &str, on: bool, hover: impl FnOnce(&mut Ui, &Response)) -> bool {
     let (r, h) = hit(ui, key, a, label);
     let d = press(ui, &r);

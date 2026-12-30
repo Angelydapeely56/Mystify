@@ -1225,7 +1225,11 @@ impl Desk {
             };
             text(ui, sub(a, 4., 0., w, 36.), title, 17., Weight::Bold, WHITE)
         }
-        if icon(ui, "close", sub(a, a.width() - 34., 1., 34., 34.), Icon::Close, tr("Close panel"), false) {
+        let r = side_button(ui, "close", sub(a, a.width() - 34., 1., 34., 34.), Icon::SidebarRight, tr("Close panel"));
+        if r.hovered {
+            tooltip(ui.ctx, r.id, r.rect, tr("Close panel"))
+        }
+        if r.clicked() {
             self.v.pane = Pane::None
         }
         match pane {
