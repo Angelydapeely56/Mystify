@@ -825,8 +825,14 @@ impl Desk {
                 };
                 Rect::from_center_size(a.center(), vec2(w, h))
             };
-            ui.painter().shadow(clip, 30., 25., Color::black(0.48));
-            self.movie.draw(ui, clip, self.audio.is_playing())
+            let radius = if self.extra.animated_cover_flat {
+                0.
+            } else {
+                30.
+            };
+            ui.painter().shadow(clip, radius, 25., Color::black(0.48));
+            self.movie
+                .draw_with_radius(ui, clip, self.audio.is_playing(), radius)
         } else {
             self.now_cover(ui, a)
         }

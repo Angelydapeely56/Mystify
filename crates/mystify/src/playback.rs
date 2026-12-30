@@ -19,6 +19,7 @@ impl BarTool {
             Full => (Icon::ArrowsOut, "Full screen", None),
             Song => (Icon::Music, "Song options", None),
             Canvas => (Icon::Photo, "Canvas video", None),
+            AnimatedCover => (Icon::Photo, "Animated cover", None),
             Shuffle => (Icon::Shuffle, "Shuffle", None),
             Repeat => (Icon::Repeat, "Repeat", None),
             Like => (Icon::Heart, "Liked", None),
@@ -199,6 +200,10 @@ impl Movie {
         }
     }
     pub fn draw(&mut self, ui: &mut Ui, a: Rect, playing: bool) {
+        self.draw_with_radius(ui, a, playing, 30.);
+    }
+
+    pub fn draw_with_radius(&mut self, ui: &mut Ui, a: Rect, playing: bool, radius: f32) {
         if self.frames.is_empty() {
             return;
         }
@@ -224,8 +229,13 @@ impl Movie {
         }
         if let Some(id) = self.tex {
             let mut p = ui.painter();
-            let mask = p.add_mask(a, 30., false, Default::default());
-            p.with_mask(mask, |p| p.video_nv12(a, id, VW, VH))
+            let r = radius.max(0.);
+            if r <= 0.5 {
+                p.video_nv12(a, id, VW, VH);
+            } else {
+                let mask = p.add_mask(a, r, false, Default::default());
+                p.with_mask(mask, |p| p.video_nv12(a, id, VW, VH));
+            }
         }
     }
 }
