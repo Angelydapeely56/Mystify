@@ -2184,6 +2184,7 @@ impl Desk {
         self.poll_playlist_add(ctx);
         self.poll_queued_changes(ctx);
         self.touch_library();
+        self.observe_local_listening();
         self.remember_played();
         self.dj_tick(ctx);
         self.sleep_poll(Some(ctx));

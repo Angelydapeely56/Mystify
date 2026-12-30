@@ -50,6 +50,8 @@ mod canvas_codec;
 mod changes;
 mod jam;
 mod library;
+mod local_fixer;
+mod local_foryou;
 mod menus;
 mod native;
 mod offline;

@@ -2380,6 +2380,7 @@ impl Desk {
             return;
         }
 
+        self.fixer_popups(ui, ts);
         let index = self.local_collection_index(0, ts);
 
         // Header: title + stats summary.
@@ -2483,23 +2484,31 @@ impl Desk {
 
         // Navigation tabs (Overview / Songs / Albums / Artists) + optional Play button.
         let tab_bar = row(ui, 36.);
-        let tab_labels = [tr("Overview"), tr("Songs"), tr("Albums"), tr("Artists")];
         let active_tab = if is_cloud { self.v.cloud_local_tab } else { self.v.local_tab };
         let mut tab_idx = match active_tab {
             LocalMusicTab::Overview => 0,
             LocalMusicTab::Songs => 1,
             LocalMusicTab::Albums => 2,
             LocalMusicTab::Artists => 3,
+            LocalMusicTab::ForYou => if is_cloud { 0 } else { 4 },
         };
-        let seg_w = (tab_bar.width() - if is_cloud { 0. } else { 120. }).clamp(240., 380.);
+        let cloud_labels = [tr("Overview"), tr("Songs"), tr("Albums"), tr("Artists")];
+        let local_labels = [tr("Overview"), tr("Songs"), tr("Albums"), tr("Artists"), tr("For you")];
+        let tab_labels: &[&str] = if is_cloud { &cloud_labels } else { &local_labels };
+        let seg_w = if is_cloud {
+            tab_bar.width().clamp(240., 380.)
+        } else {
+            (tab_bar.width() - 120.).clamp(300., 470.)
+        };
         if ui.in_rect((id_ns, "tabs"), sub(tab_bar, 0., 1., seg_w, 34.), |ui| {
-            ui.add(Segmented::new(&mut tab_idx, &tab_labels).width(seg_w))
+            ui.add(Segmented::new(&mut tab_idx, tab_labels).width(seg_w))
         }).changed() {
             let next = match tab_idx {
                 0 => LocalMusicTab::Overview,
                 1 => LocalMusicTab::Songs,
                 2 => LocalMusicTab::Albums,
-                _ => LocalMusicTab::Artists,
+                3 => LocalMusicTab::Artists,
+                _ => LocalMusicTab::ForYou,
             };
             if is_cloud {
                 self.v.cloud_local_tab = next;
@@ -2515,6 +2524,9 @@ impl Desk {
                 let order = self.cached_list_order(ts, self.playlist_sort_for(context_uri, false), context_uri);
                 let tracks: Vec<_> = order.iter().filter_map(|&i| ts.get(i).cloned()).collect();
                 self.play_index(context_name, context_uri, &tracks, 0, ui.ctx.time);
+            }
+            if tab_bar.width() >= seg_w + play_w + 52. && icon(ui, "local-fix-missing", sub(tab_bar, tab_bar.width() - play_w - 42., 1., 34., 34.), Icon::Pencil, tr("Fix missing info"), false) {
+                self.fixer_missing();
             }
         }
         ui.space(14.);
@@ -2571,6 +2583,12 @@ impl Desk {
                         let sub_txt = tf("{count} songs", &[("count", &matching.len().to_string())]);
                         (artist, sub_txt, art, true, matching)
                     }
+                    LocalMusicFocus::Mix(name) => {
+                        let matching = self.local_mix_songs(&name, ts);
+                        let art = matching.first().and_then(|&i| ts.get(i)).map(|t| t.art.clone()).unwrap_or_default();
+                        let sub_txt = tf("{count} songs", &[("count", &matching.len().to_string())]);
+                        (name, sub_txt, art, false, matching)
+                    }
                     LocalMusicFocus::All => unreachable!(),
                 };
             let full = self.cached_list_order(ts, self.playlist_sort_for(LOCAL, false), LOCAL);
@@ -2590,6 +2608,10 @@ impl Desk {
             }
             ui.space(10.);
 
+            let artist_focus = match &self.v.local_focus {
+                LocalMusicFocus::Artist(name) => Some(name.clone()),
+                _ => None,
+            };
             let hero = row(ui, 92.);
             self.cover(ui, sub(hero, 0., 0., 92., 92.), &focus_art, focus_round, if focus_round { Icon::User } else { Icon::Music });
             text(ui, sub(hero, 108., 8., hero.width() - 220., 30.), &focus_title, 22., Weight::Bold, WHITE);
@@ -2599,6 +2621,11 @@ impl Desk {
                 if pill(ui, (id_ns, "focus-play"), sub(hero, hero.width() - play_w, 29., play_w, 34.), tr("Play"), Some(Icon::Play), true) {
                     let ordered: Vec<Track> = indices.iter().filter_map(|&i| ts.get(i).cloned()).collect();
                     self.play_index(&focus_title, context_uri, &ordered, 0, ui.ctx.time);
+                }
+                if let Some(name) = &artist_focus {
+                    if icon(ui, "local-fix-artist", sub(hero, hero.width() - play_w - 42., 29., 34., 34.), Icon::Pencil, tr("Fix artist info"), false) {
+                        self.fixer_artist(name, ts);
+                    }
                 }
             }
             ui.space(14.);
@@ -2739,6 +2766,7 @@ impl Desk {
                     self.rows_with_order(ui, Rows { name: context_name, uri: context_uri, tracks: ts, order: filter.as_deref(), own, limit: usize::MAX, art: ui.available_width() >= pages::TIGHT }, None);
                 }
             }
+            LocalMusicTab::ForYou => self.local_for_you(ui, ts),
             LocalMusicTab::Albums => {
                 if filtered_albums.is_empty() {
                     state(ui, Icon::Music, tr("No songs match the filter"), tr("Try part of a title or an artist"), None);

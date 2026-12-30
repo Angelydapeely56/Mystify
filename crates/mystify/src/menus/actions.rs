@@ -118,6 +118,7 @@ impl Desk {
                     self.single(t)
                 }
             }
+            Do::FixLocal(t) => self.fixer_song(&t),
             Do::Queue(next) => {
                 if let Some(t) = self.playable(ctx, song) {
                     self.queue_track_active(t, next);
