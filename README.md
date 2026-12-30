@@ -4,10 +4,11 @@
 
 # Mystify
 
-**A fast, native Spotify client for Windows — GPU-rendered in Rust with no Electron or Chromium.**
+**A fast, native Spotify client for Windows and macOS — GPU-rendered in Rust with no Electron or Chromium.**
 
 [![Latest release](https://img.shields.io/github/v/release/Angelydapeely56/Mystify?style=flat-square&color=b69aff&label=release)](https://github.com/Angelydapeely56/Mystify/releases/latest)
 [![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%2F%2011-3787e5?style=flat-square)](#getting-started)
+[![macOS 12 or newer, from source](https://img.shields.io/badge/macOS-12%2B%20from%20source-8e8e93?style=flat-square&logo=apple&logoColor=white)](#macos)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square)](#build-from-source)
 [![MIT license](https://img.shields.io/badge/license-MIT-48c6a9?style=flat-square)](LICENSE)
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
@@ -33,6 +34,8 @@ Everything you expect from a daily music player lives in one native window: your
 ---
 
 ## Getting Started
+
+On a Mac, [build the app from source](#macos) first, then continue with step 3. On Windows:
 
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
@@ -102,7 +105,7 @@ Lyrics are fetched concurrently from Spotify, LyricsPlus, BiniLyrics, and an LRC
 - **Discover Weekly customization:** Use Spotify's genre and mood pills above the tracklist to refresh your recommendations. Click the selected pill again, or choose **All**, to return to the weekly mix. Choices appear when Spotify offers them for your playlist.
 - **Quick discover & Friend Activity:** Sample new music quickly with **Quick discover** and follow what friends are listening to in the side panel.
 - **Discover Weekly dismissals:** Hover a song and click **X** to hide it from that playlist in Mystify. Hidden songs stay hidden for your account on this computer, including during playlist playback. Use **Restore hidden songs** above the list to bring them back. Hiding does not sync dislikes to Spotify.
-- **Private local listening history:** Press `Ctrl+H` to inspect your play history and listening stats (up to 100,000 plays). History stays strictly on your machine in `%LOCALAPPDATA%\mystify\listening\` and can be paused or cleared anytime under **Settings → General**.
+- **Private local listening history:** Press `Ctrl+H` to inspect your play history and listening stats (up to 100,000 plays). History stays strictly on your machine in `%LOCALAPPDATA%\mystify\listening\` (`~/Library/Application Support/mystify/listening/` on macOS) and can be paused or cleared anytime under **Settings → General**.
 
 ---
 
@@ -116,6 +119,8 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 | `Ctrl+F` | Filter inside playlist or Settings | `Ctrl+Shift+M` | Toggle compact mini player |
 | `Ctrl+J` | Jump to currently playing track | `F11` | Toggle Full-Screen Mode |
 | `Ctrl+H` | Listening history & stats | `Ctrl+Z` | Undo track removal (within 30 s) |
+
+On macOS, use `Cmd` in place of `Ctrl`.
 
 ---
 
@@ -160,7 +165,20 @@ cargo build --locked --release -p mystify
 
 Cargo outputs the binary to `target/release/Mystify.exe`.
 
-### Linux & macOS (experimental source builds)
+### macOS
+
+Runs on Apple Silicon and Intel Macs with macOS 12 or newer. Install the Xcode Command Line Tools (`xcode-select --install`) alongside Rust, then build the app:
+
+```bash
+git clone https://github.com/Angelydapeely56/Mystify.git
+cd Mystify
+cargo build --locked --release -p mystify
+./scripts/package-macos.sh target/release/Mystify
+```
+
+This makes `dist/macos/Mystify.app`, which you can drag into Applications. It is built for the kind of Mac you are on. It is not notarized by Apple, so another Mac asks before it opens the app for the first time.
+
+### Linux (experimental)
 
 > [!NOTE]
 > **Platform support:** Official prebuilt releases are **Windows-only**, and we aren't planning official releases for other operating systems right now. Mystify is still evolving and our focus is getting performance and features rock-solid on Windows first. I'm a high school student and don't have macOS hardware to test on, and maintaining official Linux packages across different NVIDIA/Vulkan driver setups adds extra overhead. That said, you're always welcome to clone the repo, build and tweak Mystify locally on Linux or macOS, and open issues or pull requests.
@@ -194,17 +212,7 @@ If Wayland misbehaves on your GPU driver, try launching with `WINIT_UNIX_BACKEND
 </details>
 
 <details>
-<summary><b>macOS build steps & running tests</b></summary>
-
-Install Xcode Command Line Tools (`xcode-select --install`) and Rust 1.90+, then:
-
-```bash
-git clone https://github.com/Angelydapeely56/Mystify.git
-cd Mystify
-cargo run --locked --release -p mystify
-```
-
-**Run the full test suite (all platforms):**
+<summary><b>Running tests (all platforms)</b></summary>
 
 ```bash
 cargo test --locked --workspace
