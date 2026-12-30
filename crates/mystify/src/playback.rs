@@ -573,7 +573,17 @@ impl Desk {
         let x = self.track_change(ui);
         let old = self.v.bar_old.clone().filter(|_| x < 0.5);
         if x >= 1. {
-            return if t.narration.is_some() { dj::artwork(ui, a, &self.audio) } else { self.cover(ui, a, &t.art, round, Icon::Music) };
+            if t.narration.is_some() {
+                return dj::artwork(ui, a, &self.audio);
+            }
+            let art = self
+                .v
+                .ext_cover_image
+                .as_ref()
+                .filter(|(u, _)| u == &t.uri)
+                .map(|(_, set)| set.clone())
+                .unwrap_or_else(|| t.art.clone());
+            return self.cover(ui, a, &art, round, Icon::Music);
         }
         let angle = std::f32::consts::PI * if old.is_some() { x } else { 1. - x };
         let side = if old.is_some() { -self.v.bar_sign } else { self.v.bar_sign };
@@ -915,6 +925,17 @@ impl Desk {
         }
         let (mid, mid_w) = self.bar_center(ui, a, 21., 368.);
         self.track_line(ui, sub(a, x, 17., mid - mid_w * 0.5 - x - 12., 48.), 14.5);
+        if let Some((badge, color)) = self.extensions.status_badge() {
+            let bw = (ui.ctx.measure(badge, 11., Weight::Semibold).x + 14.).min(120.);
+            let bx = mid - mid_w * 0.5 - bw - 12.;
+            if bx > x + 90. {
+                let br = sub(a, bx, 6., bw, 18.);
+                let c = color.unwrap_or_else(accent_color);
+                ui.painter().fill(br, Corner::Capsule, c.fade(0.22));
+                ui.painter().stroke(br, Corner::Capsule, 1., c.fade(0.55));
+                center(ui, br, badge, 11., Weight::Semibold, c.lerp(WHITE, 0.4));
+            }
+        }
         self.transport(ui, vec2(a.left() + mid, a.top() + 27.), 0.82);
         if !speaking {
             self.progress(ui, sub(a, mid - mid_w * 0.5, 43., mid_w, 32.));

@@ -1531,5 +1531,19 @@
   "Enable Discord Rich Presence": "تفعيل حالة Discord الغنية",
   "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "يعرض أغنيتك الحالية (بما في ذلك الملفات المحلية) عبر IPC المحلي لـ Discord ويمسحها تلقائياً عند الإيقاف المؤقت أو الإغلاق.",
   "Discord application ID": "معرّف تطبيق Discord",
-  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "أدخل معرّف تطبيق Discord من discord.com/developers/applications إلى أن يتم إعداد معرّف Mystify رسمي."
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "أدخل معرّف تطبيق Discord من discord.com/developers/applications إلى أن يتم إعداد معرّف Mystify رسمي.",
+  "Browse community": "تصفّح المجتمع",
+  "Installed {name}": "تم تثبيت {name}",
+  "Updated {name}": "تم تحديث {name}",
+  "{name} is already up to date": "{name} محدّث بالفعل",
+  "Check for update": "التحقق من التحديث",
+  "Console & Inspector": "وحدة التحكم والفاحص",
+  "Clear log": "مسح السجل",
+  "Log cleared": "تم مسح السجل",
+  "Page not available": "الصفحة غير متاحة",
+  "The extension providing this page is not running.": "الإضافة التي توفّر هذه الصفحة غير قيد التشغيل.",
+  "Color scheme": "نظام الألوان",
+  "Theme settings": "إعدادات السمة",
+  "Pass": "مقبول",
+  "Low contrast": "تباين منخفض"
 }

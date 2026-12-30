@@ -238,6 +238,7 @@ impl Desk {
             (Route::Discover, _) => self.discover_page(ui),
             (Route::LikedBy(artist), _) => self.artist_liked_songs(ui, artist),
             (Route::Extensions(file), _) => self.extensions_page(ui, file),
+            (Route::CustomPage(id), _) => self.custom_extension_page(ui, id),
             (Route::Home(id), _) => self.home(ui, route, id, p),
             (Route::Releases, Some(Page::Cards(c))) => self.releases_page(ui, c),
             (_, None) => self.pending(ui, route),

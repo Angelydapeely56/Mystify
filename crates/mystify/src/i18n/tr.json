@@ -1531,5 +1531,19 @@
   "Enable Discord Rich Presence": "Discord Rich Presence'i etkinleştir",
   "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "Geçerli şarkıyı (Yerel Dosyalar dahil) yerel Discord IPC üzerinden gösterir ve duraklatıldığında veya kapatıldığında otomatik olarak temizler.",
   "Discord application ID": "Discord uygulama kimliği",
-  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Resmi bir Mystify kimliği ayarlanana kadar discord.com/developers/applications adresinden bir Discord Uygulama Kimliği girin."
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Resmi bir Mystify kimliği ayarlanana kadar discord.com/developers/applications adresinden bir Discord Uygulama Kimliği girin.",
+  "Browse community": "Topluluğa göz at",
+  "Installed {name}": "{name} yüklendi",
+  "Updated {name}": "{name} güncellendi",
+  "{name} is already up to date": "{name} zaten güncel",
+  "Check for update": "Güncellemeyi denetle",
+  "Console & Inspector": "Konsol ve Denetleyici",
+  "Clear log": "Günlüğü temizle",
+  "Log cleared": "Günlük temizlendi",
+  "Page not available": "Sayfa kullanılamıyor",
+  "The extension providing this page is not running.": "Bu sayfayı sağlayan eklenti çalışmıyor.",
+  "Color scheme": "Renk şeması",
+  "Theme settings": "Tema ayarları",
+  "Pass": "Uygun",
+  "Low contrast": "Düşük kontrast"
 }

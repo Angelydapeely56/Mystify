@@ -1531,5 +1531,19 @@
   "Enable Discord Rich Presence": "Włącz Discord Rich Presence",
   "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "Wyświetla bieżący utwór (w tym pliki lokalne) przez lokalne IPC Discorda i czyści status po wstrzymaniu lub zamknięciu.",
   "Discord application ID": "ID aplikacji Discord",
-  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Wprowadź ID aplikacji Discord z discord.com/developers/applications, dopóki nie zostanie skonfigurowane oficjalne ID Mystify."
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Wprowadź ID aplikacji Discord z discord.com/developers/applications, dopóki nie zostanie skonfigurowane oficjalne ID Mystify.",
+  "Browse community": "Przeglądaj społeczność",
+  "Installed {name}": "Zainstalowano {name}",
+  "Updated {name}": "Zaktualizowano {name}",
+  "{name} is already up to date": "{name} jest już aktualny",
+  "Check for update": "Sprawdź aktualizację",
+  "Console & Inspector": "Konsola i inspektor",
+  "Clear log": "Wyczyść dziennik",
+  "Log cleared": "Dziennik wyczyszczony",
+  "Page not available": "Strona niedostępna",
+  "The extension providing this page is not running.": "Rozszerzenie udostępniające tę stronę nie działa.",
+  "Color scheme": "Schemat kolorów",
+  "Theme settings": "Ustawienia motywu",
+  "Pass": "OK",
+  "Low contrast": "Niski kontrast"
 }

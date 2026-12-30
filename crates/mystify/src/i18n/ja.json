@@ -1531,5 +1531,19 @@
   "Enable Discord Rich Presence": "Discord Rich Presence を有効にする",
   "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "ローカル Discord IPC 経由で現在の曲（ローカルファイルを含む）を表示し、一時停止または終了時に自動で消去します。",
   "Discord application ID": "Discord アプリケーション ID",
-  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "公式の Mystify ID が設定されるまで、discord.com/developers/applications の Discord アプリケーション ID を入力してください。"
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "公式の Mystify ID が設定されるまで、discord.com/developers/applications の Discord アプリケーション ID を入力してください。",
+  "Browse community": "コミュニティを見る",
+  "Installed {name}": "{name} をインストールしました",
+  "Updated {name}": "{name} を更新しました",
+  "{name} is already up to date": "{name} は最新です",
+  "Check for update": "更新を確認",
+  "Console & Inspector": "コンソールとインスペクター",
+  "Clear log": "ログを消去",
+  "Log cleared": "ログを消去しました",
+  "Page not available": "ページを利用できません",
+  "The extension providing this page is not running.": "このページを提供する拡張機能は実行されていません。",
+  "Color scheme": "配色スキーム",
+  "Theme settings": "テーマ設定",
+  "Pass": "良好",
+  "Low contrast": "低コントラスト"
 }

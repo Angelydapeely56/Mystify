@@ -139,6 +139,29 @@ impl Desk {
             Event::PickedBackground(None) => (),
             Event::PickedTheme(Some(path)) => self.install_theme(ctx, std::path::Path::new(&path)),
             Event::PickedTheme(None) => (),
+            Event::UrlInstalled { is_theme, update_file, result } => {
+                match result {
+                    Ok((name, changed)) => {
+                        if is_theme {
+                            self.themes.scan(&themes::files::folder());
+                        } else {
+                            self.extensions.scanned = None;
+                        }
+                        let msg = if update_file.is_some() && !changed {
+                            tf("{name} is already up to date", &[("name", &name)])
+                        } else if update_file.is_some() {
+                            tf("Updated {name}", &[("name", &name)])
+                        } else {
+                            tf("Installed {name}", &[("name", &name)])
+                        };
+                        ctx.toast(Some(Icon::Check), msg);
+                    }
+                    Err(err) => {
+                        ctx.toast(Some(Icon::Warning), err);
+                    }
+                }
+                ctx.request_repaint();
+            }
             Event::ImportTooManyFiles => {
                 ctx.toast(
                     Some(Icon::Warning),
@@ -552,6 +575,15 @@ impl Desk {
         let unasked = foreseen && !current && self.v.pending_play.as_ref() != Some(&r);
         if !unasked {
             crate::crash::record_error("page", format!("{}: {error}", r.kind_label()));
+        }
+        if let Route::Lyrics(ref uri) = r {
+            if self.extensions.has_lyrics_provider() {
+                if let Some(track) = self.audio.now_playing.as_ref().filter(|t| &t.uri == uri).cloned() {
+                    if self.extensions.request_lyrics(uri, &track) {
+                        return;
+                    }
+                }
+            }
         }
         if !shown && !unasked {
             self.errors.insert(r, error);

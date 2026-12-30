@@ -1531,5 +1531,19 @@
   "Enable Discord Rich Presence": "启用 Discord 丰富状态",
   "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "通过本地 Discord IPC 显示当前歌曲（包括本地文件），并在暂停或关闭时自动清除。",
   "Discord application ID": "Discord 应用 ID",
-  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "在配置官方 Mystify ID 之前，请输入来自 discord.com/developers/applications 的 Discord 应用 ID。"
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "在配置官方 Mystify ID 之前，请输入来自 discord.com/developers/applications 的 Discord 应用 ID。",
+  "Browse community": "浏览社区",
+  "Installed {name}": "已安装 {name}",
+  "Updated {name}": "已更新 {name}",
+  "{name} is already up to date": "{name} 已是最新版本",
+  "Check for update": "检查更新",
+  "Console & Inspector": "控制台与检查器",
+  "Clear log": "清空日志",
+  "Log cleared": "日志已清空",
+  "Page not available": "页面不可用",
+  "The extension providing this page is not running.": "提供此页面的扩展未在运行。",
+  "Color scheme": "配色方案",
+  "Theme settings": "主题设置",
+  "Pass": "通过",
+  "Low contrast": "对比度较低"
 }

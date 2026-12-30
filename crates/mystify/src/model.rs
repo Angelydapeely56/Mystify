@@ -24,6 +24,8 @@ pub enum Route {
     Settings,
     /// Extensions gallery (`""`) or a single extension's detail page (`"<file>"`).
     Extensions(String),
+    /// A custom native page registered by an extension via `Mystify.pages`.
+    CustomPage(String),
     Profile,
     Lyrics(String),
     User(String),
@@ -48,7 +50,7 @@ impl Route {
     }
     /// Whether it shows a [`Page`] that has to be loaded. The others draw what the app knows.
     pub fn loads(&self) -> bool {
-        !matches!(self, Self::Settings | Self::Listening | Self::Discover | Self::Extensions(_) | Self::LikedBy(_))
+        !matches!(self, Self::Settings | Self::Listening | Self::Discover | Self::Extensions(_) | Self::CustomPage(_) | Self::LikedBy(_))
     }
     pub fn uri(&self) -> &str {
         match self {
@@ -92,6 +94,7 @@ impl Route {
             Self::Discover => "Discover",
             Self::Settings => "Settings",
             Self::Extensions(_) => "Extensions",
+            Self::CustomPage(_) => "CustomPage",
             Self::Profile => "Profile",
             Self::Lyrics(_) => "Lyrics",
             Self::User(_) => "User",
@@ -1284,6 +1287,12 @@ pub struct Extras {
     /// Discord Application ID used for local Rich Presence.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub discord_app_id: String,
+    /// Selected color scheme per theme ID (`/* @scheme Name */`).
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub theme_schemes: HashMap<String, String>,
+    /// Declarative `@setting` overrides per theme ID.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub theme_settings: HashMap<String, HashMap<String, String>>,
     pub custom_css: bool,
     pub skip_dj_speech: bool,
     #[serde(default)]
@@ -1796,6 +1805,9 @@ pub struct View {
     pub telemetry: crate::debug_info::Telemetry,
     pub cache_bytes: Option<u64>,
     pub cache_breakdown: Option<CacheBreakdown>,
+    pub ext_install_url: String,
+    pub theme_install_url: String,
+    pub ext_cover_image: Option<(String, ImageSet)>,
     /// When the cache was last measured for Settings, in `Context::time`.
     pub cache_at: f64,
     pub scanning: bool,

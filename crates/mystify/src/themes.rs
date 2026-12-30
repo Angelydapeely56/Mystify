@@ -580,7 +580,13 @@ impl Desk {
     }
 
     pub fn theme_base(&self) -> Base {
-        self.themes.base(self.effective_theme(), self.extra.custom_colors)
+        let id = self.effective_theme();
+        self.themes.base_with(
+            id,
+            self.extra.custom_colors,
+            self.extra.theme_schemes.get(id).map(String::as_str),
+            self.extra.theme_settings.get(id),
+        )
     }
 
     /// What Settings calls the chosen theme.

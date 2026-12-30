@@ -1531,5 +1531,19 @@
   "Enable Discord Rich Presence": "Aktifkan Discord Rich Presence",
   "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "Menampilkan lagu Anda saat ini (termasuk File Lokal) melalui IPC Discord lokal dan otomatis dihapus saat dijeda atau ditutup.",
   "Discord application ID": "ID aplikasi Discord",
-  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Masukkan ID Aplikasi Discord dari discord.com/developers/applications sampai ID resmi Mystify tersedia."
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Masukkan ID Aplikasi Discord dari discord.com/developers/applications sampai ID resmi Mystify tersedia.",
+  "Browse community": "Jelajahi komunitas",
+  "Installed {name}": "{name} terinstal",
+  "Updated {name}": "{name} diperbarui",
+  "{name} is already up to date": "{name} sudah terbaru",
+  "Check for update": "Periksa pembaruan",
+  "Console & Inspector": "Konsol & Inspektur",
+  "Clear log": "Hapus log",
+  "Log cleared": "Log dihapus",
+  "Page not available": "Halaman tidak tersedia",
+  "The extension providing this page is not running.": "Ekstensi yang menyediakan halaman ini tidak berjalan.",
+  "Color scheme": "Skema warna",
+  "Theme settings": "Pengaturan tema",
+  "Pass": "Baik",
+  "Low contrast": "Kontras rendah"
 }

@@ -73,6 +73,11 @@ pub enum Event {
     PickedExtension(Option<String>),
     PickedBackground(Option<String>),
     PickedTheme(Option<String>),
+    UrlInstalled {
+        is_theme: bool,
+        update_file: Option<String>,
+        result: Result<(String, bool), String>,
+    },
     PickedImportAudio(Vec<menus::ImportDraft>),
     ImportTooManyFiles,
     PickedImportCover(usize, Option<(Arc<Vec<u8>>, ImageSet)>),
@@ -666,7 +671,7 @@ impl Jobs {
                 let hint = self.tracks.lock().ok().and_then(|m| m.get(u).cloned());
                 Page::Lyrics(lyrics::load_lyrics_with_track(api, u, hint.as_ref()).await?)
             }
-            Route::Cards(_) | Route::Listening | Route::Discover | Route::Extensions(_) | Route::LikedBy(_) => {
+            Route::Cards(_) | Route::Listening | Route::Discover | Route::Extensions(_) | Route::CustomPage(_) | Route::LikedBy(_) => {
                 return Err(SpotifyError::Status {
                     status: 200,
                     body: "local page".into(),
@@ -1506,6 +1511,63 @@ impl Jobs {
             .unwrap_or_default();
             j.send(Event::Movie(u, token, (VW, VH), frames));
         })
+    }
+    pub fn ext_cover_video(
+        &self,
+        uri: String,
+        url: String,
+        token: u64,
+    ) -> tokio::task::JoinHandle<()> {
+        let j = self.clone();
+        tokio::spawn(async move {
+            let frames = tokio::task::spawn_blocking(move || {
+                let bytes = extensions::fetch_remote_bytes(&url, 16 * 1024 * 1024).ok()?;
+                native::decode_canvas_sized(bytes, 384, 384)
+            })
+            .await
+            .ok()
+            .flatten()
+            .unwrap_or_default();
+            j.send(Event::Movie(uri, token, (384, 384), frames));
+        })
+    }
+    pub fn install_from_url(&self, url: String, is_theme: bool, update_file: Option<String>) {
+        let j = self.clone();
+        let update_for_task = update_file.clone();
+        tokio::spawn(async move {
+            let result = tokio::task::spawn_blocking(move || {
+                let text = extensions::fetch_remote_text(&url, 256 * 1024)?;
+                if is_theme {
+                    let parsed = themes::files::Theme::parse("", text.clone());
+                    if parsed.colors == css::CustomTheme::default()
+                        && parsed.script.is_none()
+                        && parsed.font.is_none()
+                        && parsed.wallpaper.is_none()
+                        && parsed.schemes.is_empty()
+                    {
+                        return Err("That file does not look like a Mystify theme.".into());
+                    }
+                    extensions::write_downloaded_file(
+                        &url,
+                        ".css",
+                        &text,
+                        &themes::files::folder(),
+                        update_for_task.as_deref(),
+                    )
+                } else {
+                    extensions::write_downloaded_file(
+                        &url,
+                        ".js",
+                        &text,
+                        &extensions::folder(),
+                        update_for_task.as_deref(),
+                    )
+                }
+            })
+            .await
+            .unwrap_or_else(|_| Err("Install task failed.".into()));
+            j.send(Event::UrlInstalled { is_theme, update_file, result });
+        });
     }
     pub fn download_playlist(
         &self,
