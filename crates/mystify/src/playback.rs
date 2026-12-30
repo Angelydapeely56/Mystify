@@ -1654,7 +1654,7 @@ mod tests {
         m.video_failed(12.);
         assert_eq!(m.available, Some(false));
         assert!(!m.video_due(100.));
-        m.video_loaded(20., vec![Arc::new(vec![0; 16])], VW, VH);
+        m.video_loaded(20., vec![Arc::new(vec![0; 16])], 2, 2);
         assert_eq!(m.available, Some(true));
         assert_eq!(m.frames.len(), 1);
         assert!(m.video_due(20.));
