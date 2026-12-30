@@ -1110,6 +1110,16 @@ impl Desk {
         }
     }
 
+    pub(super) fn download_artwork_button(&self, ui: &mut Ui, button: Rect, art: &ImageSet) {
+        if icon(ui, "download-artwork", button, Icon::Download, tr("Download artwork"), false) {
+            let name = self.audio.now_playing.as_ref()
+                .filter(|track| track.art.pick_ref(u32::MAX) == art.pick_ref(u32::MAX))
+                .map(mystify_core::downloads::export_file_base)
+                .unwrap_or_else(|| "Mystify Artwork".into());
+            self.jobs.download_artwork(art, self.download_dir(), name, self.v.offline);
+        }
+    }
+
     /// Opens the interactive zoom/pan artwork preview modal from `source`.
     pub fn open_artwork_preview(&mut self, ctx: &mut Context, source: Rect, art: &ImageSet, round: bool, gallery: bool) {
         if art.sources.is_empty() {
@@ -1205,6 +1215,8 @@ impl Desk {
             bar_h,
         );
         let button = Rect::from_center_size(vec2(area.right() - 18., area.top() + 18.), Vec2::splat(32.));
+        let download = button.translate(vec2(-38., 0.));
+        let buttons = download.union(button);
 
         // Scroll-wheel zoom and keyboard shortcuts while open.
         let set_zoom = |view: &mut ArtworkPreview, next_zoom: f32, focus: Vec2| {
@@ -1292,7 +1304,7 @@ impl Desk {
                 ui.ctx.request_repaint();
             } else {
                 view.dragging = false;
-                if art_r.hovered && !button.contains(ui.ctx.pointer_or(Vec2::ZERO)) {
+                if art_r.hovered && !buttons.contains(ui.ctx.pointer_or(Vec2::ZERO)) {
                     ui.ctx.cursor = if view.zoom > 1.01 {
                         rust_glass::context::Cursor::Grab
                     } else {
@@ -1300,7 +1312,7 @@ impl Desk {
                     };
                 }
             }
-            if art_r.double_clicked && !button.contains(ui.ctx.pointer_or(Vec2::ZERO)) {
+            if art_r.double_clicked && !buttons.contains(ui.ctx.pointer_or(Vec2::ZERO)) {
                 let focus = art_r.pointer.unwrap_or(area.center());
                 let next = if view.target_zoom > 1.15 { 1.0 } else { ARTWORK_DOUBLE_CLICK_ZOOM };
                 set_zoom(&mut view, next, focus);
@@ -1347,7 +1359,9 @@ impl Desk {
         }
         ui.opacity = prev_op;
 
-        // Top-right close button on the artwork frame.
+        // Top-right buttons on the artwork frame.
+        ui.painter().fill(download, Corner::Capsule, Color::black(0.82));
+        self.download_artwork_button(&mut ui, download, &view.art);
         ui.painter().fill(button, Corner::Capsule, Color::black(0.82));
         if icon(&mut ui, "close", button, Icon::Close, tr("Close artwork"), false) {
             close = true;
@@ -1355,7 +1369,7 @@ impl Desk {
 
         // Click outside artwork and zoom toolbar closes the preview.
         let outside_click = ui.ctx.input.pressed
-            && ui.ctx.input.pointer.is_some_and(|p| !area.contains(p) && !bar.contains(p) && !button.contains(p));
+            && ui.ctx.input.pointer.is_some_and(|p| !area.contains(p) && !bar.contains(p) && !buttons.contains(p));
         if view.closing.is_none() && (close || outside_click || ui.ctx.input.take_key(Key::Escape) || ui.ctx.input.take_back()) {
             view.closing = Some((now, t));
             view.dragging = false;

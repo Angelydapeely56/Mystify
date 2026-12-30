@@ -42,6 +42,7 @@ pub enum Event {
     /// `Err(true)` if the server does not have the picture. The bool is true
     /// when the bytes came from a local/disk cache and should show without a fade.
     Art(String, Result<(u32, u32, Vec<u8>, u32, Vec<u8>), bool>, bool),
+    ArtworkDownloaded(Result<String, &'static str>),
     SearchMore(Route, SearchGroup, u64, Result<SearchData, &'static str>),
     Canvas(String, u64, Result<Option<canvas::CanvasInfo>, ()>),
     Movie(String, u64, Vec<Arc<Vec<u8>>>),
@@ -677,9 +678,17 @@ impl Jobs {
             }
         })
     }
-    /// `full` keeps up to 1280 pixels instead of [`COVER_PX`].
-    pub fn image(&self, url: String, avatar: bool, full: bool) {
-        fn local_cover_bytes(url: &str) -> Option<Vec<u8>> {
+
+    fn is_local_art(url: &str) -> bool {
+        url.starts_with(local_files::LOCAL_ART_PREFIX)
+            || url.starts_with("mystify-import-art:")
+            || url.starts_with("mystify-cover:")
+            || url.starts_with("mystify-ext-asset:")
+            || url.starts_with(themes::PICTURE)
+    }
+
+    fn disk_art(url: &str) -> Option<Vec<u8>> {
+        if Self::is_local_art(url) {
             use std::path::Component;
             if let Some(uri) = url.strip_prefix(local_files::LOCAL_ART_PREFIX) {
                 let path = local_files::path_for_uri(uri)?;
@@ -713,7 +722,63 @@ impl Jobs {
                 return None;
             }
             std::fs::read(&path).ok()
+        } else {
+            cover_cache::load(url)
         }
+    }
+
+    /// Validate the source but keep its original bytes, independent of display quality and zoom.
+    async fn original_artwork(api: &ApiClient, art: &ImageSet, offline: bool) -> Option<(Vec<u8>, &'static str)> {
+        fn checked(bytes: Vec<u8>) -> Option<(Vec<u8>, &'static str)> {
+            let format = image::guess_format(&bytes).ok()?;
+            let ext = match format {
+                image::ImageFormat::Jpeg => "jpg",
+                image::ImageFormat::Png => "png",
+                _ => return None,
+            };
+            image::load_from_memory_with_format(&bytes, format).ok()?;
+            Some((bytes, ext))
+        }
+
+        let listed = art.pick(u32::MAX);
+        let best = art.best_url().filter(|u| Some(u) != listed.as_ref());
+        for url in best.into_iter().chain(listed) {
+            let key = url.clone();
+            let cached = tokio::task::spawn_blocking(move || checked(Self::disk_art(&key)?)).await;
+            if let Ok(Some(image)) = cached {
+                return Some(image);
+            }
+            if offline || !(url.starts_with("https://") || url.starts_with("http://")) {
+                continue;
+            }
+            let request = api.get_public_bytes_limited(&url, &[], 16 * 1024 * 1024);
+            let Ok(Ok(bytes)) = tokio::time::timeout(Duration::from_secs(14), request).await else { continue };
+            if let Ok(Some(image)) = tokio::task::spawn_blocking(move || checked(bytes)).await {
+                return Some(image);
+            }
+        }
+        None
+    }
+
+    pub fn download_artwork(&self, art: &ImageSet, folder: PathBuf, name: String, offline: bool) {
+        let art = art.clone();
+        let j = self.clone();
+        tokio::spawn(async move {
+            let Some((bytes, ext)) = Self::original_artwork(&j.api, &art, offline).await else {
+                j.send(Event::ArtworkDownloaded(Err(tr("Couldn't save the download."))));
+                return;
+            };
+            let saved = tokio::task::spawn_blocking(move || save_artwork(&folder, &name, ext, &bytes)).await;
+            let result = match saved {
+                Ok(Ok(file)) => Ok(file),
+                _ => Err(tr("Couldn’t save the picture. Check disk space and permissions.")),
+            };
+            j.send(Event::ArtworkDownloaded(result));
+        });
+    }
+
+    /// `full` keeps up to 1920 pixels instead of [`COVER_PX`].
+    pub fn image(&self, url: String, avatar: bool, full: bool) {
         let j = self.clone();
         let flat = css::spotify() && !css::backdrop();
         tokio::spawn(async move {
@@ -761,12 +826,7 @@ impl Jobs {
                     backdrop,
                 ))
             };
-            let is_local_art = url.starts_with(local_files::LOCAL_ART_PREFIX)
-                || url.starts_with("mystify-import-art:")
-                || url.starts_with("mystify-cover:")
-                || url.starts_with("mystify-ext-asset:")
-                || url.starts_with(themes::PICTURE);
-            if is_local_art {
+            if Self::is_local_art(&url) {
                 static LOCAL_ART_LIMIT: std::sync::OnceLock<tokio::sync::Semaphore> =
                     std::sync::OnceLock::new();
                 let limit = LOCAL_ART_LIMIT.get_or_init(|| tokio::sync::Semaphore::new(4));
@@ -775,7 +835,7 @@ impl Jobs {
                 };
                 let disk_url = url.clone();
                 let local_result = tokio::task::spawn_blocking(move || {
-                    let bytes = local_cover_bytes(&disk_url)?;
+                    let bytes = Self::disk_art(&disk_url)?;
                     decode(bytes, None)
                 })
                 .await
@@ -1608,6 +1668,51 @@ async fn export_tracks_job(
             last: last_saved,
         })
     }
+}
+
+fn save_artwork(folder: &std::path::Path, name: &str, ext: &str, bytes: &[u8]) -> std::io::Result<String> {
+    use std::io::{ErrorKind, Write};
+    std::fs::create_dir_all(folder)?;
+    let mut number = 1;
+    loop {
+        let filename = if number == 1 { format!("{name}.{ext}") } else { format!("{name} ({number}).{ext}") };
+        let path = folder.join(&filename);
+        match std::fs::File::create_new(&path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => number += 1,
+            Err(e) => return Err(e),
+            Ok(mut file) => {
+                if let Err(e) = file.write_all(bytes) {
+                    drop(file);
+                    let _ = std::fs::remove_file(path);
+                    return Err(e);
+                }
+                return Ok(filename);
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn artwork_download_preserves_the_largest_local_file_and_existing_downloads() {
+    let dir = std::env::temp_dir().join(format!("mystify-art-{}", uuid::Uuid::new_v4()));
+    let data = include_bytes!("../../../assets/icon-64.png");
+    let source = |name: &str, width| ImageSource {
+        url: format!("mystify-import-art:{}", dir.join(name).display()), width: Some(width), height: None,
+    };
+    let art = ImageSet { sources: vec![source("source.jpg", 64), source("thumb.jpg", 16)] };
+    let api = ApiClient::new("");
+    std::fs::create_dir(&dir).unwrap();
+    std::fs::write(dir.join("source.jpg"), data).unwrap();
+    std::fs::write(dir.join("cover.png"), b"existing").unwrap();
+    let (bytes, ext) = Jobs::original_artwork(&api, &art, true).await.unwrap();
+    assert!(save_artwork(&dir.join("cover.png"), "cover", ext, &bytes).is_err());
+    let name = save_artwork(&dir, "cover", ext, &bytes).unwrap();
+    assert_eq!(name, "cover (2).png");
+    assert_eq!(std::fs::read(dir.join(name)).unwrap(), data);
+    assert_eq!(std::fs::read(dir.join("cover.png")).unwrap(), b"existing");
+    std::fs::write(dir.join("source.jpg"), &data[..16]).unwrap();
+    assert!(Jobs::original_artwork(&api, &art, true).await.is_none());
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 async fn export_track(
