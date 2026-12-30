@@ -488,7 +488,9 @@ fn layout(w: usize, h: usize, len: usize) -> Option<(usize, usize)> {
             }
         }
     }
-    None
+    let pitch = w.next_multiple_of(16);
+    let rows = h;
+    (pitch * rows * 3 / 2 <= len).then_some((pitch, rows))
 }
 #[cfg(windows)]
 #[test]
@@ -506,15 +508,26 @@ fn scale_to(src: &[u8], w: usize, h: usize, pitch: usize, rows: usize, dw: usize
     let (cw, ch) = (w.min(h * dw / dh) & !1, h.min(w * dh / dw) & !1);
     let (ox, oy) = (((w - cw) / 2) & !1, ((h - ch) / 2) & !1);
     let mut out = vec![0; dw * dh * 3 / 2];
+    let uv_src_base = pitch * rows;
+    let uv_dst_base = dw * dh;
+    let max_y_src = rows.saturating_sub(1);
+    let max_x_src = w.saturating_sub(1);
+    let max_uv_row = (rows / 2).saturating_sub(1);
+    let max_uv_col = w.saturating_sub(2) & !1;
     for y in 0..dh {
-        let sy = oy + y * ch / dh;
+        let sy = (oy + y * ch / dh).min(max_y_src);
         for x in 0..dw {
-            let sx = ox + x * cw / dw;
-            out[y * dw + x] = src[sy * pitch + sx];
+            let sx = (ox + x * cw / dw).min(max_x_src);
+            let y_src = sy * pitch + sx;
+            if y_src < src.len() {
+                out[y * dw + x] = src[y_src];
+            }
             if (x | y) & 1 == 0 {
-                let a = pitch * rows + (sy / 2) * pitch + (sx & !1);
-                let b = dw * dh + (y / 2) * dw + x;
-                out[b..b + 2].copy_from_slice(&src[a..a + 2])
+                let a = uv_src_base + (sy / 2).min(max_uv_row) * pitch + ((sx & !1).min(max_uv_col));
+                let b = uv_dst_base + (y / 2) * dw + x;
+                if a + 2 <= src.len() && b + 2 <= out.len() {
+                    out[b..b + 2].copy_from_slice(&src[a..a + 2]);
+                }
             }
         }
     }
