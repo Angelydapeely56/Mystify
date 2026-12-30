@@ -681,6 +681,10 @@ impl Desk {
                     this.extra.canvas ^= true;
                     this.save()
                 }
+                if this.setting_switch(ui, tr("Animated cover"), this.extra.animated_cover) {
+                    this.extra.animated_cover ^= true;
+                    this.save()
+                }
                 if this.setting_switch(ui, tr("Custom CSS (hot-reload)"), this.extra.custom_css) {
                     this.extra.custom_css ^= true;
                     this.save();

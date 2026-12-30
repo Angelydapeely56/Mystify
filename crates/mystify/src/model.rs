@@ -1059,6 +1059,7 @@ pub struct Extras {
     /// 0 is the usual length, see [`Extras::crossfade_secs`].
     pub crossfade_length: u8,
     pub canvas: bool,
+    pub animated_cover: bool,
     pub reduce: bool,
     /// The colors of the background drift while a song plays.
     #[serde(default)]

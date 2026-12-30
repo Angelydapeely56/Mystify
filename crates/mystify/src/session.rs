@@ -2127,6 +2127,14 @@ impl Desk {
         })
     }
     fn sync_canvas(&mut self, ctx: &mut Context) {
+        if self.extra.animated_cover {
+            if let Some(t) = &self.audio.now_playing {
+                if let Some(album) = &t.album {
+                    let artist = t.artists.first().map_or("", |a| a.name.as_str());
+                    animated_cover::request(&album.uri, &album.name, artist);
+                }
+            }
+        }
         let uri = self
             .audio
             .now_playing

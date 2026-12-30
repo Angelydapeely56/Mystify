@@ -934,6 +934,7 @@ impl Jobs {
                 }
                 let _ = cover_cache::clear();
                 page_cache::clear();
+                animated_cover::clear();
             }
             let bytes = measure_cache_bytes(&j.cache);
             j.send(Event::Cache(Some(bytes)));
@@ -1503,6 +1504,7 @@ fn measure_cache_bytes(cache: &AudioCache) -> u64 {
     bytes
         .saturating_add(cover_cache::bytes().unwrap_or(0))
         .saturating_add(page_cache::bytes())
+        .saturating_add(animated_cover::bytes())
 }
 
 // Only short public Canvas clips. No audio, network protocols or persistent files.
