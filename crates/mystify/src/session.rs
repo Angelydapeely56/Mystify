@@ -2355,7 +2355,7 @@ impl Desk {
             {
                 let token = self.movie.next_token();
                 self.movie.task =
-                    Some(self.jobs.animated_cover_movie(uri.to_owned(), path, token));
+                    Some(self.jobs.animated_cover_movie(uri.to_owned(), path, self.extra.animated_cover_quality, token));
             }
         }
         let stage_without_lyrics = self.v.expanded
