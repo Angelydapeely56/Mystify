@@ -164,6 +164,7 @@
   "Close button should minimize the Mystify window": "زر الإغلاق يصغّر نافذة Mystify",
   "Close drive picker": "إغلاق منتقي الأقراص",
   "Close panel": "إغلاق اللوحة",
+  "Open panel": "فتح اللوحة",
   "Close player": "إغلاق المشغّل",
   "Close window": "إغلاق النافذة",
   "Closing the window quits Mystify.": "إغلاق النافذة يُنهي Mystify.",

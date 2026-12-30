@@ -1670,7 +1670,7 @@ pub struct View {
     pub home_dir: f32,
     pub home_at: f64,
     /// Glass that floats over the page: the player, search, playlist find bar, and hover sidebar.
-    pub floating: [Rect; 4],
+    pub floating: [Rect; 5],
     /// How far the page is scrolled.
     pub page_scroll: f32,
     /// Horizontal shelf being dragged, and the momentum after letting go.
