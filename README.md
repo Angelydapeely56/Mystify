@@ -13,7 +13,7 @@
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0912) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0100) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
 
 </div>
 
@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.9.12-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.0-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -119,12 +119,12 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.9.12
+## What's New in 0.10.0
 
-- **Manual skip crossfade:** Added a **Crossfade on manual skip** toggle in **Settings → Audio → Playback** so skipping or picking tracks manually smoothly crossfades when crossfade is enabled.
-- **Auto-update refresh fix:** Manual update checks and **Update Now** now re-check GitHub Releases so Mystify jumps directly to the newest version in one update.
-- **Artwork download & UI polish:** Download original cover art from the expanded player and image preview, adaptive frame rate by default, clearer side-panel toggle buttons, and full-height left cover art in the Liquid Glass player bar.
-- **Spotify Connect & cleanup:** Allowed transferring to idle Connect/Web API devices even when nothing is active, added a **Refresh** button in **Devices**, refreshed expired Web API tokens on device discovery, and removed compiler warnings for a clean release build.
+- **High-Hz Liquid Glass rendering & video fixes (Issue #176):** Quality-aware Liquid Glass capture and reach reduction at Reduced/Low graphics settings, multi-monitor refresh-rate detection, and clean NV12 stride and dynamic canvas dimension handling.
+- **Smaller binary, lower RAM/VRAM & Storage UI:** OS-specific `wgpu` backends, unified `rustls` TLS (removing `native-tls` and blocking HTTP), compressed embedded locales and fonts (`~1.85 MB` smaller release binary), on-demand system font loading, tighter cover art/page/track caches, lazy-loaded listening history, plus a **Storage & Cache** breakdown with per-category Clear buttons and a Cover cache limit picker under **Settings → System**.
+- **Settings redesign & optional Discord Rich Presence (Issue #177):** Collapsible Settings subsections (auto-expanded when searching), an optional pure-Rust **Discord Rich Presence** toggle under **Settings → General** (off by default, clears on pause/close), and a Square cover shape option.
+- **Spicetify-class Extension & Theme Platform:** New `Mystify.player` (`setCoverVideo`, `setCoverImage`, `clearCoverOverride`, `setStatusBadge`), `Mystify.lyrics.registerProvider`, and native `Mystify.pages` Custom Pages APIs; URL installer, `@updateURL` update checks, Browse Community link, hot-reload polling, Slider/Color extension settings, and an Extension **Console & Inspector**; Theme Studio `@scheme` color scheme switcher, declarative `@setting` controls, WCAG contrast ratio indicator, and official TypeScript definitions (`docs/mystify.d.ts`).
 
 Read [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full version history.
 
