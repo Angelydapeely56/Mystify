@@ -1464,5 +1464,20 @@
   "Song hidden in this playlist on this computer": "Трек скрыт в этом плейлисте на этом компьютере",
   "Hidden songs restored": "Скрытые треки восстановлены",
   "Hidden songs stay hidden in this playlist on this computer.": "Скрытые треки останутся скрытыми в этом плейлисте на этом компьютере.",
-  "Restore hidden songs": "Восстановить скрытые треки"
+  "Restore hidden songs": "Восстановить скрытые треки",
+  "Collaborative": "Совместный",
+  "Glass tint": "Оттенок стекла",
+  "Visualizer color": "Цвет визуализатора",
+  "Ring": "Кольцо",
+  "Bars": "Столбцы",
+  "Mirror": "Зеркало",
+  "Cover": "Обложка",
+  "White": "Белый",
+  "Rainbow": "Радуга",
+  "Sunset": "Закат",
+  "Cover shape": "Форма обложки",
+  "Circle": "Круглая",
+  "Rounded": "Скруглённая",
+  "By day of week": "По дням недели",
+  "By time of day": "По времени суток"
 }

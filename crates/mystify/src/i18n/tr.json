@@ -1464,5 +1464,20 @@
   "Song hidden in this playlist on this computer": "Şarkı bu bilgisayarda bu çalma listesinde gizlendi",
   "Hidden songs restored": "Gizlenen şarkılar geri yüklendi",
   "Hidden songs stay hidden in this playlist on this computer.": "Gizlenen şarkılar bu bilgisayarda bu çalma listesinde gizli kalır.",
-  "Restore hidden songs": "Gizlenen şarkıları geri yükle"
+  "Restore hidden songs": "Gizlenen şarkıları geri yükle",
+  "Collaborative": "Ortak",
+  "Glass tint": "Cam tonu",
+  "Visualizer color": "Görselleştirici rengi",
+  "Ring": "Halka",
+  "Bars": "Çubuklar",
+  "Mirror": "Ayna",
+  "Cover": "Kapak",
+  "White": "Beyaz",
+  "Rainbow": "Gökkuşağı",
+  "Sunset": "Gün batımı",
+  "Cover shape": "Kapak şekli",
+  "Circle": "Daire",
+  "Rounded": "Yuvarlatılmış",
+  "By day of week": "Haftanın gününe göre",
+  "By time of day": "Günün saatine göre"
 }

@@ -45,6 +45,10 @@ pub(super) fn clean_title(s: &str) -> String {
             out.push(c)
         }
     }
+    let out = out
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
     let out = out.trim().trim_end_matches(" - Topic").trim().to_owned();
     if out.is_empty() { s.trim().to_owned() } else { out }
 }

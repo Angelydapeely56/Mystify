@@ -1464,5 +1464,20 @@
   "Song hidden in this playlist on this computer": "Titel in dieser Playlist auf diesem Computer ausgeblendet",
   "Hidden songs restored": "Ausgeblendete Titel wiederhergestellt",
   "Hidden songs stay hidden in this playlist on this computer.": "Ausgeblendete Titel bleiben auf diesem Computer in dieser Playlist ausgeblendet.",
-  "Restore hidden songs": "Ausgeblendete Titel wiederherstellen"
+  "Restore hidden songs": "Ausgeblendete Titel wiederherstellen",
+  "Collaborative": "Gemeinsam",
+  "Glass tint": "Glastönung",
+  "Visualizer color": "Visualizer-Farbe",
+  "Ring": "Ring",
+  "Bars": "Balken",
+  "Mirror": "Spiegel",
+  "Cover": "Cover",
+  "White": "Weiß",
+  "Rainbow": "Regenbogen",
+  "Sunset": "Sonnenuntergang",
+  "Cover shape": "Cover-Form",
+  "Circle": "Kreis",
+  "Rounded": "Abgerundet",
+  "By day of week": "Nach Wochentag",
+  "By time of day": "Nach Tageszeit"
 }

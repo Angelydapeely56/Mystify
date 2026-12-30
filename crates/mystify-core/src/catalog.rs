@@ -322,6 +322,9 @@ pub struct PlaylistPage {
     pub followers: u64,
     #[serde(default)]
     pub collaborative: bool,
+    /// Display names of collaborators on a collaborative playlist, when available.
+    #[serde(default)]
+    pub collaborators: Vec<String>,
     /// Personalized playlist controls offered by Spotify, with localized labels.
     #[serde(default)]
     pub signals: Vec<crate::playlist_signals::PlaylistSignal>,
@@ -1573,6 +1576,7 @@ pub fn parse_playlist_page(v: &Value, uri: &str) -> PlaylistPage {
         total_ms: 0,
         followers,
         collaborative,
+        collaborators: Vec::new(),
         signals: crate::playlist_signals::parse_playlist_signals(v),
     }
 }
@@ -2583,6 +2587,22 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
             .pointer("/members/totalCount")
             .and_then(Value::as_u64)
             .is_some_and(|n| n > 1);
+    let mut collaborators: Vec<String> = Vec::new();
+    if let Some(items) = pl.pointer("/members/items").and_then(Value::as_array) {
+        for m in items {
+            let name = m
+                .pointer("/user/data/name")
+                .or_else(|| m.pointer("/user/data/username"))
+                .or_else(|| m.pointer("/data/name"))
+                .or_else(|| m.get("name"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .unwrap_or("");
+            if !name.is_empty() && !collaborators.iter().any(|c| c.eq_ignore_ascii_case(name)) {
+                collaborators.push(name.to_string());
+            }
+        }
+    }
     PlaylistPage {
         uri: uri.to_string(),
         title,
@@ -2602,6 +2622,7 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
         total_ms: 0,
         followers,
         collaborative,
+        collaborators,
         signals: crate::playlist_signals::parse_playlist_signals(pl),
     }
 }
@@ -3596,6 +3617,9 @@ pub struct LibraryItem {
     /// When it was saved and last played, in ISO 8601. Empty when Spotify does not tell.
     pub added_at: String,
     pub played_at: String,
+    /// True when this item is a collaborative playlist that the user can edit.
+    #[serde(default)]
+    pub collaborative: bool,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -3675,6 +3699,23 @@ pub fn parse_library_v3_page(v: &Value, viewer: Option<&str>) -> LibraryV3 {
                     .unwrap_or("")
                     .to_string();
                 entry.subtitle = library_owner(data.get("ownerV2").and_then(|o| o.get("data")), viewer);
+                entry.collaborative = data
+                    .get("collaborative")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false)
+                    || data
+                        .pointer("/members/totalCount")
+                        .and_then(Value::as_u64)
+                        .is_some_and(|n| n > 1)
+                    || data
+                        .get("attributes")
+                        .and_then(Value::as_array)
+                        .is_some_and(|arr| {
+                            arr.iter().any(|a| {
+                                a.get("key").and_then(Value::as_str) == Some("collaborative")
+                                    && a.get("value").and_then(Value::as_str) == Some("true")
+                            })
+                        });
                 if let Some(images) = data.get("images") {
                     entry.art = image_set_from_images(images);
                     entry.color = deep_color(images);
@@ -3827,6 +3868,10 @@ pub struct RecentItem {
     pub art: ImageSet,
     pub color: Option<u32>,
     pub added_at: String,
+    #[serde(default)]
+    pub artists: Vec<ArtistRef>,
+    #[serde(default)]
+    pub duration_ms: u64,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -3894,16 +3939,41 @@ pub async fn load_recents(
             .and_then(|x| x.as_str())
             .unwrap_or("")
             .to_string();
-        let subtitle = ident
+        let artists: Vec<ArtistRef> = ident
             .pointer("/contributors/items")
             .and_then(|x| x.as_array())
             .map(|arr| {
                 arr.iter()
-                    .filter_map(|c| c.get("name").and_then(|n| n.as_str()))
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                    .filter_map(|c| {
+                        let name = c.get("name").and_then(|n| n.as_str())?.trim();
+                        if name.is_empty() {
+                            return None;
+                        }
+                        let auri = c
+                            .get("uri")
+                            .or_else(|| c.get("_uri"))
+                            .and_then(|u| u.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        Some(ArtistRef {
+                            uri: auri,
+                            name: name.to_string(),
+                        })
+                    })
+                    .collect()
             })
             .unwrap_or_default();
+        let subtitle = artists
+            .iter()
+            .map(|a| a.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let duration_ms = data
+            .pointer("/durationTrait/duration/milliseconds")
+            .or_else(|| data.pointer("/playTrait/duration/milliseconds"))
+            .or_else(|| data.pointer("/duration/totalMilliseconds"))
+            .and_then(Value::as_u64)
+            .unwrap_or(0);
         let square = data
             .pointer("/visualIdentityTrait/squareCoverImage/image/data")
             .unwrap_or(&Value::Null);
@@ -3926,6 +3996,8 @@ pub async fn load_recents(
             art,
             color,
             added_at,
+            artists,
+            duration_ms,
         });
     }
     let total_count = lst
@@ -4285,6 +4357,8 @@ pub fn parse_recent_search_item(wrapper: &Value) -> Option<RecentItem> {
         art: card.art,
         color: card.color,
         added_at: String::new(),
+        artists: card.track.as_ref().map(|t| t.artists.clone()).unwrap_or_default(),
+        duration_ms: card.track.as_ref().map(|t| t.duration_ms).unwrap_or(0),
     })
 }
 

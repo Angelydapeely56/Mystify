@@ -1464,5 +1464,20 @@
   "Song hidden in this playlist on this computer": "已在此电脑的此歌单中隐藏歌曲",
   "Hidden songs restored": "已恢复隐藏的歌曲",
   "Hidden songs stay hidden in this playlist on this computer.": "隐藏的歌曲会在此电脑的此歌单中保持隐藏。",
-  "Restore hidden songs": "恢复隐藏的歌曲"
+  "Restore hidden songs": "恢复隐藏的歌曲",
+  "Collaborative": "协作",
+  "Glass tint": "玻璃色调",
+  "Visualizer color": "可视化颜色",
+  "Ring": "环形",
+  "Bars": "柱状",
+  "Mirror": "镜像",
+  "Cover": "封面",
+  "White": "白色",
+  "Rainbow": "彩虹",
+  "Sunset": "日落",
+  "Cover shape": "封面形状",
+  "Circle": "圆形",
+  "Rounded": "圆角",
+  "By day of week": "按星期",
+  "By time of day": "按时段"
 }

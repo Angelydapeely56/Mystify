@@ -460,6 +460,21 @@ impl Desk {
             if let Some(opacity) = self.extra.glass_opacity {
                 ctx.theme.glass_tint = opacity.clamp(0., 1.);
             }
+            if let Some(tint_strength) = self.extra.glass_tint_strength {
+                let k = tint_strength.clamp(0., 1.);
+                if k > 0.005 {
+                    let base = accent_color();
+                    let blend = |cur: Option<Color>, alpha: f32| {
+                        let c = base.fade(alpha);
+                        Some(match cur {
+                            Some(prev) => prev.lerp(c, k),
+                            None => c,
+                        })
+                    };
+                    ctx.theme.thick.tint = blend(ctx.theme.thick.tint, (k * 0.28).clamp(0., 0.35));
+                    ctx.theme.regular.tint = blend(ctx.theme.regular.tint, (k * 0.22).clamp(0., 0.28));
+                }
+            }
         }
         let desktop = self.desktop_background(ctx, true);
         if css::spotify() {

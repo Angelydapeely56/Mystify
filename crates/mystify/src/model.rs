@@ -1049,6 +1049,61 @@ impl TrackColumns {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum VisualizerStyle {
+    Ring,
+    #[default]
+    Bars,
+    Wave,
+    Mirror,
+    Off,
+}
+
+impl VisualizerStyle {
+    pub const ALL: [(Self, &'static str); 5] = [
+        (Self::Ring, "Ring"),
+        (Self::Bars, "Bars"),
+        (Self::Wave, "Wave"),
+        (Self::Mirror, "Mirror"),
+        (Self::Off, "Off"),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum VisualizerColor {
+    #[default]
+    Cover,
+    White,
+    Rainbow,
+    Sunset,
+}
+
+impl VisualizerColor {
+    pub const ALL: [(Self, &'static str); 4] = [
+        (Self::Cover, "Cover"),
+        (Self::White, "White"),
+        (Self::Rainbow, "Rainbow"),
+        (Self::Sunset, "Sunset"),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum CoverShape {
+    #[default]
+    Rounded,
+    Circle,
+}
+
+impl CoverShape {
+    pub const ALL: [(Self, &'static str); 2] = [
+        (Self::Circle, "Circle"),
+        (Self::Rounded, "Rounded"),
+    ];
+}
+
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Extras {
@@ -1111,6 +1166,9 @@ pub struct Extras {
     /// Optional custom glass tint opacity (0.0..=1.0) for Liquid Glass panels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glass_opacity: Option<f32>,
+    /// Optional accent tint strength (0.0..=1.0) blended into Liquid Glass surfaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub glass_tint_strength: Option<f32>,
     /// The library is folded to covers.
     pub compact: bool,
     /// Auto-hide the left library sidebar and reveal it as an overlay when hovering the left edge.
@@ -1128,6 +1186,15 @@ pub struct Extras {
     /// Optional subtle live audio frequency visualizer shown in Full-Screen Mode.
     #[serde(default)]
     pub stage_visualizer: bool,
+    /// Visual style of the Full-Screen audio visualizer.
+    #[serde(default)]
+    pub visualizer_style: VisualizerStyle,
+    /// Color palette of the Full-Screen audio visualizer.
+    #[serde(default)]
+    pub visualizer_color: VisualizerColor,
+    /// Cover shape in the bottom playback bar (Rounded or Circle).
+    #[serde(default)]
+    pub cover_shape: CoverShape,
     /// Legacy zoom in tens of percentage points relative to 100%.
     pub zoom: i8,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -2063,6 +2130,8 @@ pub fn recent_item_from_card(c: &Card) -> RecentItem {
         art: c.art.clone(),
         color: c.color,
         added_at: String::new(),
+        artists: c.track.as_ref().map(|t| t.artists.clone()).unwrap_or_default(),
+        duration_ms: c.track.as_ref().map(|t| t.duration_ms).unwrap_or(0),
     }
 }
 pub fn recent_item_from_track(t: &Track) -> RecentItem {
@@ -2078,6 +2147,8 @@ pub fn recent_item_from_track(t: &Track) -> RecentItem {
         art: t.art.clone(),
         color: t.color,
         added_at: String::new(),
+        artists: t.artists.clone(),
+        duration_ms: t.duration_ms,
     }
 }
 #[cfg(test)]

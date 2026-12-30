@@ -1464,5 +1464,20 @@
   "Song hidden in this playlist on this computer": "تم إخفاء الأغنية في قائمة التشغيل هذه على هذا الحاسوب",
   "Hidden songs restored": "تمت استعادة الأغاني المخفية",
   "Hidden songs stay hidden in this playlist on this computer.": "تبقى الأغاني المخفية مخفية في قائمة التشغيل هذه على هذا الحاسوب.",
-  "Restore hidden songs": "استعادة الأغاني المخفية"
+  "Restore hidden songs": "استعادة الأغاني المخفية",
+  "Collaborative": "تعاوني",
+  "Glass tint": "صبغة الزجاج",
+  "Visualizer color": "لون المؤثر البصري",
+  "Ring": "حلقة",
+  "Bars": "أعمدة",
+  "Mirror": "مرآة",
+  "Cover": "الغلاف",
+  "White": "أبيض",
+  "Rainbow": "قوس قزح",
+  "Sunset": "غروب",
+  "Cover shape": "شكل الغلاف",
+  "Circle": "دائري",
+  "Rounded": "مستدير",
+  "By day of week": "حسب يوم الأسبوع",
+  "By time of day": "حسب وقت اليوم"
 }

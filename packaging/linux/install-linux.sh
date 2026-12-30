@@ -28,7 +28,7 @@ fi
 
 if [ ! -x "$BIN_SRC" ]; then
   echo "Building Mystify in release mode..."
-  (cd "$REPO_ROOT" && cargo build --release)
+  (cd "$REPO_ROOT" && cargo build --locked --release -p mystify)
 fi
 
 install -Dm755 "$BIN_SRC" "$BIN_DIR/Mystify"

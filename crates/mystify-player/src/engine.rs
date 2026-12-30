@@ -1943,9 +1943,15 @@ impl Engine {
             self.fail("Audio output error: the output device keeps disconnecting".into());
             return;
         }
-        // Mostly it was a restart, which takes the server a moment.
+        // First disconnect (e.g. Bluetooth turned off) switches over almost immediately;
+        // only back off if the output keeps vanishing repeatedly.
         if !cfg!(test) {
-            std::thread::sleep(Duration::from_secs(1));
+            let wait_ms = match self.device_losses.len() {
+                1 => 60,
+                2 => 250,
+                _ => 750,
+            };
+            std::thread::sleep(Duration::from_millis(wait_ms));
         }
         self.pending = self.state.now_playing.clone();
         self.pending_auto = false;

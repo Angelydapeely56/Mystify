@@ -51,6 +51,8 @@ pub struct OfflinePlaylist {
     pub total_tracks: u64,
     pub total_ms: u64,
     pub followers: u64,
+    pub collaborative: bool,
+    pub collaborators: Vec<String>,
 }
 
 impl From<&PlaylistPage> for OfflinePlaylist {
@@ -69,6 +71,8 @@ impl From<&PlaylistPage> for OfflinePlaylist {
             total_tracks: p.total_tracks,
             total_ms: p.total_ms,
             followers: p.followers,
+            collaborative: p.collaborative,
+            collaborators: p.collaborators.clone(),
         }
     }
 }
@@ -93,7 +97,8 @@ impl OfflinePlaylist {
                 self.tracks.iter().map(|t| t.duration_ms).sum()
             },
             followers: self.followers,
-            collaborative: false,
+            collaborative: self.collaborative,
+            collaborators: self.collaborators.clone(),
             signals: Vec::new(),
         }
     }
@@ -407,6 +412,7 @@ impl OfflineManifest {
                     count: Some(p.tracks.len() as u64),
                     added_at: String::new(),
                     played_at: String::new(),
+                    collaborative: p.collaborative,
                 }
             })
             .collect();

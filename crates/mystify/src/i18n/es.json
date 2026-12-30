@@ -1464,5 +1464,20 @@
   "Song hidden in this playlist on this computer": "Canción oculta en esta lista de reproducción en este equipo",
   "Hidden songs restored": "Canciones ocultas restauradas",
   "Hidden songs stay hidden in this playlist on this computer.": "Las canciones ocultas seguirán ocultas en esta lista de reproducción en este equipo.",
-  "Restore hidden songs": "Restaurar canciones ocultas"
+  "Restore hidden songs": "Restaurar canciones ocultas",
+  "Collaborative": "Colaborativa",
+  "Glass tint": "Tinte del cristal",
+  "Visualizer color": "Color del visualizador",
+  "Ring": "Anillo",
+  "Bars": "Barras",
+  "Mirror": "Espejo",
+  "Cover": "Portada",
+  "White": "Blanco",
+  "Rainbow": "Arcoíris",
+  "Sunset": "Atardecer",
+  "Cover shape": "Forma de portada",
+  "Circle": "Círculo",
+  "Rounded": "Redondeada",
+  "By day of week": "Por día de la semana",
+  "By time of day": "Por hora del día"
 }

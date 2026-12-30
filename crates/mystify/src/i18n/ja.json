@@ -1464,5 +1464,20 @@
   "Song hidden in this playlist on this computer": "このPCのこのプレイリストで曲を非表示にしました",
   "Hidden songs restored": "非表示の曲を再表示しました",
   "Hidden songs stay hidden in this playlist on this computer.": "非表示にした曲は、このPCのこのプレイリストで非表示のままになります。",
-  "Restore hidden songs": "非表示の曲を再表示"
+  "Restore hidden songs": "非表示の曲を再表示",
+  "Collaborative": "コラボ",
+  "Glass tint": "ガラスの色味",
+  "Visualizer color": "ビジュアライザーの色",
+  "Ring": "リング",
+  "Bars": "バー",
+  "Mirror": "ミラー",
+  "Cover": "カバー",
+  "White": "白",
+  "Rainbow": "レインボー",
+  "Sunset": "サンセット",
+  "Cover shape": "カバーの形",
+  "Circle": "円形",
+  "Rounded": "角丸",
+  "By day of week": "曜日別",
+  "By time of day": "時間帯別"
 }

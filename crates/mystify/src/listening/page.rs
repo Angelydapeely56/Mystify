@@ -105,6 +105,8 @@ pub(super) struct Stats {
     pub prev_heard: u64,
     pub prev_plays: u64,
     pub days: BTreeMap<i64, u64>,
+    pub weekday_ms: [u64; 7],
+    pub hour_ms: [u64; 24],
     pub songs: Vec<RankedItem>,
     pub artists: Vec<RankedItem>,
     pub playlists: Vec<RankedItem>,
@@ -146,6 +148,14 @@ impl Stats {
                 continue;
             }
             stats.heard += p.heard_ms;
+            let wd = weekday(p.day) as usize;
+            if wd < 7 {
+                stats.weekday_ms[wd] += p.heard_ms;
+            }
+            let hr = (p.minute / 60) as usize;
+            if hr < 24 {
+                stats.hour_ms[hr] += p.heard_ms;
+            }
             let make_song = || RankedItem {
                 uri: p.uri.clone(),
                 title: p.title.clone(),
@@ -506,6 +516,8 @@ impl Clone for Stats {
             prev_heard: self.prev_heard,
             prev_plays: self.prev_plays,
             days: self.days.clone(),
+            weekday_ms: self.weekday_ms,
+            hour_ms: self.hour_ms,
             songs: self.songs.clone(),
             artists: self.artists.clone(),
             playlists: self.playlists.clone(),
@@ -1294,6 +1306,11 @@ impl Desk {
         // Mobile-style Insights shelf.
         self.render_insights_shelf(ui, &stats.insights, missing);
 
+        // Visual activity charts (Listening by day of week & time of day).
+        if stats.heard > 0 {
+            render_activity_charts(ui, &stats);
+        }
+
         let mut shared = None;
         if stats.plays > 0 {
             ui.space(8.);
@@ -1381,6 +1398,124 @@ impl Desk {
             page.timeline_rows = None;
         }
         shared
+    }
+}
+
+fn render_activity_charts(ui: &mut Ui, stats: &Stats) {
+    let w = ui.available_width();
+    let gap = 12.;
+    let two_col = w >= 720.;
+    let chart_h = 204.;
+    ui.space(8.);
+    if two_col {
+        let cw = (w - gap) * 0.5;
+        let area = row(ui, chart_h);
+        render_weekday_chart(ui, sub(area, 0., 0., cw, chart_h), &stats.weekday_ms);
+        render_hourly_chart(ui, sub(area, cw + gap, 0., cw, chart_h), &stats.hour_ms);
+    } else {
+        let a1 = row(ui, chart_h);
+        render_weekday_chart(ui, a1, &stats.weekday_ms);
+        ui.space(8.);
+        let a2 = row(ui, chart_h);
+        render_hourly_chart(ui, a2, &stats.hour_ms);
+    }
+}
+
+fn render_weekday_chart(ui: &mut Ui, area: Rect, weekday_ms: &[u64; 7]) {
+    card_frame(ui, area, 16.);
+    let inner = area.shrink(CARD_PAD);
+    let head = sub(inner, 0., 0., inner.width(), 24.);
+    ui.painter().icon(vec2(head.left() + 10., head.center().y), 16., Icon::Calendar, accent_color());
+    text(ui, sub(head, 28., 0., inner.width() - 96., 24.), tr("By day of week"), 15., Weight::Bold, text_color());
+    let peak = weekday_ms.iter().copied().max().unwrap_or(0);
+    if peak > 0 {
+        right(ui, sub(head, inner.width() - 92., 0., 92., 24.), &duration(peak), 12., Weight::Medium, muted_color());
+    }
+    let plot_top = inner.top() + 34.;
+    let plot_bot = inner.bottom() - 22.;
+    let plot_h = (plot_bot - plot_top).max(40.);
+    // Subtle baseline & midpoint guides.
+    ui.painter().fill(rect(inner.left(), plot_bot, inner.width(), 1.), 0., tone(0.10));
+    ui.painter().fill(rect(inner.left(), plot_top + plot_h * 0.5, inner.width(), 1.), 0., tone(0.05));
+    let names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let slot_w = inner.width() / 7.;
+    let bar_w = (slot_w * 0.52).clamp(10., 32.);
+    let max_f = peak.max(1) as f32;
+    for (i, &ms) in weekday_ms.iter().enumerate() {
+        let cx = inner.left() + (i as f32 + 0.5) * slot_w;
+        let frac = (ms as f32 / max_f).clamp(0., 1.);
+        let bh = if ms > 0 { (frac * (plot_h - 6.)).max(5.) } else { 3. };
+        let bar = rect(cx - bar_w * 0.5, plot_bot - bh, bar_w, bh);
+        let hit_rect = rect(inner.left() + i as f32 * slot_w, plot_top, slot_w, inner.bottom() - plot_top);
+        let day_label = tr(names[i]);
+        let tip = if ms > 0 {
+            format!("{day_label} · {}", duration(ms))
+        } else {
+            format!("{day_label} · 0m")
+        };
+        let (r, h) = hit(ui, ("stats-wd-bar", i), hit_rect, &tip);
+        if r.hovered {
+            tooltip(ui.ctx, r.id, hit_rect, &tip);
+        }
+        let is_peak = ms > 0 && ms == peak;
+        let color = if ms == 0 {
+            tone(0.08)
+        } else if is_peak {
+            accent_color().lerp(WHITE, 0.14 * h)
+        } else {
+            accent_color().fade(0.45 + 0.35 * frac + 0.15 * h)
+        };
+        ui.painter().fill(bar, 6., color);
+        center(ui, rect(inner.left() + i as f32 * slot_w, plot_bot + 4., slot_w, 18.), day_label, 11.5, if is_peak { Weight::Bold } else { Weight::Regular }, if is_peak { text_color() } else { muted_color() });
+    }
+}
+
+fn render_hourly_chart(ui: &mut Ui, area: Rect, hour_ms: &[u64; 24]) {
+    card_frame(ui, area, 16.);
+    let inner = area.shrink(CARD_PAD);
+    let head = sub(inner, 0., 0., inner.width(), 24.);
+    ui.painter().icon(vec2(head.left() + 10., head.center().y), 16., Icon::Clock, accent_color());
+    text(ui, sub(head, 28., 0., inner.width() - 96., 24.), tr("By time of day"), 15., Weight::Bold, text_color());
+    let peak = hour_ms.iter().copied().max().unwrap_or(0);
+    if peak > 0 {
+        right(ui, sub(head, inner.width() - 92., 0., 92., 24.), &duration(peak), 12., Weight::Medium, muted_color());
+    }
+    let plot_top = inner.top() + 34.;
+    let plot_bot = inner.bottom() - 22.;
+    let plot_h = (plot_bot - plot_top).max(40.);
+    ui.painter().fill(rect(inner.left(), plot_bot, inner.width(), 1.), 0., tone(0.10));
+    ui.painter().fill(rect(inner.left(), plot_top + plot_h * 0.5, inner.width(), 1.), 0., tone(0.05));
+    let slot_w = inner.width() / 24.;
+    let bar_w = (slot_w * 0.62).clamp(3., 12.);
+    let max_f = peak.max(1) as f32;
+    for (hr, &ms) in hour_ms.iter().enumerate() {
+        let cx = inner.left() + (hr as f32 + 0.5) * slot_w;
+        let frac = (ms as f32 / max_f).clamp(0., 1.);
+        let bh = if ms > 0 { (frac * (plot_h - 6.)).max(4.) } else { 2.5 };
+        let bar = rect(cx - bar_w * 0.5, plot_bot - bh, bar_w, bh);
+        let hit_rect = rect(inner.left() + hr as f32 * slot_w, plot_top, slot_w, inner.bottom() - plot_top);
+        let tip = if ms > 0 {
+            format!("{hr:02}:00–{:02}:00 · {}", (hr + 1) % 24, duration(ms))
+        } else {
+            format!("{hr:02}:00–{:02}:00 · 0m", (hr + 1) % 24)
+        };
+        let (r, h) = hit(ui, ("stats-hr-bar", hr), hit_rect, &tip);
+        if r.hovered {
+            tooltip(ui.ctx, r.id, hit_rect, &tip);
+        }
+        let is_peak = ms > 0 && ms == peak;
+        let color = if ms == 0 {
+            tone(0.08)
+        } else if is_peak {
+            accent_color().lerp(WHITE, 0.14 * h)
+        } else {
+            accent_color().fade(0.38 + 0.42 * frac + 0.15 * h)
+        };
+        ui.painter().fill(bar, Corner::Capsule, color);
+        if matches!(hr, 0 | 6 | 12 | 18 | 23) {
+            let lx = (cx - 14.).clamp(inner.left(), inner.right() - 28.);
+            center(ui, rect(lx, plot_bot + 4., 28., 18.), &format!("{hr:02}"), 11., Weight::Regular, muted_color());
+        }
     }
 }
 
@@ -1682,6 +1817,9 @@ mod tests {
         assert_eq!(stats.playlists[0].title, "Morning walk");
         assert_eq!(stats.playlists[0].uri, "spotify:playlist:example");
         assert_eq!(stats.playlists[0].count, 1);
+        assert_eq!(stats.weekday_ms[0], 40_000);
+        assert_eq!(stats.weekday_ms[1..].iter().sum::<u64>(), 0);
+        assert_eq!(stats.hour_ms.iter().sum::<u64>(), 40_000);
         let picture = stats.picture(Period::Year(2024), today);
         assert_eq!((picture.title.as_str(), &picture.songs[0]), ("2024", &("Étude".into(), "Player".into())));
         for query in ["ÉTud", "play", "WALK"] {

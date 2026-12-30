@@ -82,14 +82,40 @@ impl<'a> Head<'a> {
             Page::List(l) => {
                 h.liked = l.uri == LIKED;
                 h.own = !h.liked && l.owner == "You";
+                let editable = !h.liked && (l.owner == "You" || l.collaborative);
                 h.saves = (!h.liked && !h.own).then_some(LibraryKind::Playlist);
-                h.rows.own = h.own.then_some(l);
+                h.rows.own = editable.then_some(l);
                 h.text = strip_html(&l.description);
                 if h.saves.is_some() && readable(&l.owner) && l.owner != "Unknown" {
                     h.owner = &l.owner;
                     h.owner_id = &l.owner_id
                 }
-                let mut facts = Vec::with_capacity(4);
+                let mut facts = Vec::with_capacity(5);
+                if !h.liked && l.collaborative {
+                    let mut names: Vec<String> = l.collaborators.clone();
+                    if names.is_empty() {
+                        for t in &l.tracks {
+                            if let Some(by) = &t.added_by {
+                                let name = by.name.trim();
+                                if !name.is_empty() && !names.iter().any(|n| n.eq_ignore_ascii_case(name)) {
+                                    names.push(name.to_owned());
+                                }
+                            }
+                        }
+                    }
+                    if !names.is_empty() {
+                        let shown = names.iter().take(3).cloned().collect::<Vec<_>>().join(", ");
+                        let extra = names.len().saturating_sub(3);
+                        let collab = if extra > 0 {
+                            format!("{} · {} +{extra}", tr("Collaborative"), shown)
+                        } else {
+                            format!("{} · {}", tr("Collaborative"), shown)
+                        };
+                        facts.push(collab);
+                    } else {
+                        facts.push(tr("Collaborative").to_owned());
+                    }
+                }
                 if !h.liked && l.followers > 0 {
                     facts.push(count(l.followers, "{count} save", "{count} saves"));
                 }
@@ -1991,7 +2017,25 @@ impl Desk {
             for (n, b) in cells(ui, group.len(), cols, vec2(12., 8.), cells_h) {
                 let i = &group[n];
                 let round = i.kind == EntityKind::Artist;
-                let c = Card { uri: i.uri.clone(), kind: i.kind, title: i.title.clone(), subtitle: i.subtitle.clone(), art: i.art.clone(), color: i.color, round, track: None };
+                let track = (i.kind == EntityKind::Track || i.uri.starts_with("spotify:track:")).then(|| Track {
+                    uri: i.uri.clone(),
+                    title: i.title.clone(),
+                    artists: i.artists.clone(),
+                    artist_names: i.subtitle.clone(),
+                    album: None,
+                    duration_ms: i.duration_ms,
+                    art: i.art.clone(),
+                    color: i.color,
+                    playable: true,
+                    explicit: false,
+                    track_number: 0,
+                    disc_number: 0,
+                    playcount: None,
+                    added_at: i.added_at.clone(),
+                    added_by: None,
+                    narration: None,
+                });
+                let c = Card { uri: i.uri.clone(), kind: i.kind, title: i.title.clone(), subtitle: i.subtitle.clone(), art: i.art.clone(), color: i.color, round, track };
                 self.entry(ui, before + n, b, &c, now == Some(before + n))
             }
             before += group.len();
