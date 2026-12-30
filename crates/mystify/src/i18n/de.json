@@ -1506,5 +1506,9 @@
   "Seek backward": "Zurückspulen",
   "Cut text": "Ausschneiden",
   "Scroll speed": "Scroll-Geschwindigkeit",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Passe die Mausrad-Scrollgeschwindigkeit in Playlists, Mediatheken und Einstellungen an."
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Passe die Mausrad-Scrollgeschwindigkeit in Playlists, Mediatheken und Einstellungen an.",
+  "Show the song in the menu bar": "Song in der Menüleiste anzeigen",
+  "Click it for the cover, controls, and lyrics.": "Klicke darauf für Cover, Steuerung und Songtext.",
+  "Show the song at the notch": "Song an der Notch anzeigen",
+  "Move the pointer there for controls and lyrics.": "Bewege den Zeiger dorthin für Steuerung und Songtext."
 }

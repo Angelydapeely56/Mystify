@@ -1506,5 +1506,9 @@
   "Seek backward": "Mundur",
   "Cut text": "Potong",
   "Scroll speed": "Kecepatan gulir",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Atur kecepatan gulir roda mouse di playlist, pustaka, dan pengaturan."
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Atur kecepatan gulir roda mouse di playlist, pustaka, dan pengaturan.",
+  "Show the song in the menu bar": "Tampilkan lagu di bilah menu",
+  "Click it for the cover, controls, and lyrics.": "Klik untuk melihat sampul, kontrol, dan lirik.",
+  "Show the song at the notch": "Tampilkan lagu di notch",
+  "Move the pointer there for controls and lyrics.": "Arahkan penunjuk ke sana untuk kontrol dan lirik."
 }

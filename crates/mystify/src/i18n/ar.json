@@ -1506,5 +1506,9 @@
   "Seek backward": "ترجيع",
   "Cut text": "قص",
   "Scroll speed": "سرعة التمرير",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "اضبط سرعة التمرير بعجلة الماوس عبر قوائم التشغيل والمكتبات والإعدادات."
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "اضبط سرعة التمرير بعجلة الماوس عبر قوائم التشغيل والمكتبات والإعدادات.",
+  "Show the song in the menu bar": "عرض الأغنية في شريط القوائم",
+  "Click it for the cover, controls, and lyrics.": "انقر عليها لعرض الغلاف وعناصر التحكم والكلمات.",
+  "Show the song at the notch": "عرض الأغنية عند النتوء",
+  "Move the pointer there for controls and lyrics.": "حرّك المؤشر إليه لعرض عناصر التحكم والكلمات."
 }

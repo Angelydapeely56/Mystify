@@ -1506,5 +1506,9 @@
   "Seek backward": "पीछे ले जाएँ",
   "Cut text": "काटें",
   "Scroll speed": "स्क्रॉल गति",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "प्लेलिस्ट, लाइब्रेरी और सेटिंग्स में माउस व्हील स्क्रॉल गति समायोजित करें।"
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "प्लेलिस्ट, लाइब्रेरी और सेटिंग्स में माउस व्हील स्क्रॉल गति समायोजित करें।",
+  "Show the song in the menu bar": "मेन्यू बार में गाना दिखाएँ",
+  "Click it for the cover, controls, and lyrics.": "कवर, कंट्रोल और बोल देखने के लिए उस पर क्लिक करें।",
+  "Show the song at the notch": "नॉच पर गाना दिखाएँ",
+  "Move the pointer there for controls and lyrics.": "कंट्रोल और बोल के लिए पॉइंटर वहाँ ले जाएँ।"
 }

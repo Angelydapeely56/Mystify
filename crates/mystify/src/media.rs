@@ -792,6 +792,22 @@ mod macos {
         None
     }
 
+    fn download(client: &reqwest::blocking::Client, url: &str) -> Option<Vec<u8>> {
+        let resp = client.get(url).send().ok()?.error_for_status().ok()?;
+        if resp.content_length().is_some_and(|len| len > MAX_ART_BYTES as u64) {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        resp.take((MAX_ART_BYTES + 1) as u64).read_to_end(&mut bytes).ok()?;
+        (!bytes.is_empty() && bytes.len() <= MAX_ART_BYTES).then_some(bytes)
+    }
+
+    /// The file of a cover. Blocks, so not for the page.
+    pub fn cover_bytes(art: &str) -> Option<Vec<u8>> {
+        let client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(10)).build().ok()?;
+        download(&client, &normalize_art_url(art)?)
+    }
+
     fn spawn_art_worker() -> (Option<mpsc::Sender<String>>, mpsc::Receiver<(String, Vec<u8>)>) {
         let (req_tx, req_rx) = mpsc::channel::<String>();
         let (res_tx, res_rx) = mpsc::channel::<(String, Vec<u8>)>();
@@ -809,29 +825,9 @@ mod macos {
                     while let Ok(newer) = req_rx.try_recv() {
                         url = newer;
                     }
-                    let Ok(resp) = client.get(&url).send() else {
+                    let Some(bytes) = download(&client, &url) else {
                         continue;
                     };
-                    if !resp.status().is_success() {
-                        continue;
-                    }
-                    if resp
-                        .content_length()
-                        .is_some_and(|len| len > MAX_ART_BYTES as u64)
-                    {
-                        continue;
-                    }
-                    let mut bytes = Vec::new();
-                    if resp
-                        .take((MAX_ART_BYTES + 1) as u64)
-                        .read_to_end(&mut bytes)
-                        .is_err()
-                    {
-                        continue;
-                    }
-                    if bytes.is_empty() || bytes.len() > MAX_ART_BYTES {
-                        continue;
-                    }
                     if res_tx.send((url, bytes)).is_err() {
                         break;
                     }
@@ -1225,7 +1221,7 @@ mod macos {
 }
 
 #[cfg(target_os = "macos")]
-pub use macos::Media;
+pub use macos::{cover_bytes, Media};
 
 #[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
 pub struct Media {

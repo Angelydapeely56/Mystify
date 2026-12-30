@@ -1506,5 +1506,9 @@
   "Seek backward": "Geri sar",
   "Cut text": "Kes",
   "Scroll speed": "Kaydırma hızı",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Çalma listeleri, kitaplıklar ve ayarlarda fare tekerleği kaydırma hızını ayarlayın."
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Çalma listeleri, kitaplıklar ve ayarlarda fare tekerleği kaydırma hızını ayarlayın.",
+  "Show the song in the menu bar": "Şarkıyı menü çubuğunda göster",
+  "Click it for the cover, controls, and lyrics.": "Kapak, kontroller ve sözler için tıkla.",
+  "Show the song at the notch": "Şarkıyı çentikte göster",
+  "Move the pointer there for controls and lyrics.": "Kontroller ve sözler için imleci oraya götür."
 }

@@ -1230,6 +1230,10 @@ pub struct Extras {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fps_limit: Option<FpsLimit>,
     pub close_behavior: CloseBehavior,
+    /// macOS: only the note in the menu bar, without the song.
+    pub hide_menu_song: bool,
+    /// macOS: the song and its controls around the notch.
+    pub notch: bool,
     /// One-time migration so existing installs switch from the legacy tray default to Quit.
     #[serde(default)]
     pub close_behavior_v2: bool,

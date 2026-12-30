@@ -98,6 +98,7 @@ Lyrics are fetched concurrently from Spotify, LyricsPlus, BiniLyrics, and an LRC
   </tr>
 </table>
 
+- **Menu bar & notch on macOS:** The menu bar shows the cover and name of the song; click it for the large cover, controls, and lyrics. On a MacBook with a notch, turn on **Show the song at the notch** in **Settings → General** to have them open under the pointer.
 - **What's New feed:** Click the sparkles button in the header to see recent albums, singles, and EPs from artists you follow, filtered by `All`, `Albums`, or `Singles & EPs`.
 - **Discover Weekly customization:** Use Spotify's genre and mood pills above the tracklist to refresh your recommendations. Click the selected pill again, or choose **All**, to return to the weekly mix. Choices appear when Spotify offers them for your playlist.
 - **Quick discover & Friend Activity:** Sample new music quickly with **Quick discover** and follow what friends are listening to in the side panel.
