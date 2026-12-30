@@ -810,7 +810,16 @@ impl Desk {
             && self.audio.now_playing.as_ref().is_some_and(|t| t.uri == self.movie.uri);
         let video = has_movie && (self.extra.canvas || self.extra.animated_cover);
         if video {
-            let clip = Rect::from_center_size(a.center(), vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()));
+            let use_anim_rect = !self.extra.canvas && self.extra.animated_cover;
+            let clip = if use_anim_rect {
+                let side = a.width().min(a.height());
+                Rect::from_center_size(a.center(), vec2(side, side))
+            } else {
+                Rect::from_center_size(
+                    a.center(),
+                    vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()),
+                )
+            };
             ui.painter().shadow(clip, 30., 25., Color::black(0.48));
             self.movie.draw(ui, clip, self.audio.is_playing())
         } else {

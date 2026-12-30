@@ -2361,14 +2361,14 @@ impl Desk {
         let stage_without_lyrics = self.v.expanded
             && (self.v.stage.mode == 0
                 || self.audio.now_playing.as_ref().is_none_or(|t| !self.stage_lyrics_ready_or_loading(t)));
-        let visible = panel && (self.v.pane == Pane::Details || stage_without_lyrics);
+        let visible = panel && (self.v.pane == Pane::Details || stage_without_lyrics || (self.v.expanded && want_anim));
         if !visible || (!self.extra.canvas && !want_anim) {
             // Let the closing animation finish and avoid decoding again on a quick reopen.
             if (!self.extra.canvas && !want_anim) || ctx.time - self.movie.last_visible > 1. {
                 self.movie.release_video(ctx);
             }
             return;
-        }
+        }lt
         self.movie.last_visible = ctx.time;
         if self.movie.available == Some(true)
             && self.movie.frames.is_empty()
