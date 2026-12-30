@@ -590,6 +590,7 @@ mod imp {
         play: Retained<NSMenuItem>,
         next: Retained<NSMenuItem>,
         previous: Retained<NSMenuItem>,
+        playback: Retained<NSMenuItem>,
         quit: Retained<NSMenuItem>,
     }
 
@@ -659,6 +660,9 @@ mod imp {
             sel!(previousTrack:),
             target,
         );
+        let playback = NSMenuItem::new(mtm);
+        menu.addItem(&playback);
+        sync_playback(&playback, mtm);
         menu.addItem(&NSMenuItem::separatorItem(mtm));
         let quit = menu_item(
             &menu,
@@ -677,6 +681,7 @@ mod imp {
                 play,
                 next,
                 previous,
+                playback,
                 quit,
             })
         });
@@ -685,6 +690,12 @@ mod imp {
 
     pub fn next() -> Option<Command> {
         QUEUE.lock().ok()?.pop_front()
+    }
+
+    fn sync_playback(item: &NSMenuItem, mtm: MainThreadMarker) {
+        let menu = crate::menubar::playback(mtm);
+        item.setTitle(&menu.title());
+        item.setSubmenu(Some(&menu));
     }
 
     fn sync_visibility(tray: &MacTray) {
@@ -700,6 +711,9 @@ mod imp {
         TRAY.with(|cell| {
             if let Some(tray) = &*cell.borrow() {
                 sync_visibility(tray);
+                if let Some(mtm) = MainThreadMarker::new() {
+                    sync_playback(&tray.playback, mtm);
+                }
                 let play = if PLAYING.load(Ordering::Relaxed) {
                     crate::i18n::tr("Pause")
                 } else {

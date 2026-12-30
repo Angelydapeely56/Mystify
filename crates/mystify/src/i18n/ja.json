@@ -1491,5 +1491,18 @@
   "Morning": "朝",
   "Afternoon": "昼",
   "Evening": "夕方",
-  "Night": "夜"
+  "Night": "夜",
+  "File": "ファイル",
+  "Edit": "編集",
+  "View": "表示",
+  "Help": "ヘルプ",
+  "Volume up": "音量を上げる",
+  "Volume down": "音量を下げる",
+  "Copy": "コピー",
+  "Paste": "ペースト",
+  "Select all": "すべてを選択",
+  "Jump to current song": "再生中の曲へ移動",
+  "Seek forward": "早送り",
+  "Seek backward": "早戻し",
+  "Cut text": "カット"
 }

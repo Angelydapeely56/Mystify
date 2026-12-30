@@ -1491,5 +1491,18 @@
   "Morning": "Sabah",
   "Afternoon": "Öğleden sonra",
   "Evening": "Akşam",
-  "Night": "Gece"
+  "Night": "Gece",
+  "File": "Dosya",
+  "Edit": "Düzen",
+  "View": "Görünüm",
+  "Help": "Yardım",
+  "Volume up": "Sesi artır",
+  "Volume down": "Sesi azalt",
+  "Copy": "Kopyala",
+  "Paste": "Yapıştır",
+  "Select all": "Tümünü seç",
+  "Jump to current song": "Çalan şarkıya git",
+  "Seek forward": "İleri sar",
+  "Seek backward": "Geri sar",
+  "Cut text": "Kes"
 }

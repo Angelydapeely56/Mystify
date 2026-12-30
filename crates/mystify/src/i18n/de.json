@@ -1491,5 +1491,18 @@
   "Morning": "Morgens",
   "Afternoon": "Nachmittags",
   "Evening": "Abends",
-  "Night": "Nachts"
+  "Night": "Nachts",
+  "File": "Ablage",
+  "Edit": "Bearbeiten",
+  "View": "Darstellung",
+  "Help": "Hilfe",
+  "Volume up": "Lauter",
+  "Volume down": "Leiser",
+  "Copy": "Kopieren",
+  "Paste": "Einfügen",
+  "Select all": "Alles auswählen",
+  "Jump to current song": "Zum aktuellen Titel springen",
+  "Seek forward": "Vorspulen",
+  "Seek backward": "Zurückspulen",
+  "Cut text": "Ausschneiden"
 }
