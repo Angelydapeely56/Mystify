@@ -47,7 +47,7 @@ impl Desk {
             Event::Tags(tags, last) => self.v.moods.loaded(tags, last),
             Event::Art(u, img, cached) => self.art.insert_with(ctx, u, img, cached),
             Event::Canvas(u, token, result) => self.canvas_found(ctx, &u, token, result),
-            Event::Movie(u, token, frames) => self.canvas_decoded(ctx, &u, token, frames),
+            Event::Movie(u, token, size, frames) => self.canvas_decoded(ctx, &u, token, size, frames),
             Event::History(searches) => {
                 if let Some(s) = searches {
                     self.v.history_searches = s;
@@ -718,14 +718,14 @@ impl Desk {
         }
     }
 
-    fn canvas_decoded(&mut self, ctx: &Context, uri: &str, token: u64, frames: Vec<Arc<Vec<u8>>>) {
+    fn canvas_decoded(&mut self, ctx: &Context, uri: &str, token: u64, size: (u32, u32), frames: Vec<Arc<Vec<u8>>>) {
         if self.movie.uri != uri || self.movie.token != token || self.movie.task.take().is_none() {
             return;
         }
         if frames.is_empty() {
             self.movie.video_failed(ctx.time);
         } else {
-            self.movie.video_loaded(ctx.time, frames);
+            self.movie.video_loaded(ctx.time, frames, size.0, size.1);
         }
     }
 

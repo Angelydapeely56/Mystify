@@ -62,7 +62,7 @@ impl Hash for QueueEntry {
         self.key.hash(state);
     }
 }
-use worker::{FPS, VH, VW};
+use worker::FPS;
 const CANVAS_RETRY_DELAYS: [f64; 3] = [1.5, 4., 10.];
 pub fn localized_format(label: &str) -> String {
     let (base, rate) = match label.split_once(" · ") {
