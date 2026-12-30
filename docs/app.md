@@ -28,6 +28,7 @@ The repository is a Cargo workspace with five crates plus a vendored UI toolkit:
 | `session.rs` & `session/events.rs` | `Desk` initialization, navigation (`go`, `open`), background `Event` handling, playback sync |
 | `worker.rs` | Background `Jobs` runner (page fetches, cover downloads, lyrics, offline downloads, connectivity checks) |
 | `pages.rs` | Album, Playlist, Artist, Track, Show, Search, What's New (`Releases`), Cards, and interactive cover art lightbox (`artwork_view`) |
+| `discover_weekly.rs` | Spotify-provided Discover Weekly choices, selection/reset requests, confirmed playlist refreshes, and retry state |
 | `stage.rs` | Full-Screen / Expanded player, resizable cover/lyrics split, Details panel, Connect/Devices pane, quick stage EQ popover |
 | `verse.rs` & `sung.rs` | Synced lyrics rendering, karaoke word/syllable timing, simultaneous overlapping vocal lines, per-song lyric offset |
 | `equalizer.rs` | Full Settings EQ card, compact Full-Screen EQ editor, live FFT frequency bars, and ambient Full-Screen visualizer |

@@ -24,6 +24,26 @@ impl Desk {
             Event::SearchMore(r, group, offset, result) => self.search_more_loaded(ctx, r, group, offset, result),
             Event::Known(r, id, page) => self.page_known(ctx, r, id, page),
             Event::Page(r, id, result) => self.page_loaded(ctx, r, id, result),
+            Event::PlaylistSignal(uri, id, result) => {
+                let route = Route::item(&uri);
+                if self.v.weekly.accepts(&uri, id) {
+                    if self.loading.get(&route) == Some(&id) {
+                        self.v.weekly.finish(&uri, id, result.as_ref().err());
+                        if result.is_ok() {
+                            self.weekly_rows_changed(&uri);
+                        }
+                        self.page_loaded(ctx, route, id, result.map_err(|e| e.message));
+                    } else {
+                        // Language/cover changes can invalidate page requests. Release
+                        // the signal too, without installing its now-outdated page.
+                        self.v.weekly.finish(&uri, id, None);
+                        if self.route == route && !self.v.offline && !self.loading.contains_key(&route) {
+                            self.reload(route);
+                        }
+                    }
+                    ctx.request_repaint();
+                }
+            }
             Event::Tags(tags, last) => self.v.moods.loaded(tags, last),
             Event::Art(u, img, cached) => self.art.insert_with(ctx, u, img, cached),
             Event::Canvas(u, token, result) => self.canvas_found(ctx, &u, token, result),
@@ -287,6 +307,7 @@ impl Desk {
         match page.as_ref() {
             Page::Artist(_) | Page::Album(_) | Page::Show(..) | Page::Episode(_) => self.check_saved(r.uri()),
             Page::List(l) => {
+                self.v.weekly.refreshed(&l.uri);
                 if is_refreshable_playlist(&r) {
                     self.v.playlist_refreshed.insert(r.clone(), Instant::now());
                 }

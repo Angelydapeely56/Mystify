@@ -1513,6 +1513,7 @@ pub struct View {
     pub library_query: String,
     /// On-demand Ctrl+F filter inside a playlist (hidden until Ctrl+F is pressed).
     pub moods: moods::Moods,
+    pub weekly: discover_weekly::Weekly,
     pub playlist_find_open: bool,
     pub playlist_find_focus: bool,
     pub playlist_find_typing: bool,
