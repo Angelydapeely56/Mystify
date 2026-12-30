@@ -1482,5 +1482,14 @@
   "By time of day": "時間帯別",
   "Apply cover theme to": "カバーテーマの適用先",
   "Whole app": "アプリ全体",
-  "Lyrics & full-screen": "歌詞とフルスクリーン"
+  "Lyrics & full-screen": "歌詞とフルスクリーン",
+  "Top 5": "トップ5",
+  "Top 10": "トップ10",
+  "Daily activity": "日別のアクティビティ",
+  "Daily average": "1日平均",
+  "Time of day": "時間帯",
+  "Morning": "朝",
+  "Afternoon": "昼",
+  "Evening": "夕方",
+  "Night": "夜"
 }

@@ -1482,5 +1482,14 @@
   "By time of day": "По времени суток",
   "Apply cover theme to": "Применять тему обложки к",
   "Whole app": "Всему приложению",
-  "Lyrics & full-screen": "Текстам и полному экрану"
+  "Lyrics & full-screen": "Текстам и полному экрану",
+  "Top 5": "Топ-5",
+  "Top 10": "Топ-10",
+  "Daily activity": "Активность по дням",
+  "Daily average": "Среднее за день",
+  "Time of day": "Время суток",
+  "Morning": "Утро",
+  "Afternoon": "День",
+  "Evening": "Вечер",
+  "Night": "Ночь"
 }

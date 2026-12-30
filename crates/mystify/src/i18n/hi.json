@@ -1482,5 +1482,14 @@
   "By time of day": "दिन के समय के अनुसार",
   "Apply cover theme to": "कवर थीम लागू करें",
   "Whole app": "पूरा ऐप",
-  "Lyrics & full-screen": "लिरिक्स और फ़ुल-स्क्रीन"
+  "Lyrics & full-screen": "लिरिक्स और फ़ुल-स्क्रीन",
+  "Top 5": "टॉप 5",
+  "Top 10": "टॉप 10",
+  "Daily activity": "दैनिक गतिविधि",
+  "Daily average": "दैनिक औसत",
+  "Time of day": "दिन का समय",
+  "Morning": "सुबह",
+  "Afternoon": "दोपहर",
+  "Evening": "शाम",
+  "Night": "रात"
 }

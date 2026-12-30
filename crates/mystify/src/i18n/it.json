@@ -1482,5 +1482,14 @@
   "By time of day": "Per ora del giorno",
   "Apply cover theme to": "Applica tema copertina a",
   "Whole app": "Tutta l'app",
-  "Lyrics & full-screen": "Testi e schermo intero"
+  "Lyrics & full-screen": "Testi e schermo intero",
+  "Top 5": "Top 5",
+  "Top 10": "Top 10",
+  "Daily activity": "Attività giornaliera",
+  "Daily average": "Media giornaliera",
+  "Time of day": "Fascia oraria",
+  "Morning": "Mattina",
+  "Afternoon": "Pomeriggio",
+  "Evening": "Sera",
+  "Night": "Notte"
 }

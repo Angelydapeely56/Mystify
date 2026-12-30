@@ -1482,5 +1482,14 @@
   "By time of day": "Nach Tageszeit",
   "Apply cover theme to": "Cover-Design anwenden auf",
   "Whole app": "Gesamte App",
-  "Lyrics & full-screen": "Songtexte & Vollbild"
+  "Lyrics & full-screen": "Songtexte & Vollbild",
+  "Top 5": "Top 5",
+  "Top 10": "Top 10",
+  "Daily activity": "Tägliche Aktivität",
+  "Daily average": "Tagesdurchschnitt",
+  "Time of day": "Tageszeit",
+  "Morning": "Morgens",
+  "Afternoon": "Nachmittags",
+  "Evening": "Abends",
+  "Night": "Nachts"
 }

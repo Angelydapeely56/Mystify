@@ -1482,5 +1482,14 @@
   "By time of day": "Par heure de la journée",
   "Apply cover theme to": "Appliquer le thème de pochette à",
   "Whole app": "Toute l'application",
-  "Lyrics & full-screen": "Paroles et plein écran"
+  "Lyrics & full-screen": "Paroles et plein écran",
+  "Top 5": "Top 5",
+  "Top 10": "Top 10",
+  "Daily activity": "Activité quotidienne",
+  "Daily average": "Moyenne quotidienne",
+  "Time of day": "Moment de la journée",
+  "Morning": "Matin",
+  "Afternoon": "Après-midi",
+  "Evening": "Soir",
+  "Night": "Nuit"
 }

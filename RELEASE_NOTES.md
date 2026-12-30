@@ -16,9 +16,9 @@
   - Added a Dynamic cover theme scope switch (Whole app or Lyrics & full-screen) under Dynamic accent from cover art, plus smooth cover-color fades between songs in Lyrics and Full-Screen views and a subtle readable cover gradient in the flat Mystify layout.
   - Added a Glass tint slider in Settings -> Appearance alongside Glass blur and Glass opacity, a Cover shape switch (Circle or Rounded) for the playback bar, and customizable Audio Visualizer styles (Ring, Bars, Wave, Mirror, or Off) and color palettes (Cover, White, Rainbow, Sunset).
   - Brought the full Spotify-style Mix transition editor (draggable waveforms, interactive Volume/EQ/Filter curves, minimap, Effects, Looping, Undo/Redo, and fullscreen expand) to the Liquid Glass layout as well.
-- **Listening stats charts & Song Section Bookmarks:**
-  - Added visual By day of week and By time of day activity bar charts to Listening stats.
-  - Upgraded the built-in Bookmarks extension (`v2.0`) to support saving multiple A-B song sections (`Shift+I` / `Shift+O`), jumping to sections, looping a section (`Shift+L`), and managing sections in a modal.
+- **Listening stats charts & preinstalled Song Sections extension:**
+  - Added a Daily activity listening trend chart with a daily average line, proportional Time of day circles (Morning, Afternoon, Evening, Night), a By day of week bar chart, and a Top 5 / Top 10 switcher directly inside Listening stats.
+  - Added a preinstalled bundled Song Sections extension (`song-sections.js` in Settings -> Extensions) to bookmark A-B song sections (`Shift+I` / `Shift+O`), loop a section (`Shift+L`), or enable Sections-only mode (`Shift+P`) to play only your saved sections across a playlist.
 - **Bug fixes & reliability:**
   - Collaborative playlists now appear in the Add to playlist (`+` / heart) menu, allow editing, and display collaborator names in the playlist header.
   - Right-clicking songs in Recently Played now opens the full track menu (Add to Liked Songs, Add to playlist, Queue, Play once, Snooze, Go to artist, Track radio, and more).

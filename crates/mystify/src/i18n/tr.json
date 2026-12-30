@@ -1482,5 +1482,14 @@
   "By time of day": "Günün saatine göre",
   "Apply cover theme to": "Kapak temasını uygula",
   "Whole app": "Tüm uygulama",
-  "Lyrics & full-screen": "Şarkı sözleri ve tam ekran"
+  "Lyrics & full-screen": "Şarkı sözleri ve tam ekran",
+  "Top 5": "İlk 5",
+  "Top 10": "İlk 10",
+  "Daily activity": "Günlük aktivite",
+  "Daily average": "Günlük ortalama",
+  "Time of day": "Günün saati",
+  "Morning": "Sabah",
+  "Afternoon": "Öğleden sonra",
+  "Evening": "Akşam",
+  "Night": "Gece"
 }

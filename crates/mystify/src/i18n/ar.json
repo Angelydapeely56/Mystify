@@ -1482,5 +1482,14 @@
   "By time of day": "حسب وقت اليوم",
   "Apply cover theme to": "تطبيق سمة الغلاف على",
   "Whole app": "التطبيق بالكامل",
-  "Lyrics & full-screen": "الكلمات وملء الشاشة"
+  "Lyrics & full-screen": "الكلمات وملء الشاشة",
+  "Top 5": "أفضل 5",
+  "Top 10": "أفضل 10",
+  "Daily activity": "النشاط اليومي",
+  "Daily average": "المتوسط اليومي",
+  "Time of day": "وقت اليوم",
+  "Morning": "الصباح",
+  "Afternoon": "بعد الظهر",
+  "Evening": "المساء",
+  "Night": "الليل"
 }
