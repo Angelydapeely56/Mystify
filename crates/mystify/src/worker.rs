@@ -1429,16 +1429,18 @@ impl Jobs {
         &self,
         u: String,
         path: std::path::PathBuf,
+        quality: AnimatedCoverQuality,
         token: u64,
     ) -> tokio::task::JoinHandle<()> {
         let j = self.clone();
+        let (w, h) = quality.square_size();
         tokio::spawn(async move {
             let frames = tokio::task::spawn_blocking(move || {
                 let bytes = std::fs::read(path).ok()?;
                 if bytes.len() > 24 * 1024 * 1024 {
                     return None;
                 }
-                decode_canvas(bytes)
+                native::decode_canvas_sized(bytes, w, h)
             })
             .await
             .ok()
@@ -1446,7 +1448,8 @@ impl Jobs {
             .unwrap_or_default();
             j.send(Event::Movie(u, token, frames));
         })
-    }
+    }      
+
     pub fn download_playlist(
         &self,
         uri: String,

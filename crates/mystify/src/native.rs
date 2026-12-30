@@ -345,7 +345,13 @@ pub fn trim_working_set() {}
 #[cfg(not(windows))]
 pub fn decode_canvas(bytes: Vec<u8>) -> Option<Vec<Arc<Vec<u8>>>> {
     use super::worker::{FPS, VH, VW};
-    super::canvas_codec::decode(&bytes, VW as usize, VH as usize, FPS)
+    decode_canvas_sized(bytes, VW, VH)
+}
+
+#[cfg(not(windows))]
+pub fn decode_canvas_sized(bytes: Vec<u8>, width: u32, height: u32) -> Option<Vec<Arc<Vec<u8>>>> {
+    use super::worker::FPS;
+    super::canvas_codec::decode(&bytes, width as usize, height as usize, FPS)
 }
 
 /// IANA name of the time zone set in Windows.
@@ -381,8 +387,14 @@ impl Drop for Media {
 
 #[cfg(windows)]
 pub fn decode_canvas(bytes: Vec<u8>) -> Option<Vec<Arc<Vec<u8>>>> {
+    decode_canvas_sized(bytes, VW, VH)
+}
+
+#[cfg(windows)]
+pub fn decode_canvas_sized(bytes: Vec<u8>, width: u32, height: u32) -> Option<Vec<Arc<Vec<u8>>>> {
     // The source is an in-memory Canvas MP4, never an episode video or URL.
     unsafe {
+        let (dw, dh) = (width.max(2) as usize & !1, height.max(2) as usize & !1);
         CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
         let _apt = Apartment;
         MFStartup(MF_VERSION, MFSTARTUP_FULL).ok()?;
@@ -451,7 +463,7 @@ pub fn decode_canvas(bytes: Vec<u8>) -> Option<Vec<Arc<Vec<u8>>>> {
                     return None;
                 }
             }
-            let frame = Arc::new(scale(&tmp, w, h, pitch, rows));
+            let frame = Arc::new(scale_to(&tmp, w, h, pitch, rows, dw, dh));
             while frames.len() < index.min(179) {
                 frames.push(frames.last().cloned().unwrap_or_else(|| frame.clone()))
             }
@@ -486,7 +498,11 @@ fn padded_frames() {
 }
 #[cfg(windows)]
 fn scale(src: &[u8], w: usize, h: usize, pitch: usize, rows: usize) -> Vec<u8> {
-    let (dw, dh) = (VW as usize, VH as usize);
+    scale_to(src, w, h, pitch, rows, VW as usize, VH as usize)
+}
+
+#[cfg(windows)]
+fn scale_to(src: &[u8], w: usize, h: usize, pitch: usize, rows: usize, dw: usize, dh: usize) -> Vec<u8> {
     let (cw, ch) = (w.min(h * dw / dh) & !1, h.min(w * dh / dw) & !1);
     let (ox, oy) = (((w - cw) / 2) & !1, ((h - ch) / 2) & !1);
     let mut out = vec![0; dw * dh * 3 / 2];

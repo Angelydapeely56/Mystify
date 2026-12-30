@@ -1127,6 +1127,14 @@ impl Default for AnimatedCoverQuality {
 }
 
 impl AnimatedCoverQuality {
+    pub fn square_size(self) -> (u32, u32) {
+        match self {
+            Self::Low => (288, 288),
+            Self::Medium => (384, 384),
+            Self::High => (486, 486),
+        }
+    }
+
     pub fn from_index(index: usize) -> Self {
         match index {
             0 => Self::Low,
