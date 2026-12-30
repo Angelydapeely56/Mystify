@@ -1051,6 +1051,21 @@ impl TrackColumns {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
+pub enum DynamicThemeScope {
+    #[default]
+    WholeApp,
+    LyricsAndFullscreen,
+}
+
+impl DynamicThemeScope {
+    pub const ALL: [(Self, &'static str); 2] = [
+        (Self::WholeApp, "Whole app"),
+        (Self::LyricsAndFullscreen, "Lyrics & full-screen"),
+    ];
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum VisualizerStyle {
     Ring,
     #[default]
@@ -1160,6 +1175,9 @@ pub struct Extras {
     /// Extract a readable accent color automatically from the currently playing cover art.
     #[serde(default)]
     pub dynamic_accent: bool,
+    /// Where dynamic cover-art theming applies (whole app or lyrics & full-screen only).
+    #[serde(default)]
+    pub dynamic_theme_scope: DynamicThemeScope,
     /// Optional custom blur radius (in points, 0..=64) for Liquid Glass panels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub glass_blur: Option<f32>,
@@ -1675,6 +1693,8 @@ pub struct View {
     pub releases_filter: usize,
     /// Smoothed cover-derived accent color when `extra.dynamic_accent` is enabled.
     pub dynamic_accent_color: Option<Color>,
+    /// Smoothed readable cover background color for smooth fades between tracks.
+    pub dynamic_cover_color: Option<Color>,
     pub enlarged_art: Option<ArtworkPreview>,
     pub local_filter: String,
     pub local_tab: LocalMusicTab,

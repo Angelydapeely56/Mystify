@@ -13,6 +13,7 @@
   - Click track list column headers (Title, Album, Date added, Duration, and more) to sort playlists, albums, search results, and Liked Songs.
 - **Appearance, Audio Visualizer & Full Mix editor:**
   - Added a Fluid motion mode for Moving background with smooth 30 FPS drifting color orbs alongside the Classic mode.
+  - Added a Dynamic cover theme scope switch (Whole app or Lyrics & full-screen) under Dynamic accent from cover art, plus smooth cover-color fades between songs in Lyrics and Full-Screen views and a subtle readable cover gradient in the flat Mystify layout.
   - Added a Glass tint slider in Settings -> Appearance alongside Glass blur and Glass opacity, a Cover shape switch (Circle or Rounded) for the playback bar, and customizable Audio Visualizer styles (Ring, Bars, Wave, Mirror, or Off) and color palettes (Cover, White, Rainbow, Sunset).
   - Brought the full Spotify-style Mix transition editor (draggable waveforms, interactive Volume/EQ/Filter curves, minimap, Effects, Looping, Undo/Redo, and fullscreen expand) to the Liquid Glass layout as well.
 - **Listening stats charts & Song Section Bookmarks:**

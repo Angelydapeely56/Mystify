@@ -343,6 +343,24 @@ impl Desk {
             ui.ctx.request_repaint();
         }
         settings::setting_hint(ui, tr("Match buttons, highlights, and progress bars to the playing album cover."));
+        if self.extra.dynamic_accent {
+            let sb = self.setting(ui, tr("Apply cover theme to"));
+            let slabels = DynamicThemeScope::ALL.map(|(_, label)| tr(label));
+            let mut sidx = DynamicThemeScope::ALL
+                .iter()
+                .position(|(s, _)| *s == self.extra.dynamic_theme_scope)
+                .unwrap_or(0);
+            if ui
+                .in_rect("dynamic-theme-scope", sb, |ui| {
+                    ui.add(Segmented::new(&mut sidx, &slabels).width(sb.width()))
+                })
+                .changed()
+            {
+                self.extra.dynamic_theme_scope = DynamicThemeScope::ALL[sidx].0;
+                self.save();
+                ui.ctx.request_repaint();
+            }
+        }
         if !css::spotify() && self.extra.graphics != Graphics::Off && !self.has_background() {
             if self.setting_switch(ui, tr("Moving background"), self.extra.moving_background) {
                 self.extra.moving_background ^= true;
