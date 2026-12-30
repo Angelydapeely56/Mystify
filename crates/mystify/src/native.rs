@@ -344,7 +344,7 @@ pub fn trim_working_set() {}
 
 #[cfg(not(windows))]
 pub fn decode_canvas(bytes: Vec<u8>) -> Option<Vec<Arc<Vec<u8>>>> {
-    use super::worker::{FPS, VH, VW};
+    use super::worker::{VH, VW};
     decode_canvas_sized(bytes, VW, VH)
 }
 

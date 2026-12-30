@@ -123,8 +123,6 @@ pub struct Movie {
     pub video_failures: u32,
     tex: Option<ImageId>,
     last: usize,
-    tex: Option<ImageId>,
-    last: usize,
     pub frame_w: u32,
     pub frame_h: u32,
 
