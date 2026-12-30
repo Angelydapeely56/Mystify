@@ -620,7 +620,10 @@ impl TextEngine {
                 end = base;
             }
             stops.push((end, last_x));
-            width = width.max(last_x - run.glyphs.first().map_or(0.0, |g| g.x / ppp).min(0.0));
+            // Glyphs of right-to-left text are not ordered left to right, so measure them all.
+            let right = run.glyphs.iter().fold(0f32, |m, g| m.max(g.x + g.w)) / ppp;
+            let left = run.glyphs.iter().fold(0f32, |m, g| m.min(g.x)) / ppp;
+            width = width.max(right - left);
             lines.push(Line { top: run.line_top / ppp, height: run.line_height / ppp, start, end, stops });
         }
         // cosmic-text lays out the empty line after a final newline itself;
@@ -773,6 +776,8 @@ fn place_missing(b: &mut Buffer, fonts: &mut FontSystem, attrs: &Attrs, family: 
         w if w == has => w,
         // A font without a medium weight draws it as regular.
         CtWeight::MEDIUM => CtWeight::NORMAL,
+        // A font without a semibold weight draws it as bold.
+        CtWeight::SEMIBOLD => has,
         // The system has fonts of the other weights that suit.
         _ => return,
     };
@@ -837,6 +842,14 @@ mod tests {
         host.step(&mut Buttons(false), 0.016, &[]);
         let changed = host.pixels().iter().zip(&clean).filter(|(a, b)| a != b).count();
         assert_eq!(changed, 0, "neighbor pixels leaked into the filtered icon");
+    }
+
+    #[test]
+    fn right_to_left_text_has_its_full_width() {
+        let mut t = TextEngine::new();
+        let one = t.layout("ق", &TextStyle::new(16.0)).size.x;
+        let all = t.layout("قوائم التشغيل", &TextStyle::new(16.0)).size.x;
+        assert!(all > one * 4.0, "{one} {all}");
     }
 
     #[test]
