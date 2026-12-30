@@ -1278,6 +1278,12 @@ pub struct Extras {
     pub no_connect: bool,
     /// Spotify is not told what is played here.
     pub no_history: bool,
+    /// Optional built-in Discord Rich Presence over local IPC (off by default).
+    #[serde(default)]
+    pub discord_rpc: bool,
+    /// Discord Application ID used for local Rich Presence.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub discord_app_id: String,
     pub custom_css: bool,
     pub skip_dj_speech: bool,
     #[serde(default)]

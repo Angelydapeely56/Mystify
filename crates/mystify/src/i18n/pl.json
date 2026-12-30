@@ -1521,5 +1521,15 @@
   "Audio cache": "Pamięć podręczna audio",
   "Cover art cache": "Pamięć podręczna okładek",
   "Page cache": "Pamięć podręczna stron",
-  "Offline downloads": "Pobrane offline"
+  "Offline downloads": "Pobrane offline",
+  "Glass appearance": "Wygląd szkła",
+  "Visualizer and cover": "Wizualizator i okładka",
+  "Custom CSS": "Własny CSS",
+  "Frame rate and motion": "Klatkaż i animacje",
+  "Discord Rich Presence": "Discord Rich Presence",
+  "Show what you are playing on your Discord profile": "Pokaż na profilu Discord, czego właśnie słuchasz",
+  "Enable Discord Rich Presence": "Włącz Discord Rich Presence",
+  "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "Wyświetla bieżący utwór (w tym pliki lokalne) przez lokalne IPC Discorda i czyści status po wstrzymaniu lub zamknięciu.",
+  "Discord application ID": "ID aplikacji Discord",
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Wprowadź ID aplikacji Discord z discord.com/developers/applications, dopóki nie zostanie skonfigurowane oficjalne ID Mystify."
 }

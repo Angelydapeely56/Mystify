@@ -1521,5 +1521,15 @@
   "Audio cache": "オーディオキャッシュ",
   "Cover art cache": "カバーアートキャッシュ",
   "Page cache": "ページキャッシュ",
-  "Offline downloads": "オフラインダウンロード"
+  "Offline downloads": "オフラインダウンロード",
+  "Glass appearance": "ガラスの外観",
+  "Visualizer and cover": "ビジュアライザーとカバー",
+  "Custom CSS": "カスタム CSS",
+  "Frame rate and motion": "フレームレートとモーション",
+  "Discord Rich Presence": "Discord Rich Presence",
+  "Show what you are playing on your Discord profile": "再生中の曲を Discord プロフィールに表示します",
+  "Enable Discord Rich Presence": "Discord Rich Presence を有効にする",
+  "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "ローカル Discord IPC 経由で現在の曲（ローカルファイルを含む）を表示し、一時停止または終了時に自動で消去します。",
+  "Discord application ID": "Discord アプリケーション ID",
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "公式の Mystify ID が設定されるまで、discord.com/developers/applications の Discord アプリケーション ID を入力してください。"
 }

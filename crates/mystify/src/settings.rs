@@ -237,6 +237,7 @@ impl Desk {
         if show(SettingsTab::General) {
             self.general_settings(ui);
             self.connect_settings(ui);
+            self.discord_settings(ui);
             self.listening_settings(ui);
             self.home_settings(ui);
         }
@@ -277,7 +278,7 @@ impl Desk {
 
     /// A line that shows or hides what belongs to it. Returns whether that is shown.
     pub fn fold(&mut self, ui: &mut Ui, key: &'static str, label: &str, state: &str) -> bool {
-        let open = self.v.unfolded.contains(key);
+        let open = self.v.unfolded.contains(key) || !self.v.settings_find.query.is_empty();
         let b = self.setting_with(ui, label, 110.);
         let a = rect(ui.max_rect.left(), b.top() - 7., ui.available_width(), 48.);
         let (r, h) = hit_with(ui, ("fold", key), a, |n| {
@@ -616,6 +617,47 @@ impl Desk {
     }
 
     /// The phone as a remote control, and the listening history.
+    fn discord_settings(&mut self, ui: &mut Ui) {
+        self.settings_card(
+            ui,
+            "discord",
+            tr("Discord Rich Presence"),
+            tr("Show what you are playing on your Discord profile"),
+            |this, ui| {
+                if this.setting_switch(ui, tr("Enable Discord Rich Presence"), this.extra.discord_rpc) {
+                    this.extra.discord_rpc ^= true;
+                    if !this.extra.discord_rpc {
+                        this.discord.close();
+                    }
+                    this.save();
+                }
+                setting_hint(
+                    ui,
+                    tr("Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed."),
+                );
+                if this.extra.discord_rpc {
+                    let b = this.setting(ui, tr("Discord application ID"));
+                    let r = ui.in_rect("discord-app-id", b, |ui| {
+                        ui.add(
+                            TextEdit::new(&mut this.extra.discord_app_id)
+                                .hint("e.g. 1234567890123456789")
+                                .width(b.width()),
+                        )
+                    });
+                    this.v.editing |= r.focused;
+                    if r.changed() {
+                        this.extra.discord_app_id.retain(|c| c.is_ascii_digit());
+                        this.save();
+                    }
+                    setting_hint(
+                        ui,
+                        tr("Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured."),
+                    );
+                }
+            },
+        );
+    }
+
     fn connect_settings(&mut self, ui: &mut Ui) {
         self.settings_card(
             ui,
@@ -708,25 +750,30 @@ impl Desk {
                     this.extra.canvas ^= true;
                     this.save()
                 }
-                if this.setting_switch(ui, tr("Custom CSS (hot-reload)"), this.extra.custom_css) {
-                    this.extra.custom_css ^= true;
-                    this.save();
-                }
-                if this.extra.custom_css {
-                    let css_path = css::default_css_path();
-                    setting_hint(
-                        ui,
-                        &tf(
-                            "CSS file: {path}",
-                            &[("path", &css_path.display().to_string())],
-                        ),
-                    );
-                    ui.horizontal(|ui| {
-                        if action(ui, tr("Open folder"), Icon::Folder, false) {
-                            css::open_folder(&css_path);
+                let css_state = if this.extra.custom_css { tr("On") } else { tr("Off") };
+                if this.fold(ui, "custom-css", tr("Custom CSS"), css_state) {
+                    this.fold_body(ui, |this, ui| {
+                        if this.setting_switch(ui, tr("Custom CSS (hot-reload)"), this.extra.custom_css) {
+                            this.extra.custom_css ^= true;
+                            this.save();
                         }
-                        if action(ui, tr("Open file"), Icon::Pencil, false) {
-                            css::open_file(&css_path);
+                        if this.extra.custom_css {
+                            let css_path = css::default_css_path();
+                            setting_hint(
+                                ui,
+                                &tf(
+                                    "CSS file: {path}",
+                                    &[("path", &css_path.display().to_string())],
+                                ),
+                            );
+                            ui.horizontal(|ui| {
+                                if action(ui, tr("Open folder"), Icon::Folder, false) {
+                                    css::open_folder(&css_path);
+                                }
+                                if action(ui, tr("Open file"), Icon::Pencil, false) {
+                                    css::open_file(&css_path);
+                                }
+                            });
                         }
                     });
                 }
@@ -781,34 +828,47 @@ impl Desk {
                         ArtworkQuality::Highest => tr("Loads the original of large covers, up to 700 KB each."),
                     },
                 );
-                let b = this.setting(ui, tr("Frame rate limit"));
-                let mut limit = match this.extra.frame_limit() {
-                    FpsLimit::Fps60 => 0,
-                    FpsLimit::Fps90 => 1,
-                    FpsLimit::Adaptive => 2,
+                let motion_state = if this.extra.eco {
+                    "30 fps"
+                } else {
+                    match this.extra.frame_limit() {
+                        FpsLimit::Fps60 => tr("60 fps"),
+                        FpsLimit::Fps90 => tr("90 fps"),
+                        FpsLimit::Adaptive => tr("Adaptive"),
+                    }
                 };
-                let fps_labels = [tr("60 fps"), tr("90 fps"), tr("Adaptive")];
-                if ui
-                    .in_rect("fps-limit", b, |ui| {
-                        ui.add(Segmented::new(&mut limit, &fps_labels).width(b.width()))
-                    })
-                    .changed()
-                {
-                    this.extra.fps_limit = Some(match limit {
-                        0 => FpsLimit::Fps60,
-                        1 => FpsLimit::Fps90,
-                        _ => FpsLimit::Adaptive,
+                if this.fold(ui, "perf-motion", tr("Frame rate and motion"), motion_state) {
+                    this.fold_body(ui, |this, ui| {
+                        let b = this.setting(ui, tr("Frame rate limit"));
+                        let mut limit = match this.extra.frame_limit() {
+                            FpsLimit::Fps60 => 0,
+                            FpsLimit::Fps90 => 1,
+                            FpsLimit::Adaptive => 2,
+                        };
+                        let fps_labels = [tr("60 fps"), tr("90 fps"), tr("Adaptive")];
+                        if ui
+                            .in_rect("fps-limit", b, |ui| {
+                                ui.add(Segmented::new(&mut limit, &fps_labels).width(b.width()))
+                            })
+                            .changed()
+                        {
+                            this.extra.fps_limit = Some(match limit {
+                                0 => FpsLimit::Fps60,
+                                1 => FpsLimit::Fps90,
+                                _ => FpsLimit::Adaptive,
+                            });
+                            this.save();
+                        }
+                        setting_hint(ui, tr("Adaptive follows the display refresh rate."));
+                        if this.setting_switch(ui, tr("Energy saver, 30 fps"), this.extra.eco) {
+                            this.extra.eco ^= true;
+                            this.save()
+                        }
+                        if this.setting_switch(ui, tr("Reduce motion"), this.extra.reduce) {
+                            this.extra.reduce ^= true;
+                            this.save()
+                        }
                     });
-                    this.save();
-                }
-                setting_hint(ui, tr("Adaptive follows the display refresh rate."));
-                if this.setting_switch(ui, tr("Energy saver, 30 fps"), this.extra.eco) {
-                    this.extra.eco ^= true;
-                    this.save()
-                }
-                if this.setting_switch(ui, tr("Reduce motion"), this.extra.reduce) {
-                    this.extra.reduce ^= true;
-                    this.save()
                 }
             },
         );

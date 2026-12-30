@@ -572,6 +572,7 @@ impl Desk {
             friends_loaded_at: None,
             history_log: p.history_log,
             connect: p.connect,
+            discord: discord::DiscordRpc::default(),
             media: None,
             extensions: Default::default(),
             themes: p.themes,
@@ -803,6 +804,7 @@ impl Desk {
         }
         self.save();
         self.extensions.close();
+        self.discord.close();
         self.history_log.close();
         self.connect.close();
         self.player.stop();
@@ -2268,6 +2270,9 @@ fn evict_page_map(
         self.track_transition(ctx, &display);
         self.audio = self.apply_upnp_display(&display);
         self.tick_listening();
+        if !cfg!(any(test, feature = "lab")) {
+            self.discord.sync(self.extra.discord_rpc, &self.extra.discord_app_id, &self.audio);
+        }
         self.tick_output_profile();
         self.tick_everyday(ctx);
         self.discover_tick(ctx);

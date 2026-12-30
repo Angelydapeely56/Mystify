@@ -16,6 +16,7 @@ mod device_profiles;
 mod listening;
 mod debug_info;
 mod desktop;
+mod discord;
 mod discover;
 mod discover_weekly;
 mod display;
@@ -1344,6 +1345,7 @@ struct Desk {
     friends_error: Option<String>,
     friends_loaded_at: Option<Instant>,
     connect: connect::Receiver,
+    discord: discord::DiscordRpc,
     history_log: connect::History,
     media: Option<media::Media>,
     extensions: extensions::Extensions,

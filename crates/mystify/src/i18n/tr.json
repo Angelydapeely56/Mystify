@@ -1521,5 +1521,15 @@
   "Audio cache": "Ses önbelleği",
   "Cover art cache": "Kapak önbelleği",
   "Page cache": "Sayfa önbelleği",
-  "Offline downloads": "Çevrimdışı indirmeler"
+  "Offline downloads": "Çevrimdışı indirmeler",
+  "Glass appearance": "Cam görünümü",
+  "Visualizer and cover": "Görselleştirici ve kapak",
+  "Custom CSS": "Özel CSS",
+  "Frame rate and motion": "Kare hızı ve hareket",
+  "Discord Rich Presence": "Discord Rich Presence",
+  "Show what you are playing on your Discord profile": "Discord profilinizde çalan şarkıyı gösterin",
+  "Enable Discord Rich Presence": "Discord Rich Presence'i etkinleştir",
+  "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "Geçerli şarkıyı (Yerel Dosyalar dahil) yerel Discord IPC üzerinden gösterir ve duraklatıldığında veya kapatıldığında otomatik olarak temizler.",
+  "Discord application ID": "Discord uygulama kimliği",
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Resmi bir Mystify kimliği ayarlanana kadar discord.com/developers/applications adresinden bir Discord Uygulama Kimliği girin."
 }

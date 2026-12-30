@@ -1521,5 +1521,15 @@
   "Audio cache": "Кэш аудио",
   "Cover art cache": "Кэш обложек",
   "Page cache": "Кэш страниц",
-  "Offline downloads": "Офлайн-загрузки"
+  "Offline downloads": "Офлайн-загрузки",
+  "Glass appearance": "Внешний вид стекла",
+  "Visualizer and cover": "Визуализатор и обложка",
+  "Custom CSS": "Свой CSS",
+  "Frame rate and motion": "Частота кадров и анимация",
+  "Discord Rich Presence": "Discord Rich Presence",
+  "Show what you are playing on your Discord profile": "Показывать текущий трек в профиле Discord",
+  "Enable Discord Rich Presence": "Включить Discord Rich Presence",
+  "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "Отображает текущий трек (включая локальные файлы) через локальный IPC Discord и автоматически очищает статус при паузе или закрытии.",
+  "Discord application ID": "ID приложения Discord",
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "Введите ID приложения Discord с discord.com/developers/applications, пока не задан официальный ID Mystify."
 }

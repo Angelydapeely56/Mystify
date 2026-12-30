@@ -1521,5 +1521,15 @@
   "Audio cache": "ऑडियो कैश",
   "Cover art cache": "कवर आर्ट कैश",
   "Page cache": "पेज कैश",
-  "Offline downloads": "ऑफ़लाइन डाउनलोड"
+  "Offline downloads": "ऑफ़लाइन डाउनलोड",
+  "Glass appearance": "ग्लास रूप",
+  "Visualizer and cover": "विज़ुअलाइज़र और कवर",
+  "Custom CSS": "कस्टम CSS",
+  "Frame rate and motion": "फ़्रेम दर और गति",
+  "Discord Rich Presence": "Discord Rich Presence",
+  "Show what you are playing on your Discord profile": "अपनी Discord प्रोफ़ाइल पर दिखाएँ कि आप क्या सुन रहे हैं",
+  "Enable Discord Rich Presence": "Discord Rich Presence सक्षम करें",
+  "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "स्थानीय Discord IPC के माध्यम से आपका वर्तमान गाना (स्थानीय फ़ाइलों सहित) दिखाता है और रोकने या बंद करने पर अपने-आप साफ़ हो जाता है।",
+  "Discord application ID": "Discord एप्लिकेशन ID",
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "आधिकारिक Mystify ID कॉन्फ़िगर होने तक discord.com/developers/applications से Discord एप्लिकेशन ID दर्ज करें।"
 }

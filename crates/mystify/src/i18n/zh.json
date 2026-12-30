@@ -1521,5 +1521,15 @@
   "Audio cache": "音频缓存",
   "Cover art cache": "封面缓存",
   "Page cache": "页面缓存",
-  "Offline downloads": "离线下载"
+  "Offline downloads": "离线下载",
+  "Glass appearance": "玻璃外观",
+  "Visualizer and cover": "可视化与封面",
+  "Custom CSS": "自定义 CSS",
+  "Frame rate and motion": "帧率与动态效果",
+  "Discord Rich Presence": "Discord 丰富状态",
+  "Show what you are playing on your Discord profile": "在你的 Discord 个人资料中显示正在播放的歌曲",
+  "Enable Discord Rich Presence": "启用 Discord 丰富状态",
+  "Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed.": "通过本地 Discord IPC 显示当前歌曲（包括本地文件），并在暂停或关闭时自动清除。",
+  "Discord application ID": "Discord 应用 ID",
+  "Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured.": "在配置官方 Mystify ID 之前，请输入来自 discord.com/developers/applications 的 Discord 应用 ID。"
 }
