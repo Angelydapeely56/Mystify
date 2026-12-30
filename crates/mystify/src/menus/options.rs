@@ -218,6 +218,9 @@ impl Desk {
                 Do::Queue(false),
             ));
         }
+        if local {
+            list.push(Entry::new(Icon::Pencil, tr("Fix artwork & info"), Do::FixLocal(Box::new(t.clone()))));
+        }
         if !local && offline::can_download(t) {
             list.push(Entry::new(
                 Icon::Download,

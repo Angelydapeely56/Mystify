@@ -538,6 +538,7 @@ pub enum LocalMusicTab {
     Songs,
     Albums,
     Artists,
+    ForYou,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -549,6 +550,8 @@ pub enum LocalMusicFocus {
         artist: String,
     },
     Artist(String),
+    /// A mix of the For you tab, by its name.
+    Mix(String),
 }
 /// Order of the library. Pinned entries stay on top in all of them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

@@ -290,6 +290,8 @@ enum Do {
     Snooze(u64),
     FavoriteArtist(String, String),
     Queue(bool),
+    /// Look the local song up, then write what is found into the file.
+    FixLocal(Box<Track>),
     Edit(String),
     Pin(String, bool),
     Sleep(SleepChoice),

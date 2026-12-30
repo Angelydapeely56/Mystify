@@ -21,6 +21,7 @@ log = "0.4"
 tokio = { workspace = true, features = ["time"] }
 serde.workspace = true
 serde_json.workspace = true
+lofty = "0.22"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 reqwest = { workspace = true, features = ["blocking"] }
 ring = "0.17"
