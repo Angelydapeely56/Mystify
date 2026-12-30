@@ -406,9 +406,10 @@ pub enum ExtensionsView {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum FpsLimit {
-    #[default]
     Fps60,
     Fps90,
+    /// As often as the display refreshes.
+    #[default]
     #[serde(alias = "Monitor")]
     Adaptive,
 }
@@ -617,11 +618,7 @@ impl Extras {
     }
 
     pub fn frame_limit(&self) -> FpsLimit {
-        self.fps_limit.unwrap_or(if self.graphics != Graphics::Maximum {
-            FpsLimit::Fps60
-        } else {
-            FpsLimit::Adaptive
-        })
+        self.fps_limit.unwrap_or_default()
     }
 
     pub const MAX_TRACK_OFFSET_MS: i32 = 30_000;
@@ -2366,9 +2363,9 @@ mod tests {
         );
     }
     #[test]
-    fn frame_rate_limit_follows_preset_unless_saved() {
+    fn frame_rate_limit_follows_the_display_unless_saved() {
         let extras: Extras = serde_json::from_str("{}").unwrap();
-        assert_eq!(extras.frame_limit(), FpsLimit::Fps60);
+        assert_eq!(extras.frame_limit(), FpsLimit::Adaptive);
         for limit in [FpsLimit::Adaptive, FpsLimit::Fps90, FpsLimit::Fps60] {
             let saved = serde_json::json!({ "fps_limit": limit });
             let mut prefs: Extras = serde_json::from_value(saved).unwrap();
