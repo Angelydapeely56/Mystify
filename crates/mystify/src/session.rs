@@ -260,13 +260,7 @@ impl Desk {
             .playlist_sort
             .get(&track_sort_scope(uri, &self.route))
             .copied()
-            .unwrap_or_else(|| {
-                if liked {
-                    PlaylistSortSetting::new(PlaylistSort::Added)
-                } else {
-                    PlaylistSortSetting::default()
-                }
-            })
+            .unwrap_or_else(|| PlaylistSortSetting::original(liked))
     }
     pub fn set_playlist_sort(&mut self, uri: &str, sort: PlaylistSortSetting) {
         self.extra.playlist_sort.insert(track_sort_scope(uri, &self.route), sort);

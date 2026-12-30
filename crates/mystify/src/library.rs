@@ -2095,7 +2095,7 @@ impl Desk {
                 self.popup(ui.ctx, Menu::TrackColumns);
             }
             if let Some(key) = picked_sort {
-                self.set_playlist_sort(list.uri, sort.click_header(key));
+                self.set_playlist_sort(list.uri, sort.click_header(key, PlaylistSortSetting::original(liked_page)));
                 ui.ctx.request_repaint();
             }
         }

@@ -457,7 +457,12 @@ impl Desk {
     fn page_ready(&mut self, ctx: &mut Context, r: Route, page: Arc<Page>) {
         match page.as_ref() {
             Page::Artist(_) | Page::Album(_) | Page::Show(..) | Page::Episode(_) => self.check_saved(r.uri()),
-            Page::Library(_) => {
+            Page::Library(l) => {
+                // Whose playlists they are is known only with the user.
+                if r == Route::library() && !self.v.offline && !self.jobs.user.is_empty() && !self.v.lists_asked {
+                    self.v.lists_asked = true;
+                    self.jobs.saved_in(0, l.items.clone());
+                }
                 if r == Route::library()
                     && !self.v.offline
                     && self.extra.cloud_local_playlist.is_none()
@@ -493,6 +498,8 @@ impl Desk {
                 self.art.preload_avatar(ctx, &self.jobs, &user.avatar, self.extra.artwork);
                 if self.jobs.user != user.username && !user.username.is_empty() {
                     self.jobs.user = user.username.clone();
+                    self.v.list_contents.clear();
+                    self.v.lists_asked = false;
                     self.v.list_order = None;
                     self.extra.hidden_tracks.configure_player(&self.player, &self.jobs.user);
                     self.reload(Route::library())

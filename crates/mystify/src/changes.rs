@@ -540,10 +540,12 @@ impl Desk {
             return;
         };
         let mut add_after = None;
+        let saved = res.is_ok();
         match res {
             Err(msg) => {
                 self.v.create_add_track = None;
                 self.v.list_contents.clear();
+                self.v.lists_asked = false;
                 if let Some((u, value)) = undo.membership {
                     self.v.membership.insert(u, value);
                 }
@@ -587,6 +589,7 @@ impl Desk {
                 }
                 if let Some(u) = undo.delete {
                     self.forget_playlist(&u);
+                    self.v.list_contents.remove(&u);
                     self.pages.remove(&Route::item(&u));
                     self.pages.remove(&Route::Library(u.clone()));
                     if self.route.uri() == u {
@@ -608,6 +611,9 @@ impl Desk {
                 && matches!(&k, Route::Item(u, _) if self.is_downloaded(u));
             if sync_downloaded {
                 self.v.download_sync_failed.remove(&canonical_uri(k.uri()));
+            }
+            if saved && k.uri().starts_with("spotify:playlist:") {
+                self.jobs.saved_in(0, vec![LibraryItem { uri: k.uri().into(), kind: LibraryKind::Playlist, subtitle: "You".into(), ..Default::default() }]);
             }
             if k == Route::library() || self.pages.contains_key(&k) || sync_downloaded {
                 self.reload(k)
