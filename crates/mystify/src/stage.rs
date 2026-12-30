@@ -607,15 +607,32 @@ impl Desk {
                                         Some(Icon::Info),
                                         tr("This device can't receive playback."),
                                     );
-                                } else if !direct && !self.v.casting.upnp.is_active() && cluster.active_device_id.is_empty() {
-                                    ui.ctx.toast(
-                                        Some(Icon::Info),
-                                        tr("There is no active playback to transfer."),
-                                    );
                                 } else {
                                     transfer = Some(dev.id.clone());
                                 }
                             }
+                        }
+                    } else if connected {
+                        ui.space(6.);
+                        let h = row(ui, 24.);
+                        center(
+                            ui,
+                            h,
+                            tr("No other devices found"),
+                            12.5,
+                            Weight::Medium,
+                            FAINT,
+                        );
+                        let b = row(ui, 38.);
+                        if pill(
+                            ui,
+                            "connect-refresh",
+                            Rect::from_center_size(b.center(), vec2(126., 34.)),
+                            tr("Refresh"),
+                            Some(Icon::Repeat),
+                            false,
+                        ) {
+                            self.connect.refresh();
                         }
                     }
                 });

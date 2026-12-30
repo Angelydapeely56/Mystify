@@ -582,7 +582,13 @@ impl Desk {
                     this.save()
                 }
                 if this.extra.crossfade {
-                    this.crossfade_length(ui)
+                    this.crossfade_length(ui);
+                    if this.setting_switch(ui, tr("Crossfade on manual skip"), this.extra.manual_crossfade) {
+                        this.extra.manual_crossfade ^= true;
+                        this.extra.apply_sound(&this.player);
+                        this.save();
+                    }
+                    setting_hint(ui, tr("Also crossfade when you skip tracks or pick another song manually."));
                 }
                 setting_hint(ui, tr("The end of a song fades into the start of the next one."));
                 if this.setting_switch(ui, tr("Gapless playback"), !this.extra.no_gapless) {

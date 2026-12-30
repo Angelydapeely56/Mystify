@@ -1171,6 +1171,9 @@ pub struct Extras {
     pub crossfade: bool,
     /// 0 is the usual length, see [`Extras::crossfade_secs`].
     pub crossfade_length: u8,
+    /// Also crossfade when manually skipping or picking another song.
+    #[serde(default)]
+    pub manual_crossfade: bool,
     pub canvas: bool,
     pub reduce: bool,
     /// The colors of the background drift while a song plays.
@@ -1403,6 +1406,7 @@ impl Extras {
             gapless: !self.no_gapless,
             crossfade_ms: if self.crossfade { u64::from(self.crossfade_secs()) * 1000 } else { 0 },
         });
+        player.send(PlayerCommand::SetManualCrossfade(self.manual_crossfade));
     }
     pub fn toggle_mute(&mut self, current: f32) -> f32 {
         if current > 0.0 {
