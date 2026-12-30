@@ -699,6 +699,10 @@ impl Desk {
                         this.save();
                     }
                     setting_hint(ui, tr(this.extra.animated_cover_quality.detail()));
+                    if this.setting_switch(ui, tr("Flat cover"), this.extra.animated_cover_flat) {
+                        this.extra.animated_cover_flat ^= true;
+                        this.save();
+                    }
                 }
                 if this.setting_switch(ui, tr("Custom CSS (hot-reload)"), this.extra.custom_css) {
                     this.extra.custom_css ^= true;

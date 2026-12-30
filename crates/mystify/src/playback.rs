@@ -936,6 +936,7 @@ impl Desk {
             BarTool::Mini => self.can_mini_player(),
             BarTool::Song => self.audio.now_playing.as_ref().is_some_and(|t| t.narration.is_none()),
             BarTool::Canvas => self.movie.available == Some(true),
+            BarTool::AnimatedCover => self.audio.now_playing.is_some(),
             _ => true,
         }
     }
@@ -959,6 +960,7 @@ impl Desk {
             BarTool::Repeat => self.audio.repeat != RepeatMode::Off,
             BarTool::Like => self.audio.now_playing.as_ref().is_some_and(|t| self.saved(&t.uri)),
             BarTool::Canvas => self.extra.canvas,
+            BarTool::AnimatedCover => self.extra.animated_cover,
             BarTool::Pitch => self.extra.pitch_semitones_sanitized().abs() >= 0.05 || false,
             BarTool::Full => self.v.fullscreen,
             BarTool::Lyrics => self.v.lyrics_open || self.v.pane == Pane::Lyrics,
@@ -989,6 +991,10 @@ impl Desk {
                 BarTool::Mini => self.v.mini_requested = true,
                 BarTool::Canvas => {
                     self.extra.canvas ^= true;
+                    self.save();
+                }
+                BarTool::AnimatedCover => {
+                    self.extra.animated_cover ^= true;
                     self.save();
                 }
                 BarTool::Pitch => {
@@ -1147,7 +1153,7 @@ impl Desk {
                 center(ui, hint, tr("Drag onto a player button"), 12., Weight::Medium, MUTED);
             }
             use BarTool::*;
-            for tool in [Shuffle, Repeat, Like, Song, Lyrics, Queue, Details, Friends, Devices, Output, Pitch, Canvas, Mini, Full] {
+            for tool in[Shuffle, Repeat, Like, Song, Lyrics, Queue, Details, Friends, Devices, Output, Pitch, Canvas, AnimatedCover, Mini, Full] {
                 if width >= COMPACT_BAR && matches!(tool, Shuffle | Repeat | Like) {
                     continue;
                 }
@@ -1165,7 +1171,7 @@ impl Desk {
                     close = true;
                 } else if interactive && r.clicked() && ui.ctx.dragged::<BarTool>().is_none() {
                     selected = Some(tool);
-                    close = !matches!(tool, Shuffle | Repeat | Like | Canvas);
+                    close = !matches!(tool, Shuffle | Repeat | Like | Canvas | AnimatedCover);
                 }
             }
             // This menu does not scroll, and small windows have room for ten.
