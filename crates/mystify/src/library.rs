@@ -97,15 +97,19 @@ fn playback_index(order: Option<&[usize]>, source: usize) -> Option<usize> {
 }
 
 /// Project a complete track sort onto the allowed source indices of a filtered list.
-pub(crate) fn sorted_subset(full: &[usize], subset: Option<&[usize]>) -> Vec<usize> {
-    let Some(subset) = subset else { return full.to_vec() };
+pub(crate) fn sorted_subset<'a>(full: &'a [usize], subset: Option<&'a [usize]>) -> std::borrow::Cow<'a, [usize]> {
+    use std::borrow::Cow;
+    let Some(subset) = subset else { return Cow::Borrowed(full) };
+    if std::ptr::eq(subset, full) {
+        return Cow::Borrowed(full);
+    }
     let mut allowed = vec![false; full.len()];
     for &source in subset {
         if let Some(slot) = allowed.get_mut(source) {
             *slot = true;
         }
     }
-    full.iter().copied().filter(|&source| allowed.get(source).copied().unwrap_or(false)).collect()
+    Cow::Owned(full.iter().copied().filter(|&source| allowed.get(source).copied().unwrap_or(false)).collect())
 }
 
 #[test]
@@ -119,9 +123,14 @@ fn filtered_row_starts_in_the_full_sorted_context() {
 #[test]
 fn sorted_subsets_keep_only_allowed_rows_in_the_full_order() {
     let full = [3, 1, 0, 2];
-    assert_eq!(sorted_subset(&full, Some(&[2, 1])), [1, 2]);
-    assert_eq!(sorted_subset(&full, Some(&[0, 1, 2, 3])), full);
-    assert_eq!(sorted_subset(&full, None), full);
+    assert_eq!(sorted_subset(&full, Some(&[2, 1])).as_ref(), &[1, 2]);
+    assert_eq!(sorted_subset(&full, Some(&[0, 1, 2, 3])).as_ref(), &full);
+    let unfiltered = sorted_subset(&full, None);
+    assert!(matches!(&unfiltered, std::borrow::Cow::Borrowed(_)));
+    assert!(std::ptr::eq(unfiltered.as_ref(), full.as_slice()));
+    let unchanged = sorted_subset(&full, Some(&full));
+    assert!(matches!(&unchanged, std::borrow::Cow::Borrowed(_)));
+    assert!(std::ptr::eq(unchanged.as_ref(), full.as_slice()));
     assert!(sorted_subset(&full, Some(&[])).is_empty());
     assert!(sorted_subset(&[], None).is_empty());
     assert!(sorted_subset(&[], Some(&[0])).is_empty());
@@ -135,7 +144,7 @@ fn sorted_subsets_preserve_distinct_instances_of_the_same_track() {
     ];
     let full = playlist_sort_order(&tracks, PlaylistSortSetting { key: PlaylistSort::Title, desc: true });
     let subset = sorted_subset(&full, Some(&[2, 0]));
-    assert_eq!(subset, [0, 2]);
+    assert_eq!(subset.as_ref(), &[0, 2]);
     assert_eq!(playback_index(Some(&full), subset[0]), Some(1));
     assert_eq!(playback_index(Some(&full), subset[1]), Some(2));
 }
@@ -144,8 +153,8 @@ fn sorted_display_and_playback_subsets_keep_their_own_membership() {
     let full = [3, 1, 0, 2];
     let display = sorted_subset(&full, Some(&[2, 1]));
     let playback = sorted_subset(&full, Some(&[0, 1, 2]));
-    assert_eq!(display, [1, 2]);
-    assert_eq!(playback, [1, 0, 2]);
+    assert_eq!(display.as_ref(), &[1, 2]);
+    assert_eq!(playback.as_ref(), &[1, 0, 2]);
     assert_eq!(playback_index(Some(&playback), display[1]), Some(2));
     assert_eq!(playback_index(Some(&playback), 3), None);
 }
