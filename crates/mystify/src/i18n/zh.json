@@ -1507,5 +1507,9 @@
   "Seek backward": "快退",
   "Cut text": "剪切",
   "Scroll speed": "滚动速度",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "调整歌单、音乐库和设置中的鼠标滚轮滚动速度。"
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "调整歌单、音乐库和设置中的鼠标滚轮滚动速度。",
+  "Show the song in the menu bar": "在菜单栏显示歌曲",
+  "Click it for the cover, controls, and lyrics.": "点击可查看封面、控制按钮和歌词。",
+  "Show the song at the notch": "在刘海处显示歌曲",
+  "Move the pointer there for controls and lyrics.": "将指针移到该处可查看控制按钮和歌词。"
 }

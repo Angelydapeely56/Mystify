@@ -1507,5 +1507,9 @@
   "Seek backward": "早戻し",
   "Cut text": "カット",
   "Scroll speed": "スクロール速度",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "プレイリスト、ライブラリ、設定でのマウスホイールのスクロール速度を調整します。"
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "プレイリスト、ライブラリ、設定でのマウスホイールのスクロール速度を調整します。",
+  "Show the song in the menu bar": "メニューバーに曲を表示",
+  "Click it for the cover, controls, and lyrics.": "クリックするとカバー、操作ボタン、歌詞を表示します。",
+  "Show the song at the notch": "ノッチに曲を表示",
+  "Move the pointer there for controls and lyrics.": "ポインタを合わせると操作ボタンと歌詞を表示します。"
 }

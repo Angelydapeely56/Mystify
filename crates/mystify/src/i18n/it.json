@@ -1507,5 +1507,9 @@
   "Seek backward": "Manda indietro",
   "Cut text": "Taglia",
   "Scroll speed": "Velocità di scorrimento",
-  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Regola la velocità di scorrimento della rotellina del mouse in playlist, librerie e impostazioni."
+  "Adjust mouse wheel scroll speed across playlists, libraries, and settings.": "Regola la velocità di scorrimento della rotellina del mouse in playlist, librerie e impostazioni.",
+  "Show the song in the menu bar": "Mostra il brano nella barra dei menu",
+  "Click it for the cover, controls, and lyrics.": "Fai clic per copertina, controlli e testo.",
+  "Show the song at the notch": "Mostra il brano accanto alla notch",
+  "Move the pointer there for controls and lyrics.": "Porta lì il puntatore per controlli e testo."
 }
