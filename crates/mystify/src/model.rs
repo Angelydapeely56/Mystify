@@ -1052,6 +1052,7 @@ pub struct Extras {
     pub everyday: everyday::Preferences,
     pub device_profiles: device_profiles::Profiles,
     pub collection_tools: collection_tools::Preferences,
+    pub hidden_tracks: hidden_tracks::Preferences,
     pub no_local_history: bool,
     pub bar_tools: BarTools,
     pub track_columns: TrackColumns,

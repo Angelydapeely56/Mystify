@@ -24,6 +24,7 @@ mod equalizer;
 mod extensions;
 mod friends_panel;
 mod home;
+mod hidden_tracks;
 mod hotkeys;
 mod i18n;
 mod instance;

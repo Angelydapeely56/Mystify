@@ -84,6 +84,13 @@ cargo test --locked -p mystify i18n
 
 ## Common contributor workflows
 
+Discover Weekly row dismissals live in the account- and playlist-scoped preferences in
+hidden_tracks.rs. Spotify's playlist format metadata identifies Discover Weekly independently
+of its translated title. Hiding filters both the displayed order and playlist playback, including
+the active player's upcoming tracks. Original playlist data, likes and offline snapshots remain
+available for restoration. The restore control stays available when every song is hidden.
+This is a local preference; it does not remove songs from Spotify or submit recommendation feedback.
+
 ### Adding a persistent setting
 
 1. Add the field to `Extras` in `crates/mystify/src/model.rs` (or `everyday::Preferences` in `crates/mystify/src/everyday.rs`) with `#[serde(default)]` so existing `interface.json` files stay backward-compatible.

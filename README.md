@@ -101,6 +101,7 @@ Lyrics are fetched concurrently from Spotify, LyricsPlus, BiniLyrics, and an LRC
 - **What's New feed:** Click the sparkles button in the header to see recent albums, singles, and EPs from artists you follow, filtered by `All`, `Albums`, or `Singles & EPs`.
 - **Discover Weekly customization:** Use Spotify's genre and mood pills above the tracklist to refresh your recommendations. Click the selected pill again, or choose **All**, to return to the weekly mix. Choices appear when Spotify offers them for your playlist.
 - **Quick discover & Friend Activity:** Sample new music quickly with **Quick discover** and follow what friends are listening to in the side panel.
+- **Discover Weekly dismissals:** Hover a song and click **X** to hide it from that playlist in Mystify. Hidden songs stay hidden for your account on this computer, including during playlist playback. Use **Restore hidden songs** above the list to bring them back. Hiding does not sync dislikes to Spotify.
 - **Private local listening history:** Press `Ctrl+H` to inspect your play history and listening stats (up to 100,000 plays). History stays strictly on your machine in `%LOCALAPPDATA%\mystify\listening\` and can be paused or cleared anytime under **Settings → General**.
 
 ---

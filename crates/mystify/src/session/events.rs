@@ -325,6 +325,8 @@ impl Desk {
                 self.art.preload_avatar(ctx, &self.jobs, &user.avatar, self.extra.artwork);
                 if self.jobs.user != user.username && !user.username.is_empty() {
                     self.jobs.user = user.username.clone();
+                    self.v.list_order = None;
+                    self.extra.hidden_tracks.configure_player(&self.player, &self.jobs.user);
                     self.reload(Route::library())
                 }
             }

@@ -394,16 +394,18 @@ impl Desk {
         sort: PlaylistSortSetting,
         uri: &str,
     ) -> std::rc::Rc<Vec<usize>> {
-        let uri = session::track_sort_scope(uri, &self.route);
+        let scope = session::track_sort_scope(uri, &self.route);
         let ptr = tracks.as_ptr() as usize;
         let len = tracks.len();
         if let Some((c_ptr, c_len, c_sort, c_uri, cached)) = &self.v.list_order {
-            if *c_ptr == ptr && *c_len == len && *c_sort == sort && *c_uri == uri {
+            if *c_ptr == ptr && *c_len == len && *c_sort == sort && *c_uri == scope {
                 return cached.clone();
             }
         }
-        let rc = std::rc::Rc::new(playlist_sort_order(tracks, sort));
-        self.v.list_order = Some((ptr, len, sort, uri, rc.clone()));
+        let mut order = playlist_sort_order(tracks, sort);
+        self.visible_track_order(uri, tracks, &mut order);
+        let rc = std::rc::Rc::new(order);
+        self.v.list_order = Some((ptr, len, sort, scope, rc.clone()));
         rc
     }
 
@@ -438,6 +440,7 @@ impl Desk {
             if l.tracks.is_empty() {
                 self.weekly_chips(ui, l);
             }
+            self.hidden_tracks_tools(ui, l);
         }
         match p {
             Page::Show(s, tracks) => {
