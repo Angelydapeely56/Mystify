@@ -63,7 +63,7 @@ impl Hash for QueueEntry {
         self.key.hash(state);
     }
 }
-use worker::{FPS, VH, VW};
+use worker::FPS;
 const CANVAS_RETRY_DELAYS: [f64; 3] = [1.5, 4., 10.];
 pub fn localized_format(label: &str) -> String {
     let (base, rate) = match label.split_once(" · ") {
@@ -124,7 +124,10 @@ pub struct Movie {
     pub video_retry_at: f64,
     pub video_failures: u32,
     tex: Option<ImageId>,
+    tex_size: (u32, u32),
     last: usize,
+    pub frame_w: u32,
+    pub frame_h: u32,
 }
 impl Movie {
     pub fn busy(&self) -> bool {
@@ -146,6 +149,7 @@ impl Movie {
         if let Some(id) = self.tex.take() {
             ctx.remove_image(id)
         }
+        self.tex_size = (0, 0);
         self.frames.clear();
         self.frames.shrink_to_fit();
         self.last = 0;
@@ -180,7 +184,9 @@ impl Movie {
         self.meta_failures = self.meta_failures.saturating_add(1);
         self.meta_retry_at = now + canvas_retry_delay(self.meta_failures);
     }
-    pub fn video_loaded(&mut self, now: f64, frames: Vec<Arc<Vec<u8>>>) {
+    pub fn video_loaded(&mut self, now: f64, frames: Vec<Arc<Vec<u8>>>, width: u32, height: u32) {
+        self.frame_w = width;
+        self.frame_h = height;
         self.frames = frames;
         self.available = Some(true);
         self.video_failures = 0;
@@ -218,16 +224,26 @@ impl Movie {
         } else {
             self.last
         };
+        let (fw, fh) = (self.frame_w.max(2), self.frame_h.max(2));
+        if self.tex_size != (fw, fh) {
+            if let Some(id) = self.tex.take() {
+                ui.ctx.remove_image(id);
+            }
+            self.tex_size = (0, 0);
+        }
         if idx != self.last || self.tex.is_none() {
             self.tex = ui
                 .ctx
-                .upload_nv12(self.tex, VW, VH, self.frames[idx].clone());
+                .upload_nv12(self.tex, fw, fh, self.frames[idx].clone());
+            if self.tex.is_some() {
+                self.tex_size = (fw, fh);
+            }
             self.last = idx
         }
         if let Some(id) = self.tex {
             let mut p = ui.painter();
             let mask = p.add_mask(a, 30., false, Default::default());
-            p.with_mask(mask, |p| p.video_nv12(a, id, VW, VH))
+            p.with_mask(mask, |p| p.video_nv12(a, id, fw, fh))
         }
     }
 }
@@ -1659,7 +1675,7 @@ mod tests {
         m.video_failed(12.);
         assert_eq!(m.available, Some(false));
         assert!(!m.video_due(100.));
-        m.video_loaded(20., vec![Arc::new(vec![0; 16])]);
+        m.video_loaded(20., vec![Arc::new(vec![0; 16])], 2, 2);
         assert_eq!(m.available, Some(true));
         assert_eq!(m.frames.len(), 1);
         assert!(m.video_due(20.));
