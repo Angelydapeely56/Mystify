@@ -1515,5 +1515,11 @@
   "{what} in your library for “{q}”": "{what} en tu biblioteca para «{q}»",
   "{what} in your library yet": "{what} en tu biblioteca",
   "“{name}” has stopped. Settings shows why.": "«{name}» se ha detenido. El motivo aparece en Ajustes.",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Saltar   ↑ Escuchar entera   → Me gusta   Esc Parar"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Saltar   ↑ Escuchar entera   → Me gusta   Esc Parar",
+  "Cover cache limit": "Límite de caché de portadas",
+  "Storage & Cache": "Almacenamiento y caché",
+  "Audio cache": "Caché de audio",
+  "Cover art cache": "Caché de portadas",
+  "Page cache": "Caché de páginas",
+  "Offline downloads": "Descargas sin conexión"
 }

@@ -1515,5 +1515,11 @@
   "{what} in your library for “{q}”": "{what} في مكتبتك عن «{q}»",
   "{what} in your library yet": "{what} في مكتبتك بعد",
   "“{name}” has stopped. Settings shows why.": "توقّفت «{name}». توضّح الإعدادات السبب.",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← تخطي   ↑ تشغيل كاملة   → إعجاب   Esc إيقاف"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← تخطي   ↑ تشغيل كاملة   → إعجاب   Esc إيقاف",
+  "Cover cache limit": "حد ذاكرة التخزين المؤقت للأغلفة",
+  "Storage & Cache": "التخزين والذاكرة المؤقتة",
+  "Audio cache": "ذاكرة الصوت المؤقتة",
+  "Cover art cache": "ذاكرة الأغلفة المؤقتة",
+  "Page cache": "ذاكرة الصفحات المؤقتة",
+  "Offline downloads": "التنزيلات دون اتصال"
 }

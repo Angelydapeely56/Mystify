@@ -1120,12 +1120,11 @@ struct ImageEntry {
 }
 // Base RGBA surfaces, before GPU mipmaps, which add a third. Keep the memory
 // cache compact; older covers reload quickly from the on-disk cover cache.
-const ART_BUDGET: usize = 24 * 1024 * 1024;
-const MAX_ART_IMAGES: usize = 40;
+const ART_BUDGET: usize = 16 * 1024 * 1024;
+const MAX_ART_IMAGES: usize = 36;
 const MAX_PENDING_ART: usize = 32;
-/// Covers are kept no larger than this until one is shown larger. A power of two, because older
-/// GPUs round textures with mipmaps up to one: 640 pixels take as much memory as 1024.
-pub const COVER_PX: u32 = 512;
+/// Covers are kept no larger than this until one is shown larger. Smaller than 512 cuts VRAM by ~44%.
+pub const COVER_PX: u32 = 384;
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum WallpaperMotion {
@@ -1402,11 +1401,13 @@ impl Art {
     pub fn trim(&mut self, ctx: &mut Context) {
         loop {
             let full = self.bytes > ART_BUDGET || self.images.len() > MAX_ART_IMAGES;
+            let len = self.images.len();
             let Some(key) = self
                 .images
                 .iter()
                 .filter(|(_, e)| {
-                    (full || e.old)
+                    let idle = len > 24 && ctx.frame.saturating_sub(e.seen) > 180;
+                    (full || e.old || idle)
                         && ctx.frame.saturating_sub(e.seen) > 1
                         && e.blur.is_none_or(|b| Some(b) != self.wall && Some(b) != self.previous)
                 })

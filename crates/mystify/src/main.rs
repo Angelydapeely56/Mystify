@@ -705,38 +705,47 @@ impl Mystify {
         self.stored_graphics.apply(ctx, false, self.stored_reduce)
     }
 }
+fn decompress_gz(bytes: &[u8]) -> Vec<u8> {
+    use std::io::Read;
+    let mut out = Vec::new();
+    flate2::read::GzDecoder::new(bytes)
+        .read_to_end(&mut out)
+        .expect("embedded asset");
+    out
+}
+
 /// The fonts of the interface, and the forms of letters that its language prefers.
 pub fn add_fonts(ctx: &mut Context) {
     for font in [
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Extrabold.ttf").as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUI-Regular.ttf.gz")).as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUI-Bold.ttf.gz")).as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUITitle-Bold.ttf.gz")).as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUITitle-Extrabold.ttf.gz")).as_slice(),
     ] {
-        ctx.text.add_font(font.to_vec());
+        ctx.text.add_font(decompress_gz(font));
     }
     let cyrillic_now = i18n::current() == i18n::Language::Russian;
     for font in [
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUI-Cyrl-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Bold.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/SpotifyMixUITitle-Cyrl-Extrabold.ttf").as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUI-Cyrl-Regular.ttf.gz")).as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUI-Cyrl-Bold.ttf.gz")).as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUITitle-Cyrl-Bold.ttf.gz")).as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/SpotifyMixUITitle-Cyrl-Extrabold.ttf.gz")).as_slice(),
     ] {
         if cyrillic_now {
-            ctx.text.add_font(font.to_vec());
+            ctx.text.add_font(decompress_gz(font));
         } else {
-            ctx.text.add_font_deferred(font.to_vec());
+            ctx.text.add_font_deferred_fn(move || decompress_gz(font));
         }
     }
     let arabic_now = i18n::current() == i18n::Language::Arabic;
     for font in [
-        include_bytes!("../../../assets/fonts/IBMPlexSansArabic-Regular.ttf").as_slice(),
-        include_bytes!("../../../assets/fonts/IBMPlexSansArabic-Bold.ttf").as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/IBMPlexSansArabic-Regular.ttf.gz")).as_slice(),
+        include_bytes!(concat!(env!("OUT_DIR"), "/fonts/IBMPlexSansArabic-Bold.ttf.gz")).as_slice(),
     ] {
         if arabic_now {
-            ctx.text.add_font(font.to_vec());
+            ctx.text.add_font(decompress_gz(font));
         } else {
-            ctx.text.add_font_deferred(font.to_vec());
+            ctx.text.add_font_deferred_fn(move || decompress_gz(font));
         }
     }
     ctx.text.set_locale(i18n::current().code());
@@ -1146,6 +1155,7 @@ fn run_app() -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|e| e.to_string())?;
+    let _ = RUNTIME.set(rt.handle().clone());
     let entered = rt.enter();
     tokio::task::spawn_blocking(user_data::remove_old_logs);
     let stored_window = stored
@@ -1292,8 +1302,27 @@ fn larger_monitors_get_a_larger_interface() {
     assert_eq!(at(8640.), 1.5);
 }
 
+static RUNTIME: std::sync::OnceLock<tokio::runtime::Handle> = std::sync::OnceLock::new();
+
+/// Runs an async future on the shared Tokio runtime (or a tiny temporary current-thread runtime
+/// in unit tests where `run_app` hasn't initialized `RUNTIME`).
+pub fn block_on<F: std::future::Future>(fut: F) -> F::Output {
+    if let Some(handle) = RUNTIME.get() {
+        handle.block_on(fut)
+    } else if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.block_on(fut)
+    } else {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("fallback tokio runtime")
+            .block_on(fut)
+    }
+}
+
 fn main() {
     crash::install();
+    mystify_core::proxy::init_tls();
     rust_glass::hide_unused_nvidia_vulkan();
     native::tune_allocator();
     let _ = i18n::init_for_launch();
@@ -1331,6 +1360,8 @@ struct Desk {
     download: Option<offline::ActiveDownload>,
     route: Route,
     pages: Pages,
+    page_touched: HashMap<Route, u64>,
+    page_touch_seq: u64,
     loading: HashMap<Route, u64>,
     errors: HashMap<Route, &'static str>,
     serial: u64,

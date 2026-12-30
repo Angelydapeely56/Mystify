@@ -81,11 +81,9 @@ impl Desk {
             Event::Picked(Some(path)) => self.add_folder(path),
             Event::Picked(None) => (),
             Event::Scanned(ok) => self.scanned(ctx, ok),
-            Event::Cache(b) => {
-                self.v.cache_bytes = b;
-                if b.is_none() {
-                    ctx.toast(Some(Icon::Warning), tr("Couldn’t access the audio cache"))
-                }
+            Event::CacheBreakdown(bd) => {
+                self.v.cache_breakdown = Some(bd);
+                self.v.cache_bytes = Some(bd.total());
             }
             Event::ArtistYear(uri, year) => {
                 self.v.artist_years.insert(uri, year);
@@ -568,6 +566,8 @@ impl Desk {
         let library = matches!(r, Route::Library(_));
         let redirect = self.check_song_release_redirect(&r, &page);
         self.pages.insert(r.clone(), page);
+        self.touch_page(&r);
+        self.evict_pages();
         self.own_sections(&r);
         if library {
             // A search shows folders too, so any of them can change it.

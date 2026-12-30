@@ -1515,5 +1515,11 @@
   "{what} in your library for “{q}”": "“{q}” için kitaplığında {what}",
   "{what} in your library yet": "Kitaplığında henüz {what}",
   "“{name}” has stopped. Settings shows why.": "“{name}” durdu. Nedeni Ayarlar’da.",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur",
+  "Cover cache limit": "Kapak önbelleği sınırı",
+  "Storage & Cache": "Depolama ve Önbellek",
+  "Audio cache": "Ses önbelleği",
+  "Cover art cache": "Kapak önbelleği",
+  "Page cache": "Sayfa önbelleği",
+  "Offline downloads": "Çevrimdışı indirmeler"
 }

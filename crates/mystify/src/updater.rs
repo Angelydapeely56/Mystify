@@ -4,7 +4,7 @@ use super::*;
 use rust_glass::accessibility::Role;
 use mystify_core::user_data;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
@@ -103,8 +103,8 @@ fn asset_name(version: &str) -> String {
     format!("Mystify-{version}-linux-x86_64")
 }
 
-fn http_client(seconds: u64) -> Result<reqwest::blocking::Client, String> {
-    reqwest::blocking::ClientBuilder::from(mystify_core::proxy::client_builder())
+fn http_client(seconds: u64) -> Result<reqwest::Client, String> {
+    mystify_core::proxy::client_builder()
         .user_agent(format!("Mystify/{CURRENT_VERSION}"))
         .connect_timeout(Duration::from_secs(8))
         .timeout(Duration::from_secs(seconds))
@@ -113,52 +113,58 @@ fn http_client(seconds: u64) -> Result<reqwest::blocking::Client, String> {
 }
 
 fn fetch_latest() -> Result<Option<UpdateRelease>, String> {
-    let client = http_client(18)?;
-    let release: ReleaseJson = client
-        .get(RELEASES_API)
-        .header("Accept", "application/vnd.github+json")
-        .header("Cache-Control", "no-cache")
-        .send()
-        .map_err(|e| format!("update check: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("update check: {e}"))?
-        .json()
-        .map_err(|e| format!("update check: {e}"))?;
-    if !version_newer(&release.tag_name, CURRENT_VERSION) {
-        return Ok(None);
-    }
-    let version = release.tag_name.trim().trim_start_matches(['v', 'V']).to_string();
-    let wanted = asset_name(&version);
-    let asset = release
-        .assets
-        .iter()
-        .find(|a| a.name == wanted)
-        .ok_or_else(|| format!("release {} has no asset {wanted}", release.tag_name))?;
-    if asset.size == 0 || asset.size > MAX_UPDATE_BYTES {
-        return Err(tr("release asset has an invalid size").into());
-    }
-    let sums_asset = release
-        .assets
-        .iter()
-        .find(|a| a.name == "SHA256SUMS.txt")
-        .ok_or(tr("release has no SHA256SUMS.txt"))?;
-    let sums = client
-        .get(&sums_asset.browser_download_url)
-        .send()
-        .map_err(|e| format!("checksum download: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("checksum download: {e}"))?
-        .text()
-        .map_err(|e| format!("checksum download: {e}"))?;
-    let sha256 = checksum_from_sums(&sums, &asset.name)
-        .ok_or_else(|| format!("no checksum for {}", asset.name))?;
-    Ok(Some(UpdateRelease {
-        version,
-        asset: asset.name.clone(),
-        url: asset.browser_download_url.clone(),
-        size: asset.size,
-        sha256,
-    }))
+    crate::block_on(async {
+        let client = http_client(18)?;
+        let release: ReleaseJson = client
+            .get(RELEASES_API)
+            .header("Accept", "application/vnd.github+json")
+            .header("Cache-Control", "no-cache")
+            .send()
+            .await
+            .map_err(|e| format!("update check: {e}"))?
+            .error_for_status()
+            .map_err(|e| format!("update check: {e}"))?
+            .json()
+            .await
+            .map_err(|e| format!("update check: {e}"))?;
+        if !version_newer(&release.tag_name, CURRENT_VERSION) {
+            return Ok(None);
+        }
+        let version = release.tag_name.trim().trim_start_matches(['v', 'V']).to_string();
+        let wanted = asset_name(&version);
+        let asset = release
+            .assets
+            .iter()
+            .find(|a| a.name == wanted)
+            .ok_or_else(|| format!("release {} has no asset {wanted}", release.tag_name))?;
+        if asset.size == 0 || asset.size > MAX_UPDATE_BYTES {
+            return Err(tr("release asset has an invalid size").into());
+        }
+        let sums_asset = release
+            .assets
+            .iter()
+            .find(|a| a.name == "SHA256SUMS.txt")
+            .ok_or(tr("release has no SHA256SUMS.txt"))?;
+        let sums = client
+            .get(&sums_asset.browser_download_url)
+            .send()
+            .await
+            .map_err(|e| format!("checksum download: {e}"))?
+            .error_for_status()
+            .map_err(|e| format!("checksum download: {e}"))?
+            .text()
+            .await
+            .map_err(|e| format!("checksum download: {e}"))?;
+        let sha256 = checksum_from_sums(&sums, &asset.name)
+            .ok_or_else(|| format!("no checksum for {}", asset.name))?;
+        Ok(Some(UpdateRelease {
+            version,
+            asset: asset.name.clone(),
+            url: asset.browser_download_url.clone(),
+            size: asset.size,
+            sha256,
+        }))
+    })
 }
 
 fn update_dir() -> PathBuf {
@@ -248,19 +254,21 @@ fn download_to_part(
         fs::create_dir_all(parent).map_err(|e| format!("updates folder: {e}"))?;
     }
     let client = http_client(1800)?;
-    let mut response = client
-        .get(&release.url)
-        .send()
-        .map_err(|e| format!("download: {e}"))?
-        .error_for_status()
-        .map_err(|e| format!("download: {e}"))?;
+    let mut response = crate::block_on(async {
+        client
+            .get(&release.url)
+            .send()
+            .await
+            .map_err(|e| format!("download: {e}"))?
+            .error_for_status()
+            .map_err(|e| format!("download: {e}"))
+    })?;
     let mut file = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
         .open(part)
         .map_err(|e| format!("create update file: {e}"))?;
     let mut hash = ring::digest::Context::new(&ring::digest::SHA256);
-    let mut buf = [0u8; 64 * 1024];
     let mut total = 0u64;
     loop {
         while progress.paused.load(Ordering::Relaxed) && !progress.cancel.load(Ordering::Relaxed) {
@@ -271,27 +279,27 @@ fn download_to_part(
             let _ = fs::remove_file(part);
             return Err(tr("Canceled").into());
         }
-        let n = match response.read(&mut buf) {
-            Ok(0) => break,
-            Ok(n) => n,
+        let chunk = match crate::block_on(response.chunk()) {
+            Ok(Some(chunk)) => chunk,
+            Ok(None) => break,
             Err(e) => {
                 drop(file);
                 let _ = fs::remove_file(part);
                 return Err(format!("download: {e}"));
             }
         };
-        total = total.saturating_add(n as u64);
+        total = total.saturating_add(chunk.len() as u64);
         if total > release.size || total > MAX_UPDATE_BYTES {
             drop(file);
             let _ = fs::remove_file(part);
             return Err(tr("Downloaded update has an unexpected size").into());
         }
-        if let Err(e) = file.write_all(&buf[..n]) {
+        if let Err(e) = file.write_all(&chunk) {
             drop(file);
             let _ = fs::remove_file(part);
             return Err(format!("write update: {e}"));
         }
-        hash.update(&buf[..n]);
+        hash.update(&chunk);
         progress.bytes.store(total, Ordering::Relaxed);
     }
     if let Err(e) = file.sync_all() {

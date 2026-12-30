@@ -1515,5 +1515,11 @@
   "{what} in your library for “{q}”": "“{q}” के लिए आपकी लाइब्रेरी में {what}",
   "{what} in your library yet": "आपकी लाइब्रेरी में अभी {what}",
   "“{name}” has stopped. Settings shows why.": "“{name}” रुक गया है। कारण सेटिंग में देखें।",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← छोड़ें   ↑ पूरा चलाएँ   → पसंद   Esc रोकें"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← छोड़ें   ↑ पूरा चलाएँ   → पसंद   Esc रोकें",
+  "Cover cache limit": "कवर कैश सीमा",
+  "Storage & Cache": "स्टोरेज और कैश",
+  "Audio cache": "ऑडियो कैश",
+  "Cover art cache": "कवर आर्ट कैश",
+  "Page cache": "पेज कैश",
+  "Offline downloads": "ऑफ़लाइन डाउनलोड"
 }

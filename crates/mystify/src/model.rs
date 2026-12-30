@@ -1248,6 +1248,9 @@ pub struct Extras {
     /// The window is glass over the desktop.
     #[serde(default)]
     pub desktop: desktop::Preferences,
+    /// Optional disk budget (in MB) for cached remote cover art.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cover_cache_limit_mb: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_bounds: Option<WindowBounds>,
     /// Preferred monitor identifier at startup (`None` = remember last window position).
@@ -1428,6 +1431,23 @@ impl Extras {
         self.history.truncate(10)
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CacheBreakdown {
+    pub audio: u64,
+    pub downloads: u64,
+    pub covers: u64,
+    pub pages: u64,
+    pub history: u64,
+}
+
+impl CacheBreakdown {
+    pub fn total(&self) -> u64 {
+        self.audio
+            .saturating_add(self.covers)
+            .saturating_add(self.pages)
+    }
+}
+
 pub type Pages = HashMap<Route, Arc<Page>>;
 /// A horizontal shelf being dragged with the mouse.
 #[derive(Clone, Debug)]
@@ -1769,6 +1789,7 @@ pub struct View {
     pub last_playback_gen: u64,
     pub telemetry: crate::debug_info::Telemetry,
     pub cache_bytes: Option<u64>,
+    pub cache_breakdown: Option<CacheBreakdown>,
     /// When the cache was last measured for Settings, in `Context::time`.
     pub cache_at: f64,
     pub scanning: bool,

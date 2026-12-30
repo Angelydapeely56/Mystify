@@ -51,7 +51,7 @@ pub enum Event {
     Changed(Result<Option<String>, &'static str>),
     Picked(Option<String>),
     Scanned(bool),
-    Cache(Option<u64>),
+    CacheBreakdown(CacheBreakdown),
     ArtistYear(String, Option<u32>),
     DjAccess(Option<bool>),
     /// Genres and moods of songs, and whether these are the last. `None` when it failed.
@@ -403,11 +403,7 @@ impl Jobs {
             if !tracks.is_empty() {
                 let loaded = mystify_core::catalog::load_tracks(&j.api, &tracks).await;
                 if let Ok(mut cache) = j.tracks.lock() {
-                    for t in &loaded {
-                        if !t.uri.is_empty() {
-                            cache.entry(t.uri.clone()).or_insert_with(|| t.clone());
-                        }
-                    }
+                    remember_tracks(&mut cache, loaded.iter().cloned(), false);
                 }
                 for t in loaded {
                     if !t.art.sources.is_empty() {
@@ -1169,8 +1165,7 @@ impl Jobs {
             j.send(Event::ExportDone(id, result));
         });
     }
-    pub fn apply_cache_limit(&self, limit_bytes: u64) {
-        let cover_budget = (limit_bytes / 8).min(cover_cache::DEFAULT_DISK_BUDGET);
+    pub fn apply_cache_limits(&self, limit_bytes: u64, cover_budget: u64) {
         let page_budget = (limit_bytes / 32).min(page_cache::DEFAULT_BUDGET);
         cover_cache::set_budget(cover_budget);
         page_cache::set_budget(page_budget);
@@ -1180,28 +1175,41 @@ impl Jobs {
             cover_cache::prune_now();
             page_cache::prune_now();
             j.cache.prune();
-            let bytes = measure_cache_bytes(&j.cache);
-            j.send(Event::Cache(Some(bytes)));
+            let bd = measure_cache_breakdown(&j.cache, &j.user);
+            j.send(Event::CacheBreakdown(bd));
         });
     }
     pub fn cache(&self, clear: bool) {
         let j = self.clone();
         tokio::task::spawn_blocking(move || {
             if clear {
-                if let Ok(read) = std::fs::read_dir(j.cache.dir()) {
-                    for entry in read.flatten() {
-                        let p = entry.path();
-                        let ext = p.extension().and_then(|x| x.to_str());
-                        if matches!(ext, Some("ogg" | "fmt" | "tmp")) {
-                            let _ = std::fs::remove_file(&p);
-                        }
-                    }
-                }
+                clear_audio_cache_dir(&j.cache);
                 let _ = cover_cache::clear();
                 page_cache::clear();
             }
-            let bytes = measure_cache_bytes(&j.cache);
-            j.send(Event::Cache(Some(bytes)));
+            let bd = measure_cache_breakdown(&j.cache, &j.user);
+            j.send(Event::CacheBreakdown(bd));
+        });
+    }
+    pub fn clear_audio_cache(&self) {
+        let j = self.clone();
+        tokio::task::spawn_blocking(move || {
+            clear_audio_cache_dir(&j.cache);
+            j.send(Event::CacheBreakdown(measure_cache_breakdown(&j.cache, &j.user)));
+        });
+    }
+    pub fn clear_cover_cache(&self) {
+        let j = self.clone();
+        tokio::task::spawn_blocking(move || {
+            let _ = cover_cache::clear();
+            j.send(Event::CacheBreakdown(measure_cache_breakdown(&j.cache, &j.user)));
+        });
+    }
+    pub fn clear_page_cache(&self) {
+        let j = self.clone();
+        tokio::task::spawn_blocking(move || {
+            page_cache::clear();
+            j.send(Event::CacheBreakdown(measure_cache_breakdown(&j.cache, &j.user)));
         });
     }
     pub fn history(&self) {
@@ -1465,9 +1473,7 @@ impl Jobs {
             }
         }
         if let Ok(mut cache) = self.tracks.lock() {
-            for track in &out {
-                cache.insert(track.uri.clone(), track.clone());
-            }
+            remember_tracks(&mut cache, out.iter().cloned(), true);
         }
         out
     }
@@ -1815,21 +1821,86 @@ fn download_error(e: &SpotifyError) -> String {
     }
 }
 
-fn measure_cache_bytes(cache: &AudioCache) -> u64 {
-    let mut bytes = 0u64;
+const MAX_TRACK_CACHE: usize = 4_000;
+const TRACK_CACHE_KEEP: usize = 3_000;
+
+fn remember_tracks(
+    cache: &mut HashMap<String, Track>,
+    tracks: impl IntoIterator<Item = Track>,
+    overwrite: bool,
+) {
+    for t in tracks {
+        if t.uri.is_empty() {
+            continue;
+        }
+        if overwrite {
+            cache.insert(t.uri.clone(), t);
+        } else {
+            cache.entry(t.uri.clone()).or_insert(t);
+        }
+    }
+    if cache.len() > MAX_TRACK_CACHE {
+        let drop_n = cache.len().saturating_sub(TRACK_CACHE_KEEP);
+        let keys: Vec<String> = cache.keys().take(drop_n).cloned().collect();
+        for key in keys {
+            cache.remove(&key);
+        }
+        cache.shrink_to_fit();
+    }
+}
+
+fn clear_audio_cache_dir(cache: &AudioCache) {
+    if let Ok(read) = std::fs::read_dir(cache.dir()) {
+        for entry in read.flatten() {
+            let p = entry.path();
+            let ext = p.extension().and_then(|x| x.to_str());
+            if matches!(ext, Some("ogg" | "fmt" | "tmp")) {
+                let _ = std::fs::remove_file(&p);
+            }
+        }
+    }
+}
+
+fn dir_bytes(path: &std::path::Path) -> u64 {
+    let mut total = 0u64;
+    let Ok(read) = std::fs::read_dir(path) else { return 0 };
+    for entry in read.flatten() {
+        let p = entry.path();
+        if let Ok(ft) = entry.file_type() {
+            if ft.is_file() {
+                total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+            } else if ft.is_dir() {
+                total = total.saturating_add(dir_bytes(&p));
+            }
+        }
+    }
+    total
+}
+
+fn measure_cache_breakdown(cache: &AudioCache, user: &str) -> CacheBreakdown {
+    let mut audio = 0u64;
     if let Ok(read) = std::fs::read_dir(cache.dir()) {
         for entry in read.flatten() {
             let p = entry.path();
             if entry.file_type().is_ok_and(|t| t.is_file())
                 && p.extension().and_then(|x| x.to_str()) == Some("ogg")
             {
-                bytes = bytes.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+                audio = audio.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
             }
         }
     }
-    bytes
-        .saturating_add(cover_cache::bytes().unwrap_or(0))
-        .saturating_add(page_cache::bytes())
+    let covers = cover_cache::bytes().unwrap_or(0);
+    let pages = page_cache::bytes();
+    let downloads = dir_bytes(&cache.pinned_dir());
+    let history = if user.trim().is_empty() {
+        0
+    } else {
+        let path = mystify_core::user_data::data_dir()
+            .join("listening")
+            .join(format!("{}.jsonl", listening::account_key(user)));
+        std::fs::metadata(path).map(|m| m.len()).unwrap_or(0)
+    };
+    CacheBreakdown { audio, downloads, covers, pages, history }
 }
 
 // Only short public Canvas clips. No audio, network protocols or persistent files.

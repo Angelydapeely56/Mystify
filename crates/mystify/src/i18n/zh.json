@@ -1515,5 +1515,11 @@
   "{what} in your library for “{q}”": "音乐库中与“{q}”相关的内容：{what}",
   "{what} in your library yet": "音乐库中还没有：{what}",
   "“{name}” has stopped. Settings shows why.": "“{name}”已停止。原因见设置。",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← 跳过   ↑ 完整播放   → 喜欢   Esc 停止"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← 跳过   ↑ 完整播放   → 喜欢   Esc 停止",
+  "Cover cache limit": "封面缓存上限",
+  "Storage & Cache": "存储与缓存",
+  "Audio cache": "音频缓存",
+  "Cover art cache": "封面缓存",
+  "Page cache": "页面缓存",
+  "Offline downloads": "离线下载"
 }

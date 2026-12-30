@@ -1051,17 +1051,61 @@ impl Desk {
                     if next != this.prefs.audio_cache_limit_mb {
                         this.prefs.audio_cache_limit_mb = next;
                         this.save();
-                        this.jobs.apply_cache_limit(next * 1024 * 1024);
+                        this.jobs.apply_cache_limits(next * 1024 * 1024, this.cover_cache_limit_bytes());
                     }
                 }
-                ui.horizontal(|ui| {
-                    // The cache grows while music plays: measure it again now and then while
-                    // its size is shown.
-                    if ui.ctx.time - this.v.cache_at >= 10. {
-                        this.v.cache_at = ui.ctx.time;
-                        this.jobs.cache(false);
+                let cb = this.setting(ui, tr("Cover cache limit"));
+                let mut cover_idx = cover_cache_limit_index(this.extra.cover_cache_limit_mb.unwrap_or(256));
+                let cover_picked = ui.in_rect("cover-cache-limit", cb, |ui| {
+                    ComboBox::new(&mut cover_idx, &COVER_CACHE_LIMIT_LABELS)
+                        .width(cb.width())
+                        .show(ui)
+                });
+                if cover_picked {
+                    this.extra.cover_cache_limit_mb = Some(COVER_CACHE_LIMITS_MB[cover_idx]);
+                    this.save();
+                    this.jobs.apply_cache_limits(
+                        this.prefs.audio_cache_limit_mb * 1024 * 1024,
+                        this.cover_cache_limit_bytes(),
+                    );
+                }
+                // The cache grows while music plays: measure it again now and then while
+                // its size is shown.
+                if ui.ctx.time - this.v.cache_at >= 10. {
+                    this.v.cache_at = ui.ctx.time;
+                    this.jobs.cache(false);
+                }
+                ui.ctx.request_repaint_after(Duration::from_secs(10));
+                if let Some(bd) = this.v.cache_breakdown {
+                    ui.space(4.);
+                    let hdr = row(ui, 22.);
+                    text(ui, hdr, tr("Storage & Cache"), 13., Weight::Semibold, WHITE);
+                    let audio_mb = format_mb(bd.audio);
+                    let covers_mb = format_mb(bd.covers);
+                    let pages_mb = format_mb(bd.pages);
+                    let downloads_mb = format_mb(bd.downloads);
+                    let history_mb = format_mb(bd.history);
+                    let mut draw_row = |id: &'static str, label: &str, size: &str, clear: bool| -> bool {
+                        let a = row(ui, 28.);
+                        let btn_w = if clear { 64. } else { 0. };
+                        let size_w = 80.;
+                        text(ui, sub(a, 0., 0., (a.width() - btn_w - size_w - 8.).max(60.), 28.), label, 12.5, Weight::Regular, MUTED);
+                        right(ui, sub(a, a.width() - btn_w - size_w - 4., 0., size_w, 28.), size, 12.5, Weight::Medium, WHITE);
+                        clear && outline(ui, id, sub(a, a.width() - btn_w, 2., btn_w, 24.), tr("Clear"))
+                    };
+                    if draw_row("clear-audio-cache", tr("Audio cache"), &audio_mb, true) {
+                        this.jobs.clear_audio_cache();
                     }
-                    ui.ctx.request_repaint_after(Duration::from_secs(10));
+                    if draw_row("clear-cover-cache", tr("Cover art cache"), &covers_mb, true) {
+                        this.jobs.clear_cover_cache();
+                    }
+                    if draw_row("clear-page-cache", tr("Page cache"), &pages_mb, true) {
+                        this.jobs.clear_page_cache();
+                    }
+                    let _ = draw_row("downloads-size", tr("Offline downloads"), &downloads_mb, false);
+                    let _ = draw_row("history-size", tr("Listening history"), &history_mb, false);
+                }
+                ui.horizontal(|ui| {
                     let size = (this.v.cache_bytes.unwrap_or(0) / 1048576).to_string();
                     if action(
                         ui,
@@ -1263,6 +1307,8 @@ impl Desk {
 
 const CACHE_LIMITS_MB: [u64; 7] = [128, 256, 512, 1024, 2048, 5120, 10240];
 const CACHE_LIMIT_LABELS: [&str; 7] = ["128 MB", "256 MB", "512 MB", "1 GB", "2 GB", "5 GB", "10 GB"];
+const COVER_CACHE_LIMITS_MB: [u64; 4] = [64, 128, 256, 512];
+const COVER_CACHE_LIMIT_LABELS: [&str; 4] = ["64 MB", "128 MB", "256 MB", "512 MB"];
 
 fn cache_limit_index(mb: u64) -> usize {
     CACHE_LIMITS_MB
@@ -1270,6 +1316,38 @@ fn cache_limit_index(mb: u64) -> usize {
         .enumerate()
         .min_by_key(|(_, &v)| v.abs_diff(mb))
         .map_or(2, |(i, _)| i)
+}
+
+fn cover_cache_limit_index(mb: u64) -> usize {
+    COVER_CACHE_LIMITS_MB
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, &v)| v.abs_diff(mb))
+        .map_or(2, |(i, _)| i)
+}
+
+fn format_mb(bytes: u64) -> String {
+    if bytes > 0 && bytes < 1_048_576 {
+        "< 1 MB".to_owned()
+    } else {
+        let mb = bytes as f64 / 1_048_576.0;
+        if mb < 10.0 && bytes > 0 {
+            format!("{mb:.1} MB")
+        } else {
+            format!("{} MB", bytes / 1_048_576)
+        }
+    }
+}
+
+impl Desk {
+    fn cover_cache_limit_bytes(&self) -> u64 {
+        self.extra
+            .cover_cache_limit_mb
+            .unwrap_or(256)
+            .clamp(32, 2048)
+            * 1024
+            * 1024
+    }
 }
 
 #[cfg(test)]
