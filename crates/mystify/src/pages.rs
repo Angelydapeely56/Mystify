@@ -428,6 +428,9 @@ impl Desk {
         let own = h.own;
         if let Page::List(l) = p {
             self.playlist_summary(ui, l);
+            if l.tracks.is_empty() {
+                self.weekly_chips(ui, l);
+            }
         }
         match p {
             Page::Show(s, tracks) => {
@@ -468,6 +471,7 @@ impl Desk {
                 let picked = self.playlist_sort_control(ui, &l.uri, liked_list);
                 let mut full = self.cached_list_order(&l.tracks, picked, &l.uri);
                 self.mix_tools(ui, l, own);
+                self.weekly_chips(ui, l);
                 if liked_list {
                     ui.space(8.);
                     self.mood_chips(ui, &l.tracks, &full);

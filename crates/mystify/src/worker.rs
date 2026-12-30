@@ -36,6 +36,7 @@ pub enum Event {
     Account(String, String),
     Saved(String, u64, bool),
     Page(Route, u64, Result<Arc<Page>, &'static str>),
+    PlaylistSignal(String, u64, Result<Arc<Page>, discover_weekly::UpdateError>),
     /// The page as it was the last time, from the disk.
     Known(Route, u64, Page),
     /// `Err(true)` if the server does not have the picture. The bool is true
@@ -462,6 +463,43 @@ impl Jobs {
                 .map_err(|_| tr("Request timed out. Try again."))
                 .and_then(|x| x.map(Arc::new).map_err(|e| friendly(&e.to_string())));
             j.send(Event::Page(r, id, data));
+        });
+    }
+    /// Apply a Discover Weekly choice, then load the complete updated playlist.
+    /// Retry only the read after Spotify already acknowledged the signal.
+    pub fn playlist_signal(&self, uri: String, id: u64, identifier: String, emit: bool) {
+        let j = self.clone();
+        tokio::spawn(async move {
+            #[cfg(feature = "lab")]
+            if let Some(result) = lab::fixture::weekly_signal(&uri, emit.then_some(identifier.as_str())).await {
+                j.send(Event::PlaylistSignal(uri, id, result.map(Arc::new).map_err(|e| discover_weekly::UpdateError {
+                    message: friendly(&e.to_string()), applied: false,
+                })));
+                return;
+            }
+            let result = async {
+                if emit {
+                    tokio::time::timeout(
+                        Duration::from_secs(40),
+                        mystify_core::playlist_signals::emit_playlist_signal(&j.api, &uri, &identifier),
+                    ).await
+                        .map_err(|_| discover_weekly::UpdateError { message: tr("Request timed out. Try again."), applied: false })?
+                        .map_err(|e| discover_weekly::UpdateError { message: friendly(&e.to_string()), applied: false })?;
+                }
+                let route = Route::item(&uri);
+                let page = tokio::time::timeout(Duration::from_secs(40), j.fetch_online(&route)).await
+                    .map_err(|_| discover_weekly::UpdateError { message: tr("Request timed out. Try again."), applied: true })?
+                    .map_err(|e| discover_weekly::UpdateError { message: friendly(&e.to_string()), applied: true })?;
+                if !matches!(&page, Page::List(list) if discover_weekly::confirms(list, &identifier)) {
+                    return Err(discover_weekly::UpdateError {
+                        message: tr("Couldn’t refresh. Showing the previous result."), applied: true,
+                    });
+                }
+                let (user, copy) = (j.user.clone(), page.clone());
+                tokio::task::spawn_blocking(move || page_cache::store(&user, &route, &copy));
+                Ok(Arc::new(page))
+            }.await;
+            j.send(Event::PlaylistSignal(uri, id, result));
         });
     }
     pub fn search_more(&self, r: Route, query: String, group: SearchGroup, offset: u64) {

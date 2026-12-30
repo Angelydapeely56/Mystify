@@ -17,6 +17,7 @@ mod listening;
 mod debug_info;
 mod desktop;
 mod discover;
+mod discover_weekly;
 mod display;
 mod dj;
 mod equalizer;

@@ -20,6 +20,7 @@ pub mod mix;
 pub mod tags;
 pub mod pathfinder;
 pub mod playplay;
+pub mod playlist_signals;
 pub mod podcast;
 pub mod proxy;
 pub mod readings;

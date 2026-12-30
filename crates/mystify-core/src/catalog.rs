@@ -319,6 +319,9 @@ pub struct PlaylistPage {
     pub followers: u64,
     #[serde(default)]
     pub collaborative: bool,
+    /// Personalized playlist controls offered by Spotify, with localized labels.
+    #[serde(default)]
+    pub signals: Vec<crate::playlist_signals::PlaylistSignal>,
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -1556,6 +1559,7 @@ pub fn parse_playlist_page(v: &Value, uri: &str) -> PlaylistPage {
         total_ms: 0,
         followers,
         collaborative,
+        signals: crate::playlist_signals::parse_playlist_signals(v),
     }
 }
 
@@ -2579,6 +2583,7 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
         total_ms: 0,
         followers,
         collaborative,
+        signals: crate::playlist_signals::parse_playlist_signals(pl),
     }
 }
 
@@ -2983,6 +2988,8 @@ async fn later_pages(
 
 async fn fetch_graphql_playlist_page(
     pf: &Pathfinder,
+    sp: &SpClient,
+    api: &ApiClient,
     uri: &str,
 ) -> Result<(PlaylistPage, Vec<UnresolvedLocalSlot>), SpotifyError> {
     let gql_uri = gql_playlist_uri(uri).to_string();
@@ -3003,6 +3010,15 @@ async fn fetch_graphql_playlist_page(
             body: "fetchPlaylist returned no playable playlist".into(),
         })?;
     let mut page = graphql_playlist_meta(pl0, uri);
+    // fetchPlaylist does not always include availableSignals. Only Discover
+    // Weekly needs this extra read. The complete playlist-v2 snapshot below
+    // supplies both controls and track order, so they cannot describe different
+    // revisions. Optional metadata failure must not prevent opening the songs.
+    let session_snapshot = if pl0.get("format").and_then(Value::as_str) == Some("discover-weekly") {
+        sp.playlist_v2_json(playlist_id_from_uri(uri)).await.ok().filter(complete_playlist_snapshot)
+    } else {
+        None
+    };
     let total = pl0
         .pointer("/content/totalCount")
         .and_then(|x| x.as_u64())
@@ -3034,6 +3050,12 @@ async fn fetch_graphql_playlist_page(
     if page.art.sources.is_empty() {
         if let Some(first) = page.tracks.iter().find(|t| !t.art.sources.is_empty()) {
             page.art = first.art.clone();
+        }
+    }
+    if let Some(snapshot) = session_snapshot {
+        if let Ok(updated) = load_playlist_v2_snapshot(api, uri, &snapshot, None, Some(&page)).await {
+            page = updated;
+            unresolved.clear();
         }
     }
     Ok((page, unresolved))
@@ -3339,7 +3361,7 @@ pub async fn load_playlist_for(
     viewer: Option<&str>,
 ) -> Result<PlaylistPage, SpotifyError> {
     let pf = Pathfinder::new(api.clone());
-    if let Ok((mut page, unresolved)) = fetch_graphql_playlist_page(&pf, uri).await {
+    if let Ok((mut page, unresolved)) = fetch_graphql_playlist_page(&pf, sp, api, uri).await {
         if !unresolved.is_empty() {
             let id = playlist_id_from_uri(uri);
             let mut drop_indices = Vec::new();
@@ -3414,7 +3436,33 @@ pub async fn load_playlist_for(
     }
     let id = playlist_id_from_uri(uri);
     let v = sp.playlist_v2_json(id).await?;
-    let mut page = parse_playlist_page(&v, uri);
+    load_playlist_v2_snapshot(api, uri, &v, viewer, None).await
+}
+
+fn complete_playlist_snapshot(v: &Value) -> bool {
+    let Some(items) = v.pointer("/contents/items").and_then(Value::as_array) else { return false };
+    v.pointer("/contents/truncated").and_then(Value::as_bool) != Some(true)
+        && v.pointer("/contents/pos").and_then(Value::as_u64).unwrap_or(0) == 0
+        && v.get("length").and_then(Value::as_u64) == Some(items.len() as u64)
+}
+
+/// Reuses any GraphQL metadata, but always takes row identities, selection and
+/// order from the same playlist-v2 response. New songs need only metadata reads.
+async fn load_playlist_v2_snapshot(
+    api: &ApiClient,
+    uri: &str,
+    v: &Value,
+    viewer: Option<&str>,
+    seed: Option<&PlaylistPage>,
+) -> Result<PlaylistPage, SpotifyError> {
+    let mut page = parse_playlist_page(v, uri);
+    if let Some(seed) = seed {
+        if page.art.sources.is_empty() {
+            page.art = seed.art.clone();
+        }
+        page.color = seed.color;
+        page.followers = seed.followers;
+    }
     normalize_playlist_owner(&mut page, viewer);
     let entries: Vec<(String, String, String)> = v
         .pointer("/contents/items")
@@ -3449,11 +3497,20 @@ pub async fn load_playlist_for(
         .filter(|(u, _, _)| u.starts_with("spotify:track:"))
         .map(|(u, _, _)| u.clone())
         .collect();
-    let fetched_map: std::collections::HashMap<String, Track> = fetch_tracks_concurrent(api, &track_uris)
+    let mut fetched_map: std::collections::HashMap<String, Track> = seed
+        .into_iter()
+        .flat_map(|page| &page.tracks)
+        .map(|t| (t.uri.clone(), t.clone()))
+        .collect();
+    let missing: Vec<String> = track_uris.iter().filter(|u| !fetched_map.contains_key(*u)).cloned().collect();
+    let fetched = fetch_tracks_concurrent(api, &missing)
         .await
         .into_iter()
-        .map(|t| (t.uri.clone(), t))
-        .collect();
+        .map(|t| (t.uri.clone(), t));
+    fetched_map.extend(fetched);
+    if seed.is_some() && track_uris.iter().any(|u| !fetched_map.contains_key(u)) {
+        return Err(SpotifyError::Status { status: 0, body: "incomplete personalized playlist metadata".into() });
+    }
     let mut tracks = Vec::with_capacity(entries.len());
     let mut uids = Vec::with_capacity(entries.len());
     for (u, added_at, uid) in entries {
@@ -3461,7 +3518,7 @@ pub async fn load_playlist_for(
             Some(build_local_playlist_track(&u, None, None, None, None, added_at))
         } else {
             fetched_map.get(&u).cloned().map(|mut t| {
-                if t.added_at.is_empty() {
+                if seed.is_some() || t.added_at.is_empty() {
                     t.added_at = added_at;
                 }
                 t
@@ -4339,7 +4396,7 @@ pub async fn load_autoplay(
     let mut resolved: std::collections::HashMap<String, Track> = std::collections::HashMap::new();
     if base.starts_with("spotify:playlist:") {
         let pf = Pathfinder::new(api.clone());
-        if let Ok((page, _)) = fetch_graphql_playlist_page(&pf, base).await {
+        if let Ok((page, _)) = fetch_graphql_playlist_page(&pf, sp, api, base).await {
             for t in page.tracks {
                 resolved.entry(t.uri.clone()).or_insert(t);
             }
@@ -4377,6 +4434,73 @@ pub async fn load_autoplay(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn playlist_metadata_keeps_spotify_session_controls_in_both_formats() {
+        let signal = "session_control_display$genre$indie";
+        let attrs = json!([
+            {"key": "session_control_display.displayName.indie", "value": "Go deeper into indie"},
+            {"key": "session_control.selected_signals", "value": signal}
+        ]);
+        let graphql = json!({
+            "name": "Localized playlist name",
+            "attributes": attrs,
+            "availableSignals": [{"name": signal}]
+        });
+        let spclient = json!({
+            "attributes": {"name": "Localized playlist name", "formatAttributes": attrs},
+            "contents": {"availableSignals": [{"identifier": signal}]}
+        });
+        let graphql = graphql_playlist_meta(&graphql, "spotify:playlist:example");
+        let spclient = parse_playlist_page(&spclient, "spotify:playlist:example");
+        assert_eq!(graphql.signals, spclient.signals);
+        assert_eq!(graphql.signals[0].identifier, signal);
+        assert!(graphql.signals[0].selected);
+    }
+
+    #[test]
+    fn cached_playlist_pages_without_session_controls_still_load() {
+        let page = PlaylistPage::default();
+        let mut value = serde_json::to_value(page).unwrap();
+        value.as_object_mut().unwrap().remove("signals");
+        let page: PlaylistPage = serde_json::from_value(value).unwrap();
+        assert!(page.signals.is_empty());
+    }
+
+    #[test]
+    fn session_snapshot_requires_all_rows_from_the_beginning() {
+        assert!(complete_playlist_snapshot(&json!({"length": 0, "contents": {"items": []}})));
+        assert!(complete_playlist_snapshot(&json!({"length": 1, "contents": {"items": [{}], "pos": 0, "truncated": false}})));
+        for contents in [json!({"items": []}), json!({"items": [{}], "pos": 1}), json!({"items": [{}], "truncated": true}), Value::Null] {
+            assert!(!complete_playlist_snapshot(&json!({"length": 1, "contents": contents})));
+        }
+    }
+
+    #[tokio::test]
+    async fn session_snapshot_keeps_controls_row_order_and_uids_together() {
+        let signal = "session_control_display$genre$indie";
+        let track = |id: &str| Track { uri: format!("spotify:track:{id}"), title: id.into(), duration_ms: 1000, ..Default::default() };
+        let seed = PlaylistPage { tracks: vec![track("old"), track("first"), track("second")], ..Default::default() };
+        let snapshot = json!({
+            "length": 2, "ownerUsername": "spotify",
+            "attributes": {"name": "Discover Weekly", "formatAttributes": [
+                {"key": "session_control_display.displayName.indie", "value": "Go deeper into indie"},
+                {"key": "session_control.selected_signals", "value": signal}
+            ]},
+            "contents": {"availableSignals": [{"identifier": signal}], "items": [
+                {"uri": "spotify:track:second", "attributes": {"itemId": "0000000000000002"}},
+                {"uri": "spotify:track:first", "attributes": {"itemId": "0000000000000001"}}
+            ]}
+        });
+        // Every row already has metadata, so no authenticated service is needed.
+        let page = load_playlist_v2_snapshot(&ApiClient::new(""), "spotify:playlist:example", &snapshot, None, Some(&seed)).await.unwrap();
+        assert_eq!(page.tracks.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(), ["second", "first"]);
+        assert_eq!(page.uids, ["0000000000000002", "0000000000000001"]);
+        assert_eq!(page.total_tracks, 2);
+        assert_eq!(page.total_ms, 2000);
+        assert!(page.signals[0].selected);
+        assert_eq!(page.signals[0].identifier, signal);
+    }
 
     #[test]
     fn best_url_only_rewrites_known_addresses() {

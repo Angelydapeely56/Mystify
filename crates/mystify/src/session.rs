@@ -754,6 +754,9 @@ impl Desk {
         }
     }
     pub fn reload(&mut self, r: Route) {
+        if self.v.weekly.busy(r.uri()) {
+            return;
+        }
         if r == Route::Settings {
             self.jobs.cache(false);
             if self.extra.output.is_some() && self.v.outputs.is_none() {

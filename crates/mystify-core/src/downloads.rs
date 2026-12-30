@@ -91,6 +91,7 @@ impl OfflinePlaylist {
             },
             followers: self.followers,
             collaborative: false,
+            signals: Vec::new(),
         }
     }
 
