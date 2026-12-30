@@ -1454,5 +1454,10 @@
  "queued": "w kolejce",
  "skips": "pominięć",
  "{count} duplicate": "{count} duplikat",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "Ukryj utwór na tej playliście",
+ "Song hidden in this playlist on this computer": "Utwór ukryty na tej playliście na tym komputerze",
+ "Hidden songs restored": "Przywrócono ukryte utwory",
+ "Hidden songs stay hidden in this playlist on this computer.": "Ukryte utwory pozostaną ukryte na tej playliście na tym komputerze.",
+ "Restore hidden songs": "Przywróć ukryte utwory"
 }

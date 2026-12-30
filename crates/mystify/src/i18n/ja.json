@@ -1454,5 +1454,10 @@
  "queued": "キュー済み",
  "skips": "回スキップ",
  "{count} duplicate": "重複 {count}件",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "このプレイリストで曲を非表示にする",
+ "Song hidden in this playlist on this computer": "このPCのこのプレイリストで曲を非表示にしました",
+ "Hidden songs restored": "非表示の曲を再表示しました",
+ "Hidden songs stay hidden in this playlist on this computer.": "非表示にした曲は、このPCのこのプレイリストで非表示のままになります。",
+ "Restore hidden songs": "非表示の曲を再表示"
 }

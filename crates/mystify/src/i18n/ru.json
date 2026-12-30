@@ -1454,5 +1454,10 @@
  "queued": "в очереди",
  "skips": "пропуск.",
  "{count} duplicate": "Дубликатов: {count}",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "Скрыть трек в этом плейлисте",
+ "Song hidden in this playlist on this computer": "Трек скрыт в этом плейлисте на этом компьютере",
+ "Hidden songs restored": "Скрытые треки восстановлены",
+ "Hidden songs stay hidden in this playlist on this computer.": "Скрытые треки останутся скрытыми в этом плейлисте на этом компьютере.",
+ "Restore hidden songs": "Восстановить скрытые треки"
 }

@@ -401,7 +401,9 @@ impl Desk {
                 return cached.clone();
             }
         }
-        let rc = std::rc::Rc::new(playlist_sort_order(tracks, sort));
+        let mut order = playlist_sort_order(tracks, sort);
+        self.visible_track_order(uri, tracks, &mut order);
+        let rc = std::rc::Rc::new(order);
         self.v.list_order = Some((ptr, len, sort, uri.to_owned(), rc.clone()));
         rc
     }
@@ -428,6 +430,7 @@ impl Desk {
         let own = h.own;
         if let Page::List(l) = p {
             self.playlist_summary(ui, l);
+            self.hidden_tracks_tools(ui, l);
         }
         match p {
             Page::Show(s, tracks) => {

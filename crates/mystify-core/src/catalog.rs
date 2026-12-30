@@ -307,6 +307,9 @@ pub struct PlaylistPage {
     /// Name to show. Links to the profile use `owner_id`.
     pub owner: String,
     pub owner_id: String,
+    /// Spotify's playlist kind, independent of its localized display name.
+    #[serde(default)]
+    pub format: String,
     pub art: ImageSet,
     pub color: Option<u32>,
     pub tracks: Vec<Track>,
@@ -319,6 +322,12 @@ pub struct PlaylistPage {
     pub followers: u64,
     #[serde(default)]
     pub collaborative: bool,
+}
+
+impl PlaylistPage {
+    pub fn is_discover_weekly(&self) -> bool {
+        self.format == "discover-weekly"
+    }
 }
 
 #[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
@@ -1548,6 +1557,11 @@ pub fn parse_playlist_page(v: &Value, uri: &str) -> PlaylistPage {
         description: summary.description,
         owner_id: summary.owner.clone(),
         owner: summary.owner,
+        format: v
+            .pointer("/attributes/format")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
         art: summary.art,
         color: None,
         tracks: Vec::new(),
@@ -2571,6 +2585,11 @@ fn graphql_playlist_meta(pl: &Value, uri: &str) -> PlaylistPage {
         description,
         owner,
         owner_id,
+        format: pl
+            .get("format")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .to_string(),
         art,
         color: None,
         tracks: Vec::new(),
@@ -4754,6 +4773,61 @@ mod tests {
         assert_eq!(s.length, 50);
         assert_eq!(s.art.pick(300).as_deref(), Some("https://img/d"));
         assert_eq!(s.art.pick(640).as_deref(), Some("https://img/l"));
+    }
+
+    #[test]
+    fn playlist_v2_identifies_discover_weekly_by_format() {
+        let mut v = json!({
+            "attributes": {
+                "name": "Découvertes de la semaine",
+                "format": "discover-weekly"
+            },
+            "ownerUsername": "spotify"
+        });
+        let page = parse_playlist_page(&v, "spotify:playlist:weekly");
+        assert_eq!(page.format, "discover-weekly");
+        assert!(page.is_discover_weekly());
+
+        v["attributes"]["name"] = json!("Discover Weekly");
+        v["attributes"]["format"] = json!("daily-mix");
+        assert!(!parse_playlist_page(&v, "spotify:playlist:other").is_discover_weekly());
+        v["attributes"].as_object_mut().unwrap().remove("format");
+        let page = parse_playlist_page(&v, "spotify:playlist:other");
+        assert!(page.format.is_empty());
+        assert!(!page.is_discover_weekly());
+    }
+
+    #[test]
+    fn graphql_identifies_discover_weekly_by_format() {
+        let mut v = json!({
+            "name": "Dein Mix der Woche",
+            "format": "discover-weekly",
+            "ownerV2": {"data": {"username": "spotify", "name": "Spotify"}}
+        });
+        let page = graphql_playlist_meta(&v, "spotify:playlist:weekly");
+        assert_eq!(page.format, "discover-weekly");
+        assert!(page.is_discover_weekly());
+
+        v["name"] = json!("Discover Weekly");
+        v["format"] = json!("daily-mix");
+        assert!(!graphql_playlist_meta(&v, "spotify:playlist:other").is_discover_weekly());
+        v.as_object_mut().unwrap().remove("format");
+        let page = graphql_playlist_meta(&v, "spotify:playlist:other");
+        assert!(page.format.is_empty());
+        assert!(!page.is_discover_weekly());
+    }
+
+    #[test]
+    fn cached_playlist_without_format_still_loads() {
+        let page = PlaylistPage {
+            title: "Discover Weekly".into(),
+            ..Default::default()
+        };
+        let mut cached = serde_json::to_value(page).unwrap();
+        cached.as_object_mut().unwrap().remove("format");
+        let restored: PlaylistPage = serde_json::from_value(cached).unwrap();
+        assert!(restored.format.is_empty());
+        assert!(!restored.is_discover_weekly());
     }
 
     #[test]

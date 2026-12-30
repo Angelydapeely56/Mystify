@@ -1454,5 +1454,10 @@
  "queued": "कतार में",
  "skips": "स्किप",
  "{count} duplicate": "{count} डुप्लिकेट",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "इस प्लेलिस्ट में गाना छिपाएँ",
+ "Song hidden in this playlist on this computer": "इस कंप्यूटर पर इस प्लेलिस्ट में गाना छिपाया गया",
+ "Hidden songs restored": "छिपाए गए गाने पुनर्स्थापित किए गए",
+ "Hidden songs stay hidden in this playlist on this computer.": "इस कंप्यूटर पर इस प्लेलिस्ट में छिपाए गए गाने छिपे रहेंगे।",
+ "Restore hidden songs": "छिपाए गए गाने पुनर्स्थापित करें"
 }

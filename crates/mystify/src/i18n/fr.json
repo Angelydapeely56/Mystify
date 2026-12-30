@@ -1454,5 +1454,10 @@
  "queued": "en file",
  "skips": "passés",
  "{count} duplicate": "{count} doublon",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "Masquer le titre dans cette playlist",
+ "Song hidden in this playlist on this computer": "Titre masqué dans cette playlist sur cet ordinateur",
+ "Hidden songs restored": "Titres masqués restaurés",
+ "Hidden songs stay hidden in this playlist on this computer.": "Les titres masqués restent masqués dans cette playlist sur cet ordinateur.",
+ "Restore hidden songs": "Restaurer les titres masqués"
 }

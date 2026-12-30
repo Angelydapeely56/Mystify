@@ -1454,5 +1454,10 @@
  "queued": "sırada",
  "skips": "atlama",
  "{count} duplicate": "{count} kopya",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "Şarkıyı bu çalma listesinde gizle",
+ "Song hidden in this playlist on this computer": "Şarkı bu bilgisayarda bu çalma listesinde gizlendi",
+ "Hidden songs restored": "Gizlenen şarkılar geri yüklendi",
+ "Hidden songs stay hidden in this playlist on this computer.": "Gizlenen şarkılar bu bilgisayarda bu çalma listesinde gizli kalır.",
+ "Restore hidden songs": "Gizlenen şarkıları geri yükle"
 }

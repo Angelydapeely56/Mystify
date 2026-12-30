@@ -232,11 +232,13 @@ impl Desk {
     }
     pub fn playlist_order(&self, l: &PlaylistPage) -> Vec<usize> {
         let liked = l.uri == LIKED;
-        playlist_sort_order(&l.tracks, self.playlist_sort_for(&l.uri, liked))
+        let mut order = playlist_sort_order(&l.tracks, self.playlist_sort_for(&l.uri, liked));
+        self.visible_track_order(&l.uri, &l.tracks, &mut order);
+        order
     }
     pub fn playlist_tracks_ordered(&self, l: &PlaylistPage) -> Vec<Track> {
         let order = self.playlist_order(l);
-        if order.iter().enumerate().all(|(i, &j)| i == j) {
+        if order.len() == l.tracks.len() && order.iter().enumerate().all(|(i, &j)| i == j) {
             l.tracks.clone()
         } else {
             order
@@ -397,6 +399,7 @@ impl PreloadedDesk {
         };
         let player = Player::spawn_with(s.clone(), cache);
         extra.everyday.configure_player(&player, &account, extra.no_local_history);
+        extra.hidden_tracks.configure_player(&player, &account);
         let audio = player.snapshot();
         player.set_volume(prefs.volume);
         player.send(PlayerCommand::SkipDjSpeech(extra.skip_dj_speech));
@@ -1760,14 +1763,9 @@ impl Desk {
         if ts.is_empty() {
             return;
         }
-        let tracks: Vec<Track> = if self.extra.blocked_artists.is_empty() {
-            ts.to_vec()
-        } else {
-            ts.iter()
-                .filter(|t| !self.track_blocked(t))
-                .cloned()
-                .collect()
-        };
+        let eligible = |t: &&Track| !self.track_blocked(t) && !self.hidden_track(uri, &t.uri);
+        let tracks: Vec<Track> = ts.iter().filter(eligible).cloned().collect();
+        let start = ts.iter().take(idx).filter(eligible).count().min(tracks.len().saturating_sub(1));
         self.dj.cancel();
         self.v.radio_seq = self.v.radio_seq.wrapping_add(1);
         self.v.remote_ab.clear();
@@ -1778,7 +1776,6 @@ impl Desk {
             return;
         }
         // By place, not by song: a list may have the same one twice.
-        let start = ts.iter().take(idx).filter(|t| !self.track_blocked(t)).count().min(tracks.len() - 1);
         self.player
             .play_context(label.into(), uri.into(), tracks, start)
     }
@@ -1942,9 +1939,12 @@ impl Desk {
                 .map(|(l, u, ts)| (l.to_string(), u.to_string(), ts.to_vec())),
         });
         if restore {
+            let hidden = self.hidden_track(r.uri(), &self.prefs.last_track_uri);
             if let Some((_, _, ts)) = data.as_ref() {
-                if let Some(idx) = ts.iter().position(|t| t.uri == self.prefs.last_track_uri) {
-                    let position_ms = self.prefs.last_position_ms.min(ts[idx].duration_ms);
+                let index = ts.iter().position(|t| t.uri == self.prefs.last_track_uri)
+                    .or_else(|| (hidden && !ts.is_empty()).then_some(0));
+                if let Some(idx) = index {
+                    let position_ms = if hidden { 0 } else { self.prefs.last_position_ms.min(ts[idx].duration_ms) };
                     let (label, uri, ts) = data.expect("checked above");
                     let here = if self.extra.no_local_history { Vec::new() } else { self.extra.played.clone() };
                     self.jobs.earlier(here.clone());
@@ -1960,7 +1960,7 @@ impl Desk {
                     return;
                 }
             }
-            if let Some(other) = Route::link(&self.prefs.last_track_uri).filter(|k| *k != r) {
+            if let Some(other) = Route::link(&self.prefs.last_track_uri).filter(|k| *k != r && !hidden) {
                 self.ensure(&other);
                 self.v.restore = Some(other)
             }

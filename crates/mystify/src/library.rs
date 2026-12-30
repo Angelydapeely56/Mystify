@@ -1499,6 +1499,7 @@ impl Desk {
 
     pub fn rows_with_order(&mut self, ui: &mut Ui, list: Rows, playback: Option<&[usize]>) {
         let (w, h) = (ui.available_width(), self.look.row);
+        let dismissible = self.can_dismiss_tracks(list.uri);
         let ts = list.tracks;
         let len = list.order.map_or(ts.len(), |o| o.len().min(ts.len()));
         // Artist likes share the backing collection, but only the matching songs inform the columns.
@@ -1542,7 +1543,7 @@ impl Desk {
             && self.list_query().is_none();
         let text_x = if list.art { 46. + h } else { 46. };
         let cols = compute_track_columns(
-            w,
+            w - if dismissible { 34. } else { 0. },
             text_x,
             mix,
             has_album,
@@ -1550,6 +1551,7 @@ impl Desk {
             has_plays,
             self.extra.track_columns,
         );
+        let cols = if dismissible { cols.with_dismiss_action() } else { cols };
         // Keep the header visible on playlists/albums/likes even when all optional columns are hidden,
         // so the user can always right-click or click the columns icon to bring them back.
         let names = if flat {
@@ -1804,7 +1806,8 @@ impl Desk {
                 }
             }
             let menu_open = matches!(&self.v.menu, Some(Menu::Song(song, _)) if song.uri == t.uri);
-            let inside = r.hovered || self.over(ui, b) || menu_open;
+            let inside = r.hovered || self.over(ui, b) || menu_open
+                || dismissible && ui.ctx.shows_focus(ui.make_id(id.with("dismiss")));
             let hover = self.extra.row_hover(ui.ctx, id, inside);
             let play_hover = if available { hover } else { 0. };
             let on = available && self.current(&t.uri);
@@ -1950,14 +1953,19 @@ impl Desk {
                 right(ui, mid(cols.time_x, cols.time_w), &time, 12.2, Weight::Regular, MUTED);
             }
             ui.opacity = row_opacity;
-            // Keep Unlike and options visible on hover so users can clean up unavailable tracks.
+            // Keep row actions visible on hover so users can clean up unavailable tracks.
             self.heart(ui, id.with("like"), sub(b, cols.heart_x, y - 17., 34., 34.), t, hover);
             let old = ui.opacity;
             ui.opacity *= hover;
+            let dismiss = dismissible && icon(ui, id.with("dismiss"), sub(b, cols.heart_x + 34., y - 17., 34., 34.), Icon::Close, tr("Hide song in this playlist"), false);
             let dots = icon(ui, id.with("dots"), sub(b, w - 38., y - 17., 34., 34.), Icon::Ellipsis, tr("Song options"), false);
             ui.opacity = old;
             if !available && r.hovered {
                 tooltip(ui.ctx, id.with("unavailable"), title, tr("Song unavailable"));
+            }
+            if dismiss {
+                self.dismiss_track(ui.ctx, list.uri, t);
+                continue;
             }
             if dots || r.secondary_clicked && !on_artist {
                 self.popup(ui.ctx, Menu::track(t.clone(), source))
@@ -2704,6 +2712,53 @@ mod tests {
         }
     }
     #[test]
+    fn dismissible_track_columns_leave_space_for_row_actions() {
+        let orders = [
+            TrackColumn::DEFAULT_ORDER,
+            [TrackColumn::Time, TrackColumn::Album, TrackColumn::Plays, TrackColumn::Added],
+            [TrackColumn::Added, TrackColumn::Plays, TrackColumn::Time, TrackColumn::Album],
+            [TrackColumn::Album, TrackColumn::Time, TrackColumn::Added, TrackColumn::Plays],
+        ];
+        for order in orders {
+            for hidden in 0..16 {
+                for custom in [false, true] {
+                    let prefs = TrackColumns {
+                        order, hide_album: hidden & 1 != 0, hide_added: hidden & 2 != 0,
+                        hide_plays: hidden & 4 != 0, hide_time: hidden & 8 != 0,
+                        ..if custom {
+                            TrackColumns { title_pct: 700, plays_w: 150, added_w: 220, time_w: 95, ..Default::default() }
+                        } else {
+                            TrackColumns::default()
+                        }
+                    };
+                    for text_x in [46., 98.] {
+                        for mix in [false, true] {
+                            for w in [360., 560., 760., 1200., 1600.] {
+                                let layout = compute_track_columns(w - 34., text_x, mix, true, true, true, prefs).with_dismiss_action();
+                                let mut spans = vec![
+                                    (text_x, text_x + layout.title_w),
+                                    (layout.heart_x, layout.heart_x + 34.),
+                                    (layout.heart_x + 34., layout.heart_x + 68.), // Dismiss beside Like.
+                                    (w - 38., w - 4.), // Options.
+                                ];
+                                if layout.tempo_w > 0. {
+                                    spans.push((layout.tempo_x, layout.tempo_x + layout.tempo_w));
+                                }
+                                spans.extend(layout.visible_slots().map(|(_, x, width)| (x, x + width)));
+                                spans.sort_by(|a, b| a.0.total_cmp(&b.0));
+                                for pair in spans.windows(2) {
+                                    assert!(pair[0].1 <= pair[1].0 + 0.01,
+                                        "dismiss action overlaps a column: w={w} text_x={text_x} mix={mix} custom={custom} hidden={hidden} order={order:?} spans={spans:?}");
+                                }
+                                assert!(spans.last().unwrap().1 <= w);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    #[test]
     fn track_columns_resize_dividers_adjust_widths_without_overlap() {
         let text_x = 98.;
         let w = 1200.;
@@ -2829,6 +2884,16 @@ impl TrackColumnLayout {
 
     pub fn visible_slots(&self) -> impl Iterator<Item = (TrackColumn, f32, f32)> + '_ {
         self.slots.iter().copied().flatten()
+    }
+
+    /// The caller reserves 34 points before computing columns. Keep dismissal beside Like,
+    /// then move a trailing Time column into that space so it stays beside the options.
+    fn with_dismiss_action(mut self) -> Self {
+        if let Some((TrackColumn::Time, x, _)) = self.slots.iter_mut().flatten().last() {
+            *x += 34.;
+            self.time_x = *x;
+        }
+        self
     }
 }
 

@@ -43,6 +43,7 @@ pub struct OfflinePlaylist {
     pub description: String,
     pub owner: String,
     pub owner_id: String,
+    pub format: String,
     pub art: ImageSet,
     pub color: Option<u32>,
     pub tracks: Vec<Track>,
@@ -60,6 +61,7 @@ impl From<&PlaylistPage> for OfflinePlaylist {
             description: p.description.clone(),
             owner: p.owner.clone(),
             owner_id: p.owner_id.clone(),
+            format: p.format.clone(),
             art: p.art.clone(),
             color: p.color,
             tracks: p.tracks.clone(),
@@ -79,6 +81,7 @@ impl OfflinePlaylist {
             description: self.description.clone(),
             owner: self.owner.clone(),
             owner_id: self.owner_id.clone(),
+            format: self.format.clone(),
             art: self.art.clone(),
             color: self.color,
             tracks: self.tracks.clone(),
@@ -294,12 +297,15 @@ impl OfflineManifest {
     }
 
     /// Whether the online `page` differs from its saved offline snapshot
-    /// (title, track list, or order).
+    /// (title, playlist kind, track list, or order).
     pub fn snapshot_differs(&self, page: &PlaylistPage) -> bool {
         let Some(saved) = self.get(&page.uri) else {
             return false;
         };
-        if saved.title != page.title || saved.tracks.len() != page.tracks.len() {
+        if saved.title != page.title
+            || saved.format != page.format
+            || saved.tracks.len() != page.tracks.len()
+        {
             return true;
         }
         saved
@@ -482,6 +488,24 @@ mod tests {
         assert_eq!(library.items[0].kind, LibraryKind::Playlist);
         assert!(library.items[0].pinned);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn offline_snapshot_preserves_playlist_format_and_upgrades_old_snapshots() {
+        let mut p = page("spotify:playlist:weekly", "Dein Mix der Woche", vec![track("a", "A")]);
+        p.format = "discover-weekly".into();
+        let mut saved = serde_json::to_value(OfflinePlaylist::from(&p)).unwrap();
+        let loaded: OfflinePlaylist = serde_json::from_value(saved.clone()).unwrap();
+        assert!(loaded.to_page().is_discover_weekly());
+
+        saved.as_object_mut().unwrap().remove("format");
+        let older: OfflinePlaylist = serde_json::from_value(saved).unwrap();
+        assert!(older.format.is_empty());
+        let mut manifest = OfflineManifest::default();
+        manifest.insert(older);
+        assert!(manifest.snapshot_differs(&p));
+        manifest.insert(loaded);
+        assert!(!manifest.snapshot_differs(&p));
     }
 
     #[test]

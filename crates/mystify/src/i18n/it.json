@@ -1454,5 +1454,10 @@
  "queued": "in coda",
  "skips": "saltati",
  "{count} duplicate": "{count} duplicato",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "Nascondi il brano in questa playlist",
+ "Song hidden in this playlist on this computer": "Brano nascosto in questa playlist su questo computer",
+ "Hidden songs restored": "Brani nascosti ripristinati",
+ "Hidden songs stay hidden in this playlist on this computer.": "I brani nascosti rimangono nascosti in questa playlist su questo computer.",
+ "Restore hidden songs": "Ripristina i brani nascosti"
 }

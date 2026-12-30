@@ -1454,5 +1454,10 @@
  "queued": "diantrekan",
  "skips": "dilewati",
  "{count} duplicate": "{count} duplikat",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "Sembunyikan lagu di playlist ini",
+ "Song hidden in this playlist on this computer": "Lagu disembunyikan di playlist ini pada komputer ini",
+ "Hidden songs restored": "Lagu tersembunyi dipulihkan",
+ "Hidden songs stay hidden in this playlist on this computer.": "Lagu yang disembunyikan tetap tersembunyi di playlist ini pada komputer ini.",
+ "Restore hidden songs": "Pulihkan lagu tersembunyi"
 }

@@ -1454,5 +1454,10 @@
  "queued": "已入队",
  "skips": "次跳过",
  "{count} duplicate": "{count} 首重复",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "在此歌单中隐藏歌曲",
+ "Song hidden in this playlist on this computer": "已在此电脑的此歌单中隐藏歌曲",
+ "Hidden songs restored": "已恢复隐藏的歌曲",
+ "Hidden songs stay hidden in this playlist on this computer.": "隐藏的歌曲会在此电脑的此歌单中保持隐藏。",
+ "Restore hidden songs": "恢复隐藏的歌曲"
 }

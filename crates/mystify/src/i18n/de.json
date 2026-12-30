@@ -1454,5 +1454,10 @@
  "queued": "eingereiht",
  "skips": "übersprungen",
  "{count} duplicate": "{count} Duplikat",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+ "Hide song in this playlist": "Titel in dieser Playlist ausblenden",
+ "Song hidden in this playlist on this computer": "Titel in dieser Playlist auf diesem Computer ausgeblendet",
+ "Hidden songs restored": "Ausgeblendete Titel wiederhergestellt",
+ "Hidden songs stay hidden in this playlist on this computer.": "Ausgeblendete Titel bleiben auf diesem Computer in dieser Playlist ausgeblendet.",
+ "Restore hidden songs": "Ausgeblendete Titel wiederherstellen"
 }
