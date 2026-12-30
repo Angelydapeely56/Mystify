@@ -725,11 +725,26 @@ pub fn add_fonts(ctx: &mut Context) {
             ctx.text.add_font_deferred(font.to_vec());
         }
     }
+    let arabic_now = i18n::current() == i18n::Language::Arabic;
+    for font in [
+        include_bytes!("../../../assets/fonts/IBMPlexSansArabic-Regular.ttf").as_slice(),
+        include_bytes!("../../../assets/fonts/IBMPlexSansArabic-Bold.ttf").as_slice(),
+    ] {
+        if arabic_now {
+            ctx.text.add_font(font.to_vec());
+        } else {
+            ctx.text.add_font_deferred(font.to_vec());
+        }
+    }
     ctx.text.set_locale(i18n::current().code());
     ctx.text.sans = themes::FONT.into();
     ctx.text.title = themes::TITLE_FONT.into();
     ctx.text.sans_companion = themes::CYRILLIC_FONT.into();
     ctx.text.title_companion = themes::CYRILLIC_TITLE_FONT.into();
+    if arabic_now {
+        ctx.text.sans_companion = "IBM Plex Sans Arabic".into();
+        ctx.text.title_companion = "IBM Plex Sans Arabic".into();
+    }
 }
 
 impl App for Mystify {
