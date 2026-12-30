@@ -442,11 +442,23 @@ pub fn decode_canvas_sized(bytes: Vec<u8>, width: u32, height: u32) -> Option<Ve
             }
             let buf = s.ConvertToContiguousBuffer().ok()?;
             let plane = buf.cast::<IMF2DBuffer>().ok();
-            let len = match &plane {
-                Some(p) => p.GetContiguousLength().ok()?,
-                None => buf.GetCurrentLength().ok()?,
-            } as usize;
-            let (pitch, rows) = layout(w, h, len)?;
+            let (pitch, rows, len) = if let Some(ref p) = plane {
+                let len = p.GetContiguousLength().ok()? as usize;
+                let mut scanline0 = std::ptr::null_mut();
+                let mut stride = 0i32;
+                if p.GetScanline0AndPitch(&mut scanline0, &mut stride).is_ok() && stride != 0 {
+                    let pitch = stride.unsigned_abs() as usize;
+                    let rows = (len * 2 / (pitch * 3)).max(h);
+                    (pitch, rows, len)
+                } else {
+                    let (pitch, rows) = layout(w, h, len)?;
+                    (pitch, rows, len)
+                }
+            } else {
+                let len = buf.GetCurrentLength().ok()? as usize;
+                let (pitch, rows) = layout(w, h, len)?;
+                (pitch, rows, len)
+            };
             tmp.resize(len, 0);
             if let Some(plane) = plane {
                 plane.ContiguousCopyTo(&mut tmp).ok()?;
