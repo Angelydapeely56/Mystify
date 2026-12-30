@@ -1454,5 +1454,10 @@
  "queued": "w kolejce",
  "skips": "pominięć",
  "{count} duplicate": "{count} duplikat",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+  "Background motion": "Ruch t\u0142a",
+  "Classic": "Klasyczny",
+  "Fluid": "P\u0142ynny",
+  "Subtle low-FPS drift and gentle color glow.": "Subtelny ruch w niskim klatka\u017cu i delikatna po\u015bwiata kolor\u00f3w.",
+  "Smooth 30 FPS fluid color orbs inspired by animated album art.": "P\u0142ynne kule kolor\u00f3w w 30 FPS inspirowane animowanymi ok\u0142adkami."
 }

@@ -1454,5 +1454,10 @@
  "queued": "कतार में",
  "skips": "स्किप",
  "{count} duplicate": "{count} डुप्लिकेट",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+  "Background motion": "\u092a\u0943\u0937\u094d\u0920\u092d\u0942\u092e\u093f \u0917\u0924\u093f",
+  "Classic": "\u0915\u094d\u0932\u093e\u0938\u093f\u0915",
+  "Fluid": "\u092b\u093c\u094d\u0932\u0942\u0907\u0921",
+  "Subtle low-FPS drift and gentle color glow.": "\u0915\u092e FPS \u092a\u0930 \u0927\u0940\u092e\u0940 \u0917\u0924\u093f \u0914\u0930 \u0939\u0932\u094d\u0915\u0940 \u0930\u0902\u0917\u0940\u0928 \u091a\u092e\u0915\u0964",
+  "Smooth 30 FPS fluid color orbs inspired by animated album art.": "\u090f\u0928\u093f\u092e\u0947\u091f\u0947\u0921 \u090f\u0932\u094d\u092c\u092e \u0906\u0930\u094d\u091f \u0938\u0947 \u092a\u094d\u0930\u0947\u0930\u093f\u0924 \u0938\u094d\u092e\u0942\u0925 30 FPS \u0930\u0902\u0917\u0940\u0928 \u0924\u0930\u0902\u0917\u0947\u0902\u0964"
 }

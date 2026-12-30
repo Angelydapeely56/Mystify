@@ -783,6 +783,19 @@ impl VolumeLevel {
     }
 }
 
+/// How the blurred album background animates while a song plays.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum BackgroundMotionStyle {
+    #[default]
+    Classic,
+    Fluid,
+}
+
+impl BackgroundMotionStyle {
+    pub const ALL: [(Self, &str); 2] = [(Self::Classic, "Classic"), (Self::Fluid, "Fluid")];
+}
+
+
 /// Optional columns in playlist and album track lists (Title is always first).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum TrackColumn {
@@ -1196,6 +1209,9 @@ pub struct Extras {
     /// Folder track downloads are saved to. `None` means the system Downloads folder.
     #[serde(default)]
     pub download_dir: Option<String>,
+    /// Animation style used when `moving_background` is enabled.
+    #[serde(default)]
+    pub moving_background_style: BackgroundMotionStyle,
 }
 fn normal_size() -> usize {
     1

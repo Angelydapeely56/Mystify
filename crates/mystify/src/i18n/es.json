@@ -1454,5 +1454,10 @@
  "queued": "en cola",
  "skips": "saltos",
  "{count} duplicate": "{count} duplicada",
- "{song} · {playlist}": "{song} · {playlist}"
+ "{song} · {playlist}": "{song} · {playlist}",
+  "Background motion": "Movimiento del fondo",
+  "Classic": "Cl\u00e1sico",
+  "Fluid": "Fluido",
+  "Subtle low-FPS drift and gentle color glow.": "Desplazamiento sutil a bajos FPS y brillo de color suave.",
+  "Smooth 30 FPS fluid color orbs inspired by animated album art.": "Orbes de color fluidos a 30 FPS inspirados en portadas animadas."
 }
