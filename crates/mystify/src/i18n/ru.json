@@ -1491,5 +1491,18 @@
   "Morning": "Утро",
   "Afternoon": "День",
   "Evening": "Вечер",
-  "Night": "Ночь"
+  "Night": "Ночь",
+  "File": "Файл",
+  "Edit": "Правка",
+  "View": "Вид",
+  "Help": "Справка",
+  "Volume up": "Громче",
+  "Volume down": "Тише",
+  "Copy": "Копировать",
+  "Paste": "Вставить",
+  "Select all": "Выбрать всё",
+  "Jump to current song": "Перейти к текущему треку",
+  "Seek forward": "Перемотать вперёд",
+  "Seek backward": "Перемотать назад",
+  "Cut text": "Вырезать"
 }

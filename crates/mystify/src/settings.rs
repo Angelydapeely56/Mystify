@@ -394,6 +394,8 @@ impl Desk {
                         this.v.lang_at = ui.ctx.time.max(0.001);
                         this.save();
                         crate::tray::refresh_language();
+                        #[cfg(target_os = "macos")]
+                        crate::menubar::init();
                         this.v.last_tray = None;
                         // Spotify's own titles are in the old language.
                         this.pages.retain(|r, _| matches!(r, Route::Profile | Route::Library(_)));

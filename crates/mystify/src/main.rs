@@ -52,6 +52,8 @@ mod jam;
 mod library;
 mod local_fixer;
 mod local_foryou;
+#[cfg(target_os = "macos")]
+mod menubar;
 mod menus;
 mod native;
 mod offline;
@@ -259,6 +261,33 @@ impl Mystify {
             ctx.hide_window();
             tray::set_visible(false);
         }
+    }
+    /// Runs what was chosen in the menu bar. Between frames that is only playback.
+    #[cfg(target_os = "macos")]
+    fn pump_menu(&mut self, ctx: &mut Context, frame: bool) {
+        for command in menubar::take(frame) {
+            if self.mini.active() && menubar::leaves_mini(command) {
+                if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
+                if let Some(d) = self.desk.as_mut() {
+                    d.v.mini_artwork.clear(ctx);
+                    d.v.mini_lyrics.clear();
+                }
+                ctx.set_focus(None);
+                ctx.request_repaint();
+                if command == menubar::Command::MiniPlayer {
+                    continue;
+                }
+            }
+            menubar::run(self.desk.as_mut(), ctx, command);
+        }
+        if menubar::waiting() {
+            // Pages and dialogs need the window.
+            if self.window.as_ref().is_some_and(|w| w.is_visible() == Some(false) || w.is_minimized() == Some(true)) {
+                ctx.show_window();
+            }
+            ctx.request_repaint();
+        }
+        menubar::sync(self.desk.as_ref());
     }
     /// Tracks the normal logical window size and maximized state (ignoring mini-player,
     /// fullscreen, and minimized states) so closing and reopening restores the listener's resize.
@@ -787,6 +816,8 @@ impl App for Mystify {
     fn host_window(&mut self, w: Arc<Window>) {
         chrome::native_frame(&w, true);
         tray::init(w.clone());
+        #[cfg(target_os = "macos")]
+        menubar::init();
         tray::set_visible(true);
         let monitors = Self::sorted_monitors(&w);
         self.monitors = Self::monitor_entries(&monitors);
@@ -817,6 +848,8 @@ impl App for Mystify {
     }
     fn woken(&mut self, ctx: &mut Context) {
         self.pump_tray(ctx);
+        #[cfg(target_os = "macos")]
+        self.pump_menu(ctx, false);
         // A covered window gets no frames, and the next song still needs its transition.
         if let Some(d) = self.desk.as_mut() {
             d.local = d.player.snapshot();
@@ -879,6 +912,8 @@ impl App for Mystify {
         if let Some(d) = self.desk.as_mut() {
             d.pump_hotkeys(ctx);
         }
+        #[cfg(target_os = "macos")]
+        self.pump_menu(ctx, true);
         self.css
             .set_enabled(self.desk.as_ref().is_some_and(|d| d.extra.custom_css));
         self.css.poll();
