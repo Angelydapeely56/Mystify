@@ -812,13 +812,18 @@ impl Desk {
         if video {
             let use_anim_rect = !self.extra.canvas && self.extra.animated_cover;
             let clip = if use_anim_rect {
+                // Keep 1:1 aspect ratio (letterboxed inside `a` when `a` isn't square).
                 let side = a.width().min(a.height());
                 Rect::from_center_size(a.center(), vec2(side, side))
             } else {
-                Rect::from_center_size(
-                    a.center(),
-                    vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()),
-                )
+                // Fit Canvas aspect ratio inside `a` without stretching.
+                let aspect = worker::VW as f32 / worker::VH as f32;
+                let (w, h) = if a.width() / a.height().max(1.) > aspect {
+                    (a.height() * aspect, a.height())
+                } else {
+                    (a.width(), a.width() / aspect.max(0.01))
+                };
+                Rect::from_center_size(a.center(), vec2(w, h))
             };
             ui.painter().shadow(clip, 30., 25., Color::black(0.48));
             self.movie.draw(ui, clip, self.audio.is_playing())
