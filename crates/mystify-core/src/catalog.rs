@@ -2692,10 +2692,10 @@ fn parse_imported_local_episode(it: &Value, data: &Value) -> Option<Track> {
         .and_then(|s| s.as_str())
         .unwrap_or("")
         .to_string();
-    let artist_name = if !publisher.is_empty() {
-        publisher
-    } else {
+    let artist_name = if !local_artist.is_empty() {
         local_artist
+    } else {
+        publisher
     };
     let artist_names = if artist_name.is_empty() {
         String::new()

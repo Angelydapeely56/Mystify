@@ -89,7 +89,7 @@ impl<'a> Head<'a> {
                     h.owner = &l.owner;
                     h.owner_id = &l.owner_id
                 }
-                let mut facts = Vec::with_capacity(3);
+                let mut facts = Vec::with_capacity(4);
                 if !h.liked && l.followers > 0 {
                     facts.push(count(l.followers, "{count} save", "{count} saves"));
                 }
@@ -416,7 +416,19 @@ impl Desk {
             let full = if liked_list { self.narrowed_likes(&l.tracks, full) } else { full };
             order = Some(if self.extra.search_plays_all { full } else { self.list_matches(ui.ctx, &l.tracks, &full) });
         }
-        let Some(h) = Head::of(p) else { return };
+        let Some(mut h) = Head::of(p) else { return };
+        if let Page::List(l) = p {
+            if l.uri.starts_with("spotify:playlist:37i9dQZE")
+                && l.title.eq_ignore_ascii_case("Local Files")
+            {
+                h.owner = "";
+                h.owner_id = "";
+                h.facts.insert(0, format!("{} · Spotify", tr("Imported")));
+                if let Some(q) = &self.v.import_quota {
+                    h.facts.push(crate::session::format_import_quota(q));
+                }
+            }
+        }
         ui.spacing = 0.;
         self.head(ui, &h, order.as_deref().map(Vec::as_slice));
         ui.space(12.);
@@ -465,6 +477,25 @@ impl Desk {
             }
             Page::Track(t) => self.song(ui, t, h.rows),
             Page::List(l) => {
+                if l.uri.starts_with("spotify:playlist:37i9dQZE")
+                    && l.title.eq_ignore_ascii_case("Local Files")
+                {
+                    let q = self.list_query().map(str::to_lowercase).unwrap_or_default();
+                    if self.v.playlist_find_open && !self.v.rendering_old {
+                        let total = l.tracks.len();
+                        let matched = if q.is_empty() {
+                            total
+                        } else {
+                            l.tracks
+                                .iter()
+                                .filter(|t| track_matches_filter(t, &q))
+                                .count()
+                        };
+                        self.v.playlist_find_matches = Some((matched, total));
+                    }
+                    self.render_music_collection(ui, &l.title, &l.uri, &l.tracks, Some(l), &q, true);
+                    return;
+                }
                 let picked = self.playlist_sort_control(ui, &l.uri, liked_list);
                 let mut full = self.cached_list_order(&l.tracks, picked, &l.uri);
                 self.mix_tools(ui, l, own);
@@ -1460,7 +1491,7 @@ impl Desk {
                     if h > 0.5 {
                         ui.painter().icon(b.center(), 14., Icon::Close, acc);
                     } else {
-                        spinner(ui, b.center(), 1.0);
+                        sized_spinner(ui, b.center(), 1.0, 8.5);
                     }
                 } else if downloaded && !needs_retry {
                     // Distinct downloaded state: solid filled accent circle with contrasting arrow.
@@ -1503,6 +1534,49 @@ impl Desk {
                 }
                 x += if flat { step } else { 44. };
             }
+            if !self.v.offline
+                && uri.starts_with("spotify:playlist:37i9dQZE")
+                && name.eq_ignore_ascii_case("Local Files")
+            {
+                let importing = self.v.importing_local;
+                let tip: std::borrow::Cow<'_, str> = if importing && !self.v.import_status.is_empty() {
+                    std::borrow::Cow::Borrowed(&self.v.import_status)
+                } else if importing {
+                    std::borrow::Cow::Borrowed(tr("Importing…"))
+                } else {
+                    std::borrow::Cow::Borrowed(tr("Import"))
+                };
+                let btn_rect = mid(x - 4., side, side);
+                let (r, h) = hit(ui, "playlist-import-local", btn_rect, &tip);
+                if r.hovered {
+                    tooltip(ui.ctx, r.id, r.rect, &tip);
+                }
+                let d = press(ui, &r);
+                let b = btn_rect.shrink(d * 2.);
+                let acc = accent_color();
+                let ring = Rect::from_center_size(b.center(), Vec2::splat(28.));
+                let mut p = ui.painter();
+                if importing {
+                    p.fill(ring, Corner::Capsule, acc.fade(0.16));
+                    p.stroke(ring, Corner::Capsule, 1.8, acc.fade(0.55));
+                    drop(p);
+                    sized_spinner(ui, b.center(), 1.0, 8.5);
+                } else {
+                    if h > 0.01 {
+                        p.fill(ring, Corner::Capsule, tone(0.08 * h));
+                    }
+                    p.icon(
+                        b.center(),
+                        if flat { 22. } else { 19. },
+                        Icon::Upload,
+                        muted_color().lerp(text_color(), h),
+                    );
+                }
+                if r.clicked() && !importing {
+                    self.open_import_modal(ui.ctx, Vec::new());
+                }
+                x += if flat { step } else { 44. };
+            }
             ui.enabled = enabled;
         }
         if let Some(kind) = h.saves {
@@ -1534,6 +1608,22 @@ impl Desk {
         }
         if icon(ui, "more", mid(x, side, side), Icon::Ellipsis, tr("More options"), false) {
             self.popup(ui.ctx, Menu::Details(uri.into(), name.into(), h.own))
+        }
+        if self.v.importing_local
+            && !self.v.import_status.is_empty()
+            && uri.starts_with("spotify:playlist:37i9dQZE")
+            && name.eq_ignore_ascii_case("Local Files")
+        {
+            x += step;
+            let avail = (a.width() - x).max(0.);
+            if avail > 80. {
+                let l = clamp(ui, &self.v.import_status, 13., Weight::Medium, avail, 1);
+                ui.painter().text(
+                    vec2(a.min.x + x, a.center().y - l.size.y * 0.5),
+                    &l,
+                    muted_color(),
+                );
+            }
         }
     }
     /// Running text cut to a few lines, with a way to read the rest.

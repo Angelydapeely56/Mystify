@@ -1023,6 +1023,10 @@ pub struct Extras {
     /// Layout chosen in the Extensions tab (Grid or List).
     #[serde(default)]
     pub extensions_view: ExtensionsView,
+    /// Spotify's cloud-imported "Local Files" playlist (`spotify:playlist:37i9dQZE...`),
+    /// surfaced in the Library sidebar because `libraryV3` omits it.
+    #[serde(default)]
+    pub cloud_local_playlist: Option<LibraryItem>,
     pub last_volume: Option<f32>,
     pub history: Vec<String>,
     /// Songs played here, the latest first.
@@ -1556,6 +1560,10 @@ pub struct View {
     pub local_filter: String,
     pub local_tab: LocalMusicTab,
     pub local_focus: LocalMusicFocus,
+    pub cloud_local_tab: LocalMusicTab,
+    pub cloud_local_focus: LocalMusicFocus,
+    /// Cached album/artist groupings for on-disk `Local files` (0) and cloud `Local Files` (1).
+    pub collection_index: [Option<library::LocalCollectionIndex>; 2],
     pub local_folders_open: bool,
     pub jam: JamUiState,
     pub pane: Pane,
@@ -1597,6 +1605,10 @@ pub struct View {
     pub cache_at: f64,
     pub scanning: bool,
     pub rescan: bool,
+    pub importing_local: bool,
+    pub import_status: String,
+    pub import_quota: Option<mystify_core::cloud_import::ImportQuota>,
+    pub import_quota_loading: bool,
     pub error_serial: u64,
     pub empty_next_serial: u64,
     pub finished: u64,
