@@ -2878,11 +2878,15 @@ async fn enlarge_artwork() {
 
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs MYSTIFY_FIXTURE and a GPU"]
-async fn theme_editor_and_updates() {
+async fn theme_editor() {
     for (skin, tag, size) in [(Skin::Glass, "glass", NORMAL), (Skin::Spotify, "flat", SMALL)] {
         let mut w = Walk::new(size).await;
-        w.desk().extra.skin = Some(skin);
-        w.desk().look = Look::of(skin);
+        w.app.0.set_skin(&mut w.host.ctx, skin);
+        // Glass only shows the editor for a previously selected custom theme.
+        if skin == Skin::Glass {
+            w.app.0.set_theme(&mut w.host.ctx, "custom");
+        }
+        w.desk().v.settings_tab = settings::SettingsTab::Appearance;
         w.go(Route::Settings).await;
         w.scroll_to("Dracula", 170.).await;
         w.save(&format!("themes-{tag}"));
@@ -2918,13 +2922,24 @@ async fn theme_editor_and_updates() {
         w.click("Reset colors");
         w.wait().await;
         assert_eq!(original, w.desk().extra.custom_colors);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs MYSTIFY_FIXTURE and a GPU"]
+async fn updates_from_settings_and_sidebar() {
+    for (skin, tag) in [(Skin::Glass, "glass"), (Skin::Spotify, "flat")] {
+        let mut w = Walk::new(NORMAL).await;
+        w.app.0.set_skin(&mut w.host.ctx, skin);
+        w.desk().v.settings_tab = settings::SettingsTab::System;
+        w.go(Route::Settings).await;
         w.scroll_to("Check for updates", 290.).await;
-        w.desk().updater.simulated_update = Some(false);
+        w.desk().updater.simulate_update(None);
         w.click("Check for updates");
         w.wait().await;
         assert_eq!(w.desk().updater.summary(), "No new updates");
         w.save(&format!("updates-{tag}"));
-        w.desk().updater.simulated_update = Some(true);
+        w.desk().updater.simulate_update(Some("99.0.0"));
         w.click("Check for updates");
         w.wait().await;
         assert!(w.find("Update Now").is_some());
@@ -2932,6 +2947,16 @@ async fn theme_editor_and_updates() {
         w.click("Not Now");
         w.wait().await;
         assert!(!w.desk().updater.visible());
+
+        w.desk().updater.simulate_update(Some("99.0.1"));
+        w.click("Update to 99.0.0");
+        w.wait().await;
+        assert!(w.find("Update Now").is_some());
+        assert_eq!(w.desk().updater.summary(), "Update available: Mystify 99.0.1");
+        w.save(&format!("refreshed-offer-{tag}"));
+        w.click("Not Now");
+        w.wait().await;
+        assert!(w.find("Update to 99.0.1").is_some());
     }
 }
 

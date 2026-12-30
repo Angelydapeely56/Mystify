@@ -837,7 +837,8 @@ impl Desk {
             self.save();
             ui.ctx.request_repaint();
         } else if r.clicked() {
-            self.updater.open_offer(ui.ctx.time);
+            self.updater.check_now();
+            ui.ctx.toast(Some(Icon::Download), tr("Checking for updates…"));
             ui.ctx.request_repaint();
         }
         58.
