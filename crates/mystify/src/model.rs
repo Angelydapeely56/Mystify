@@ -1114,12 +1114,14 @@ pub enum CoverShape {
     #[default]
     Rounded,
     Circle,
+    Square,
 }
 
 impl CoverShape {
-    pub const ALL: [(Self, &'static str); 2] = [
+    pub const ALL: [(Self, &'static str); 3] = [
         (Self::Circle, "Circle"),
         (Self::Rounded, "Rounded"),
+        (Self::Square, "Square"),
     ];
 }
 
@@ -1217,7 +1219,7 @@ pub struct Extras {
     /// Color palette of the Full-Screen audio visualizer.
     #[serde(default)]
     pub visualizer_color: VisualizerColor,
-    /// Cover shape in the bottom playback bar (Rounded or Circle).
+    /// Cover shape in the bottom playback bar (Rounded, Circle, or Square).
     #[serde(default)]
     pub cover_shape: CoverShape,
     /// Legacy zoom in tens of percentage points relative to 100%.

@@ -847,7 +847,8 @@ impl Desk {
         // The cover fills the left end of the bar, cut to its shape. Round ones and records keep their
         // own shape, and a narrow bar has no room.
         let round = self.extra.cover_shape == CoverShape::Circle;
-        let filled = !round && css::active().parts.get(css::Part::PlayerCover) != 1 && (!small || w >= WIDE_COVER);
+        let square = self.extra.cover_shape == CoverShape::Square;
+        let filled = !round && !square && css::active().parts.get(css::Part::PlayerCover) != 1 && (!small || w >= WIDE_COVER);
         let (clip, mask) = (ui.clip, ui.mask);
         let art = if filled {
             // The rim of the glass stays free.
@@ -873,7 +874,7 @@ impl Desk {
         let cover_corner = if round {
             Corner::Capsule
         } else {
-            Corner::from(if filled { 0. } else { 8. })
+            Corner::from(if filled { 0. } else { cover_radius(art.width()) })
         };
         ui.painter().fill(art, cover_corner, Color::black(0.5 * h));
         ui.painter().icon(art.center(), 20., Icon::ArrowsOut, WHITE.fade(h));
