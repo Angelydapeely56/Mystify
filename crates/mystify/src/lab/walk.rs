@@ -3197,3 +3197,29 @@ fn now_playing_regression_neutral_glass() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "requires a GPU and isolated MYSTIFY_FIXTURE and app-data directories"]
+async fn folded_library_edge() {
+    let base = PathBuf::from(std::env::var_os("MYSTIFY_FIXTURE").expect("fixture directory"));
+    assert!(base.is_absolute() && user_data::data_dir().starts_with(&base));
+    for skin in [Skin::Glass, Skin::Spotify] {
+        let mut w = Walk::new(NORMAL).await;
+        w.desk().extra.skin = Some(skin);
+        w.desk().look = Look::of(skin);
+        w.desk().extra.auto_hide_sidebar = false;
+        w.go(Route::Settings).await;
+        w.desk().fold_library(true);
+        w.wait().await;
+        assert!(w.desk().v.rail);
+        assert!(w.node_anywhere("Open library").is_none());
+        assert!(w.find("Library width").is_some());
+        w.pull(160.).await;
+        assert!(!w.desk().v.rail, "{skin:?} drag");
+        w.pull(-1200.).await;
+        assert!(w.desk().v.rail);
+        w.click("Library width");
+        w.wait().await;
+        assert!(!w.desk().v.rail, "{skin:?} click");
+    }
+}
