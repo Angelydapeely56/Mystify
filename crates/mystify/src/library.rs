@@ -1562,7 +1562,18 @@ impl Desk {
         out
     }
 
-    fn clear_track_selection(&mut self) {
+    /// The rows of `l` that are selected, where they can be removed.
+    pub fn selected_rows(&self, l: &PlaylistPage) -> Vec<String> {
+        // Imported files are deleted, not removed.
+        let imported = l.uri.starts_with("spotify:playlist:37i9dQZE") && l.title.eq_ignore_ascii_case("Local Files");
+        if imported || self.v.selected_tracks.is_empty() || self.v.selection_uri != canonical_uri(&l.uri) {
+            return Vec::new();
+        }
+        let rows = l.tracks.iter().zip(&l.uids);
+        rows.filter(|(t, id)| !id.is_empty() && self.v.selected_tracks.contains(&t.uri)).map(|(_, id)| id.clone()).collect()
+    }
+
+    pub fn clear_track_selection(&mut self) {
         self.v.selecting = false;
         self.v.selected_tracks.clear();
         self.v.selection_uri.clear();
@@ -1785,7 +1796,8 @@ impl Desk {
         } else {
             tf("{count} selected", &[("count", &count.to_string())])
         };
-        let room = (a.width() - 340.).max(90.);
+        let rows = list.own.map(|l| self.selected_rows(l)).unwrap_or_default();
+        let room = (a.width() - if list.own.is_some() { 376. } else { 340. }).max(90.);
         let l = clamp(ui, &label, 13.5, Weight::Semibold, room, 1);
         ui.painter().text(vec2(a.left() + 14., a.center().y - l.size.y * 0.5), &l, WHITE);
         let can = !tracks.is_empty();
@@ -1820,7 +1832,16 @@ impl Desk {
         let like_rect = rect(x - 32., a.top() + 6., 32., 32.);
         ui.enabled = old && can;
         let like_all = icon(ui, "select-like", like_rect, Icon::Heart, tr("Save to Liked Songs"), false);
-        x -= 40.;
+        x -= 36.;
+
+        let mut remove = false;
+        if list.own.is_some() {
+            let r = rect(x - 32., a.top() + 6., 32., 32.);
+            ui.enabled = old && !rows.is_empty();
+            remove = icon(ui, "select-remove", r, Icon::Trash, tr("Remove from playlist"), false);
+            x -= 36.;
+        }
+        x -= 4.;
 
         let add_label = tr("Add to playlist");
         let add_w = (ui.ctx.measure(add_label, 13., Weight::Semibold).x + 40.).max(118.);
@@ -1887,6 +1908,9 @@ impl Desk {
             ui.ctx.close_popups();
             self.clear_track_selection();
             ui.ctx.request_repaint();
+        } else if remove {
+            ui.ctx.close_popups();
+            self.change(ui.ctx, changes::Change::RemoveMany(list.uri.into(), rows));
         } else if can && like_all {
             ui.ctx.close_popups();
             let liked_item = LibraryItem {
@@ -1929,6 +1953,13 @@ impl Desk {
         let playback_order = sorted.as_ref().map(|full| sorted_subset(full, playback));
         let list = Rows { order: display_order.as_deref().or(list.order), ..list };
         let playback = playback_order.as_deref().or(playback);
+        if let Some(l) = list.own.filter(|_| !self.v.editing && self.v.menu.is_none()) {
+            let rows = self.selected_rows(l);
+            // The key above Return on a Mac.
+            if !rows.is_empty() && (ui.ctx.input.take_key(Key::Delete) || cfg!(target_os = "macos") && ui.ctx.input.take_key(Key::Backspace)) {
+                self.change(ui.ctx, changes::Change::RemoveMany(list.uri.into(), rows));
+            }
+        }
         let (w, h) = (ui.available_width(), self.look.row);
         let dismissible = self.can_dismiss_tracks(list.uri);
         let ts = list.tracks;

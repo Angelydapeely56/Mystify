@@ -1320,6 +1320,9 @@ pub struct Extras {
     /// Japanese, Korean and Chinese in Latin letters below the words.
     #[serde(default)]
     pub lyric_latin: bool,
+    /// No search, copy, timing and script buttons below the lyrics.
+    #[serde(default)]
+    pub hide_lyric_buttons: bool,
     /// From before there were modes. [`Desk::new`] turns it into one.
     #[serde(skip_serializing)]
     pub no_sweep: bool,
