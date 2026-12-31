@@ -519,8 +519,19 @@ impl Mystify {
         self.task = Some(task);
     }
     async fn pair(tx: &mpsc::Sender<Auth>) -> Auth {
-        let Ok(d) = login::start_device_login(login::DEFAULT_SCOPES).await else {
-            return Auth::Start(tr("Couldn’t request a code. Try again."));
+        let d = match login::start_device_login(login::DEFAULT_SCOPES).await {
+            Ok(d) => d,
+            Err(err) => {
+                let kind = match &err {
+                    mystify_core::SpotifyError::Status { status, .. } => format!("http_{status}"),
+                    mystify_core::SpotifyError::Http(e) if e.is_timeout() => "timeout".into(),
+                    mystify_core::SpotifyError::Http(e) if e.is_connect() => "connect".into(),
+                    mystify_core::SpotifyError::Http(_) => "http_error".into(),
+                    _ => "other".into(),
+                };
+                crash::record_error("auth", format!("device_code_failed kind={kind}"));
+                return Auth::Start(tr("Couldn’t request a code. Try again."));
+            }
         };
         let end = Instant::now() + Duration::from_secs(d.expires_in.min(3600));
         let _ = tx.send(Auth::Waiting {

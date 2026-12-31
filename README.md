@@ -122,6 +122,7 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ## What's New in 0.10.3
 
+- **Sign-in TLS root fix (#199):** Bundled `webpki-roots` alongside OS native certificates so Spotify sign-in works reliably on Windows PCs without cached newer root CAs (like `Certainly Root R1`).
 - **Bulk remove, own profile, `spotify:` links & cleaner lyrics (#192, PR #196 & #197 by @zFra65):** Remove multiple selected songs at once via the multi-select bar, `Delete`, or right-click (with 30 s `Ctrl+Z` undo); click your account card in Settings to open your own profile; toggle **Open Spotify links in Mystify** under General on Windows; and optionally hide the bottom Lyrics toolbar buttons.
 - **WebP playlist covers (#198):** Added WebP decoding and artwork download support so playlist covers served as WebP by Spotify always load.
 - **Animated Covers extension & `setCoverVideo()` fix (PR #193 by @omar-bakrr):** Fixed extension cover videos so they play independently of Spotify Canvas with clean `1:1` square rendering, and bundled the opt-in **Animated Covers** extension (off by default under Settings → Extensions).

@@ -2,6 +2,7 @@
 
 ## What's new
 
+- Sign-in TLS root fix (#199): bundled Mozilla's `webpki-roots` alongside OS native certificates in `reqwest` so Spotify login (`accounts.spotify.com` / Certainly Root R1) succeeds even on Windows systems whose certificate store has not lazily cached newer root CAs, and added sanitized auth diagnostics to debug logs.
 - Bulk remove, own profile, `spotify:` links & cleaner lyrics (#192, PR #196 & #197 by @zFra65): remove multiple selected songs at once from the multi-select bar, `Delete`, or right-click with 30 s `Ctrl+Z` undo; click your account card in Settings to open your own profile; enable "Open Spotify links in Mystify" under General on Windows to handle `spotify:` links; and optionally hide the bottom Lyrics toolbar buttons.
 - WebP playlist covers (#198): added WebP decoding and cover download support so Spotify playlist covers served as WebP load reliably instead of staying blank.
 - Animated Covers extension & `setCoverVideo()` fix (PR #193 by @omar-bakrr): fixed extension-supplied cover videos so they play independently of Spotify Canvas with clean `1:1` square aspect ratio, and included the opt-in Animated Covers extension (disabled by default under Settings -> Extensions).
