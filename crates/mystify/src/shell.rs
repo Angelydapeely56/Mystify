@@ -275,6 +275,12 @@ impl Desk {
                 self.v.mini_requested = true;
                 return;
             }
+            let before_l = ctx.input.keys.len();
+            ctx.input.keys.retain(|(key, m)| !(*key == Key::Char('l') && m.command && m.shift));
+            if ctx.input.keys.len() != before_l {
+                self.v.mini_lyrics_bar_requested = true;
+                return;
+            }
         }
         let shift = |ctx: &mut Context, k: Key| {
             let keys = &mut ctx.input.keys;
@@ -1503,22 +1509,50 @@ impl Desk {
             }
         }
     }
-    /// The listener's picture, which opens the settings.
+    /// The listener's picture, which opens the settings. Right-click toggles Private session.
     pub fn me(&mut self, ui: &mut Ui, a: Rect) {
-        let (r, h) = hit(ui, "me", a, tr("Profile and settings"));
+        let label = if self.extra.private_session {
+            tr("Private session · Click for settings, right-click to turn off")
+        } else {
+            tr("Profile and settings · Right-click for Private session")
+        };
+        let (r, h) = hit(ui, "me", a, label);
         let art = match self.pages.get(&Route::Profile).map(AsRef::as_ref) {
             Some(Page::Profile(p)) => p.avatar.clone(),
             _ => ImageSet::default(),
         };
         self.cover(ui, a, &art, true, Icon::User);
         let on = self.route == Route::Settings;
-        ui.painter().stroke(a.expand(2.), Corner::Capsule, 1.5, tone(h * 0.8).lerp(accent_color(), on as u8 as f32));
-        if r.hovered && self.v.rail {
-            beside(ui, r.id, a, tr("Profile and settings"))
-        } else if r.hovered {
-            tooltip(ui.ctx, r.id, a, tr("Profile and settings"))
+        let ring = if self.extra.private_session {
+            Color::hex(0x4ea1ff)
+        } else {
+            tone(h * 0.8).lerp(accent_color(), on as u8 as f32)
+        };
+        ui.painter().stroke(a.expand(2.), Corner::Capsule, if self.extra.private_session { 2. } else { 1.5 }, ring);
+        if self.extra.private_session {
+            let dot = Rect::from_center_size(vec2(a.right() - 2., a.bottom() - 2.), Vec2::splat(11.));
+            let mut p = ui.painter();
+            p.fill(dot.expand(1.5), Corner::Capsule, Color::hex(0x0c0d14));
+            p.fill(dot, Corner::Capsule, Color::hex(0x4ea1ff));
+            p.icon(dot.center(), 7.5, Icon::Eye, Color::hex(0x090d16));
         }
-        if r.clicked() {
+        if r.hovered && self.v.rail {
+            beside(ui, r.id, a, label)
+        } else if r.hovered {
+            tooltip(ui.ctx, r.id, a, label)
+        }
+        if r.secondary_clicked {
+            let next = !self.extra.private_session;
+            self.set_private_session(next);
+            ui.ctx.toast(
+                Some(Icon::Eye),
+                if next {
+                    tr("Private session enabled")
+                } else {
+                    tr("Private session disabled")
+                },
+            );
+        } else if r.clicked() {
             if self.route != Route::Settings {
                 self.v.next_transition = Some(Transition::SlideX(1.0));
             }

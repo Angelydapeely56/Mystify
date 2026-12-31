@@ -84,7 +84,7 @@ fn clamp_discord_text(raw: &str, fallback: &str) -> String {
 /// Builds the JSON `SET_ACTIVITY` command payload.
 pub fn build_set_activity_payload(
     pid: u32,
-    nonce: u64,
+    request_id: &str,
     act: Option<&ActivityUpdate>,
     now_epoch_secs: u64,
 ) -> serde_json::Value {
@@ -133,7 +133,7 @@ pub fn build_set_activity_payload(
             "pid": pid,
             "activity": activity,
         },
-        "nonce": nonce.to_string(),
+        "nonce": request_id,
     })
 }
 
@@ -204,15 +204,14 @@ fn send_handshake(stream: &mut IpcStream, app_id: &str) -> Result<(), ()> {
 #[cfg(any(windows, unix))]
 fn send_activity(
     stream: &mut IpcStream,
-    nonce: &mut u64,
     act: Option<&ActivityUpdate>,
 ) -> Result<(), ()> {
-    *nonce = nonce.wrapping_add(1);
+    let request_id = uuid::Uuid::new_v4().to_string();
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let payload = build_set_activity_payload(std::process::id(), *nonce, act, now);
+    let payload = build_set_activity_payload(std::process::id(), &request_id, act, now);
     let bytes = serde_json::to_vec(&payload).map_err(|_| ())?;
     write_and_read_frame(stream, OP_FRAME, &bytes)
 }
@@ -325,7 +324,6 @@ fn worker_loop(rx: Receiver<Cmd>, mut app_id: String) {
         let mut conn: Option<IpcStream> = None;
         let mut latest: Option<ActivityUpdate> = None;
         let mut last_attempt: Option<Instant> = None;
-        let mut nonce: u64 = 0;
         let mut pending_send = false;
         loop {
             match rx.try_recv() {
@@ -345,7 +343,7 @@ fn worker_loop(rx: Receiver<Cmd>, mut app_id: String) {
                 }
                 Ok(Cmd::ClearAndQuit) | Err(TryRecvError::Disconnected) => {
                     if let Some(ref mut stream) = conn {
-                        let _ = send_activity(stream, &mut nonce, None);
+                        let _ = send_activity(stream, None);
                     }
                     break;
                 }
@@ -366,7 +364,7 @@ fn worker_loop(rx: Receiver<Cmd>, mut app_id: String) {
             }
             if pending_send {
                 if let Some(ref mut stream) = conn {
-                    if send_activity(stream, &mut nonce, latest.as_ref()).is_err() {
+                    if send_activity(stream, latest.as_ref()).is_err() {
                         conn = None;
                     } else {
                         pending_send = false;
@@ -388,7 +386,7 @@ fn worker_loop(rx: Receiver<Cmd>, mut app_id: String) {
                 }
                 Ok(Cmd::ClearAndQuit) | Err(mpsc::RecvTimeoutError::Disconnected) => {
                     if let Some(ref mut stream) = conn {
-                        let _ = send_activity(stream, &mut nonce, None);
+                        let _ = send_activity(stream, None);
                     }
                     break;
                 }
@@ -429,10 +427,11 @@ mod tests {
             playing: true,
             is_local: false,
         };
-        let p = build_set_activity_payload(42, 7, Some(&spotify), 1_000);
+        let req_id = uuid::Uuid::new_v4().to_string();
+        let p = build_set_activity_payload(42, &req_id, Some(&spotify), 1_000);
         assert_eq!(p["cmd"], "SET_ACTIVITY");
         assert_eq!(p["args"]["pid"], 42);
-        assert_eq!(p["nonce"], "7");
+        assert_eq!(p["nonce"], req_id);
         assert_eq!(p["args"]["activity"]["type"], 2);
         assert_eq!(p["args"]["activity"]["details"], "Midnight");
         assert_eq!(p["args"]["activity"]["state"], "M83");
@@ -446,12 +445,15 @@ mod tests {
             is_local: true,
             ..spotify.clone()
         };
-        let lp = build_set_activity_payload(42, 8, Some(&local), 1_000);
+        let req_id2 = uuid::Uuid::new_v4().to_string();
+        let lp = build_set_activity_payload(42, &req_id2, Some(&local), 1_000);
         assert_eq!(lp["args"]["activity"]["assets"]["large_image"], "mystify");
         assert!(!lp.to_string().contains("secret"));
 
         let paused = ActivityUpdate { playing: false, ..spotify };
-        assert!(build_set_activity_payload(42, 9, Some(&paused), 1_000)["args"]["activity"].is_null());
-        assert!(build_set_activity_payload(42, 10, None, 1_000)["args"]["activity"].is_null());
+        let req_id3 = uuid::Uuid::new_v4().to_string();
+        let req_id4 = uuid::Uuid::new_v4().to_string();
+        assert!(build_set_activity_payload(42, &req_id3, Some(&paused), 1_000)["args"]["activity"].is_null());
+        assert!(build_set_activity_payload(42, &req_id4, None, 1_000)["args"]["activity"].is_null());
     }
 }

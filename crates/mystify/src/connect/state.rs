@@ -209,6 +209,14 @@ impl Publisher {
         self.dirty = true;
     }
 
+    pub fn set_private_session(&mut self, on: bool) {
+        let info = self.request.device.mut_or_insert_default().device_info.mut_or_insert_default();
+        if info.is_private_session != on {
+            info.is_private_session = on;
+            self.dirty = true;
+        }
+    }
+
     pub fn activate(&mut self) {
         self.yielding = false;
         self.activating = true;
@@ -418,6 +426,30 @@ impl Publisher {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn private_session_marks_dirty_and_updates_device_info() {
+        let s = Arc::new(PlayerState {
+            now_playing: Some(Track {
+                uri: "spotify:track:3zOYmiNOuyDL0ClxJcEJ0T".into(),
+                ..Default::default()
+            }),
+            playing: true,
+            ..Default::default()
+        });
+        let mut state = Publisher::new("desk", s.clone());
+        assert!(!state.request.device.device_info.is_private_session);
+        assert!(state.update(s.clone()));
+        assert!(!state.update(s.clone()));
+        state.set_private_session(true);
+        assert!(state.request.device.device_info.is_private_session);
+        assert!(state.update(s.clone()));
+        assert!(state.request.device.device_info.is_private_session);
+        assert!(!state.update(s.clone()));
+        state.set_private_session(false);
+        assert!(state.update(s));
+        assert!(!state.request.device.device_info.is_private_session);
+    }
 
     #[test]
     fn narration_keeps_connect_active_without_sharing_the_transcript() {

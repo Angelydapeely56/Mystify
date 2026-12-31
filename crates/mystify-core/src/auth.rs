@@ -443,11 +443,59 @@ impl AuthSession {
         if AccessToken::from_env().is_ok() {
             return None;
         }
-        let stored = load_stored_session()?;
-        let username = stored.username.clone().filter(|u| !u.is_empty())?;
-        // As in `from_default`, the login of the desktop app goes first for the same account.
-        let dbrts = Dbrts::load_default().ok().filter(|d| d.username.eq_ignore_ascii_case(&username));
-        Some(Self::from_saved(stored, username, dbrts))
+        if let Some(stored) = load_stored_session() {
+            let dbrts_default = Dbrts::load_default().ok();
+            let username = stored
+                .username
+                .clone()
+                .filter(|u| !u.is_empty())
+                .or_else(|| {
+                    dbrts_default
+                        .as_ref()
+                        .map(|d| d.username.clone())
+                        .filter(|u| !u.is_empty())
+                })
+                .unwrap_or_else(|| "offline".into());
+            let dbrts = dbrts_default
+                .filter(|d| username == "offline" || d.username.eq_ignore_ascii_case(&username));
+            return Some(Self::from_saved(stored, username, dbrts));
+        }
+        let dbrts = Dbrts::load_default().ok()?;
+        let nonce = dbrts.nonce.clone();
+        let dbrts_username = (!dbrts.username.is_empty()).then(|| dbrts.username.clone());
+        Some(Self {
+            inner: Arc::new(SessionInner {
+                username: std::sync::Mutex::new(dbrts_username),
+                persist_standard: false,
+                state: tokio::sync::Mutex::new(SessionState {
+                    access_token: String::new(),
+                    expires_at_ms: 0,
+                    nonce,
+                    refresh_token: String::new(),
+                    dbrts: Some(dbrts),
+                    fallback: None,
+                }),
+            }),
+        })
+    }
+
+    /// Minimal offline-only session used when launching without internet access and
+    /// no cached login tokens, so downloaded playlists and local files remain playable.
+    pub fn offline_placeholder() -> Self {
+        Self {
+            inner: Arc::new(SessionInner {
+                username: std::sync::Mutex::new(None),
+                persist_standard: false,
+                state: tokio::sync::Mutex::new(SessionState {
+                    access_token: String::new(),
+                    expires_at_ms: 0,
+                    nonce: String::new(),
+                    refresh_token: String::new(),
+                    dbrts: None,
+                    fallback: None,
+                }),
+            }),
+        }
     }
 
     fn from_saved(stored: crate::login::StoredSession, username: String, dbrts: Option<Dbrts>) -> Self {
