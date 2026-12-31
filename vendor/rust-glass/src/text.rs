@@ -629,7 +629,10 @@ impl TextEngine {
         }
         let b = &mut self.buffer;
         b.set_metrics(Metrics::new(px, line_h));
-        b.set_wrap(if st.wrap.is_some() { Wrap::WordOrGlyph } else { Wrap::None });
+        // cosmic-text 0.19 drops the first LTR run of an RTL paragraph in its
+        // Wrap::None path (e.g. "160 كيلوبت/ث"). Its wrapping path lays out the
+        // same runs correctly, and with no width it never wraps.
+        b.set_wrap(Wrap::WordOrGlyph);
         b.set_size(st.wrap.map(|w| w * ppp), None);
         b.set_text(text, &attrs, Shaping::Advanced, align);
         if !text.is_ascii() {
@@ -915,6 +918,36 @@ mod tests {
         let one = t.layout("ق", &TextStyle::new(16.0)).size.x;
         let all = t.layout("قوائم التشغيل", &TextStyle::new(16.0)).size.x;
         assert!(all > one * 4.0, "{one} {all}");
+    }
+
+    #[test]
+    fn right_to_left_text_keeps_its_leading_number() {
+        let mut t = TextEngine::new();
+        for text in [
+            "1,234 متابعون",
+            "160 كيلوبت/ث • 0.07 غيغابايت/ساعة",
+            "12 نطاقاً",
+            "3 ساعات و 12 دقيقة",
+            "24 بت/44.1 كيلوهرتز • FLAC",
+            "50%–300% · Ctrl + زائد أو ناقص",
+            "{count} مستمع شهرياً",
+        ] {
+            for wrap in [None, Some(120.0)] {
+                let mut st = TextStyle::new(16.0);
+                st.wrap = wrap;
+                let l = t.layout(text, &st);
+                let mut drawn: Vec<char> = l
+                    .glyphs
+                    .iter()
+                    .filter_map(|g| text[g.start..].chars().next())
+                    .filter(|c| c.is_ascii_digit())
+                    .collect();
+                let mut expected: Vec<char> = text.chars().filter(|c| c.is_ascii_digit()).collect();
+                drawn.sort_unstable();
+                expected.sort_unstable();
+                assert_eq!(drawn, expected, "{text} (wrap {wrap:?})");
+            }
+        }
     }
 
     #[test]
