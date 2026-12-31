@@ -18,6 +18,8 @@ mod debug_info;
 mod desktop;
 mod discord;
 mod discover;
+#[cfg(any(windows, test))]
+mod links;
 mod discover_weekly;
 mod display;
 mod dj;
@@ -975,6 +977,15 @@ impl App for Mystify {
         self.poll_auth();
         if let Some(d) = self.desk.as_mut() {
             d.pump_hotkeys(ctx);
+            #[cfg(windows)]
+            if let Some(link) = links::take() {
+                if let Some(w) = self.window.as_deref().filter(|_| self.mini.active()) {
+                    self.mini.exit(w);
+                    d.v.mini_artwork.clear(ctx);
+                    d.v.mini_lyrics.clear();
+                }
+                d.open(ctx, &link)
+            }
         }
         #[cfg(target_os = "macos")]
         self.pump_menu(ctx, true);
@@ -1220,9 +1231,19 @@ fn run_app() -> Result<(), String> {
     let background = startup != autostart::Mode::Off;
     #[cfg(not(windows))]
     let background = false;
+    #[cfg(windows)]
+    if let Some(link) = std::env::args_os().nth(1).as_deref().and_then(std::ffi::OsStr::to_str) {
+        links::put(link)
+    }
     let instance = match instance::acquire(handoff, background) {
         instance::Start::First(guard) => guard,
-        instance::Start::Existing => return Ok(()),
+        instance::Start::Existing => {
+            #[cfg(windows)]
+            if let Some(link) = links::take() {
+                instance::send_link(&link)
+            }
+            return Ok(());
+        }
     };
     // Setup can be cancelled. Move the profile only when the player owns the lock.
     user_data::adopt_old_folder();
@@ -1424,6 +1445,8 @@ fn main() {
 struct Desk {
     #[cfg(windows)]
     startup: Option<(Instant, autostart::Mode)>,
+    #[cfg(windows)]
+    links: Option<(Instant, bool)>,
     #[cfg(windows)]
     setup_child: Option<std::process::Child>,
     dj: dj::PanelState,

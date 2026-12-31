@@ -312,6 +312,7 @@ fn remove_installed() -> Result<()> {
         fs::rename(&retired, &exe)?;
         return Err(e.into());
     }
+    let _ = crate::links::clear_for(&exe);
     // The running image stays locked until this window exits. Pass paths as
     // data, and remove only our renamed image and its now-empty directory.
     let cleanup = Command::new(helper)
