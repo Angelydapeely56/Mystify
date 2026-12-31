@@ -13,7 +13,7 @@
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0100) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0102) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
 
 </div>
 
@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.1-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.2-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -120,14 +120,14 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.10.1
+## What's New in 0.10.2
 
-- **Private Session (Issue #179):** Toggle Private Session from **Settings → General → Phone and history** or by right-clicking your profile avatar. Pauses Spotify listening history, local history, and Discord Rich Presence while active, and marks your device as a private session on Spotify Connect.
-- **Built-in Discord Rich Presence app (Issue #177):** Discord Rich Presence now works out of the box with Mystify's official Discord application — just enable the toggle under **Settings → General** (custom Application IDs remain optional).
-- **Floating Lyrics Bar, Global Hotkeys & Track List QoL (Issue #186):** Press `Ctrl+Shift+L` (or open from the player bar `...` menu or Mini Player lyrics header) for a compact always-on-top 2-line synced lyrics strip; customize Windows global hotkey modifiers and actions under **Settings → Controls**; optionally enable **Double-click to play songs**; and use the upgraded multi-select bar to batch **Add to playlist**, **Save to Liked Songs**, **Add to queue**, **Download**, or drag selected tracks straight to sidebar playlists.
-- **Bug fixes & security:** Fixed multibyte UTF-8 crash in search/Jam link parsing (Issue #181 / PR #184), fixed offline startup getting stuck on "Connecting to Spotify…" with saved or desktop-imported sessions plus an **Open offline** fallback (Issue #182 / PR #185), queued full artist discographies instead of only top 10 tracks (Issue #180), fixed Bluetooth disconnect/reconnect audio handoff and 47 s auto-pause (Issue #183), and replaced hardcoded IPC/Cast nonces with random values.
+- **Mini player (#187)** — Controls and text keep their intended size in compact windows. Album art now updates when tracks change, even if the main window has never displayed the cover.
+- **Now Playing navigation (#188)** — Pressing the mouse Back button or Alt+Left closes Now Playing first. Press Back again to return to the previous page.
+- **Fullscreen backgrounds (#189)** — The background follows the playing track's artwork. Black and white covers keep neutral shadows, and muted blues and greens retain their hue.
+- **Arabic text (#190)** — Leading numbers now appear in right-to-left labels. This update also improves 28 Arabic translations. Thanks to @mouadkennedy2001.
 
-Read [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full version history.
+See [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases) for earlier versions.
 
 ---
 
