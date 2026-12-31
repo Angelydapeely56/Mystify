@@ -78,5 +78,8 @@ jobs:
         if: ${{ !cancelled() && runner.os == 'macOS' }}
         with:
           name: mystify-macos
-          path: dist/macos/*.zip
+          path: |
+            dist/macos/*.zip
+            dist/macos/*.dmg
+            dist/macos/SHA256SUMS.txt
           if-no-files-found: error

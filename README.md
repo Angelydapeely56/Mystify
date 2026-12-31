@@ -209,6 +209,15 @@ cd Mystify
 cargo run --locked --release -p mystify
 ```
 
+To ship it as an app instead of a bare binary, run the packager on the built binary:
+
+```bash
+cargo build --locked --release -p mystify
+./scripts/package-macos.sh target/release/Mystify
+```
+
+That makes `dist/macos/Mystify.app` together with `Mystify-<version>-macos-arm64.zip` and the same app as a `Mystify-<version>-macos-arm64.dmg` you can open and drag into **Applications**, plus a `SHA256SUMS.txt` for both. Pass the binary for each architecture (`target/{aarch64,x86_64}-apple-darwin/release/Mystify`) to get one universal app that runs on Apple Silicon and Intel. Every pull request also builds both files as the `mystify-macos` workflow artifact if you would rather download one.
+
 **Run the full test suite (all platforms):**
 
 ```bash

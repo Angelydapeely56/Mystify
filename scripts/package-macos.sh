@@ -53,4 +53,13 @@ codesign --verify --strict "$app"
 
 zip="$out/Mystify-$version-macos-$archs.zip"
 ditto -c -k --keepParent "$app" "$zip"
-(cd "$out" && shasum -a 256 "$(basename "$zip")" | tee SHA256SUMS.txt)
+
+# A DMG, so the download opens as a window with the app and an Applications alias to drag into.
+dmg="$out/Mystify-$version-macos-$archs.dmg"
+stage=$(mktemp -d)
+cp -R "$app" "$stage/"
+ln -s /Applications "$stage/Applications"
+hdiutil create -volname "Mystify $version" -srcfolder "$stage" -ov -format UDZO "$dmg" >/dev/null
+rm -rf "$stage"
+
+(cd "$out" && shasum -a 256 "$(basename "$zip")" "$(basename "$dmg")" | tee SHA256SUMS.txt)
