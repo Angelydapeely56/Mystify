@@ -1194,13 +1194,15 @@ fn run_app() -> Result<(), String> {
             if let Some((session, pre)) = built {
                 let _ = tx.send(Auth::Preloaded(pre));
                 tray::wake();
-                if session
-                    .token()
-                    .await
-                    .is_err_and(|e| mystify_core::auth::login_rejected(&e))
-                {
-                    let _ = tx.send(Auth::Ended);
-                    tray::wake();
+                match session.token().await {
+                    Ok(token) => {
+                        session.ensure_username(&token).await;
+                    }
+                    Err(e) if mystify_core::auth::login_rejected(&e) => {
+                        let _ = tx.send(Auth::Ended);
+                        tray::wake();
+                    }
+                    Err(_) => {}
                 }
                 return;
             }
