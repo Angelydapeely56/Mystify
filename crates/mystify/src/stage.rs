@@ -823,14 +823,21 @@ impl Desk {
     }
     /// The Canvas of the current track when it has one and it is wanted, otherwise its cover.
     pub fn now_art(&mut self, ui: &mut Ui, a: Rect) {
-        let video = self.extra.canvas && !self.movie.frames.is_empty() && self.audio.now_playing.as_ref().is_some_and(|t| t.uri == self.movie.uri);
-        if video {
-            let clip = Rect::from_center_size(a.center(), vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()));
-            ui.painter().shadow(clip, 30., 25., Color::black(0.48));
-            self.movie.draw(ui, clip, self.audio.is_playing())
-        } else {
-            self.now_cover(ui, a)
-        }
+      let has_movie = !self.movie.frames.is_empty()
+          && self.audio.now_playing.as_ref().is_some_and(|t| t.uri == self.movie.uri);
+      let video = has_movie && (self.movie.external || self.extra.canvas);
+      if video {
+          let clip = if self.movie.frame_w == self.movie.frame_h {
+              let side = a.width().min(a.height());
+              Rect::from_center_size(a.center(), vec2(side, side))
+          } else {
+              Rect::from_center_size(a.center(), vec2(a.height() * worker::VW as f32 / worker::VH as f32, a.height()))
+          };
+          ui.painter().shadow(clip, 30., 25., Color::black(0.48));
+          self.movie.draw(ui, clip, self.audio.is_playing())
+      } else {
+          self.now_cover(ui, a)
+      }
     }
     /// A press plays or pauses, except on the download and enlarge buttons.
     fn stage_art(&mut self, ui: &mut Ui, a: Rect) {
@@ -840,7 +847,7 @@ impl Desk {
             .now_playing
             .as_ref()
             .filter(|t| t.narration.is_none() && !t.art.sources.is_empty())
-            .filter(|t| !(self.extra.canvas && !self.movie.frames.is_empty() && t.uri == self.movie.uri))
+            .filter(|t| !((self.movie.external || self.extra.canvas) && !self.movie.frames.is_empty() && t.uri == self.movie.uri))
             .map(|t| t.art.clone());
         let side = ((a.width() - 26.) * 0.5).min(36.);
         let zoom_rect = sub(a, a.width() - side - 10., 10., side, side);
@@ -972,7 +979,7 @@ impl Desk {
             self.now_art(ui, a);
             let can_zoom = song.narration.is_none()
                 && !song.art.sources.is_empty()
-                && !(self.extra.canvas && !self.movie.frames.is_empty() && song.uri == self.movie.uri);
+                && !((self.movie.external || self.extra.canvas) && !self.movie.frames.is_empty() && song.uri == self.movie.uri);
             let zoom_rect = sub(a, (a.width() - 42.).max(4.), 8., 34., 34.);
             let over_zoom = can_zoom && ui.ctx.input.pointer.is_some_and(|p| zoom_rect.contains(p));
             let cover_tip = song
