@@ -462,7 +462,7 @@ impl PreloadedDesk {
             None
         };
         let player = Player::spawn_with(s.clone(), cache);
-        extra.everyday.configure_player(&player, &account, extra.no_local_history);
+        extra.everyday.configure_player(&player, &account, extra.no_local_history || extra.private_session);
         extra.hidden_tracks.configure_player(&player, &account);
         let audio = player.snapshot();
         player.set_volume(prefs.volume);
@@ -487,7 +487,7 @@ impl PreloadedDesk {
             s.clone(),
             player.clone(),
             extra.connect_id.clone(),
-            !extra.no_history && !cfg!(test),
+            !extra.no_history && !extra.private_session && !cfg!(test),
         );
         let connect = connect::Receiver::spawn(
             s,
@@ -495,6 +495,7 @@ impl PreloadedDesk {
             player.clone(),
             extra.connect_id.clone(),
             !extra.no_connect && !cfg!(test),
+            extra.private_session,
         );
         // Pre-decode custom wallpaper while the window and GPU initialize so frame 1 paints without flash.
         if let Some(bg) = extra.custom_background.as_deref() {
@@ -2014,7 +2015,26 @@ fn evict_page_map(
         }
         // By place, not by song: a list may have the same one twice.
         self.player
-            .play_context(label.into(), uri.into(), tracks, start)
+            .play_context(label.into(), uri.into(), tracks, start);
+        if uri.starts_with("spotify:artist:") && !self.v.offline {
+            if let Some(Page::Artist(a)) = self.pages.get(&Route::item(uri)).map(AsRef::as_ref) {
+                let mut releases = Vec::new();
+                let mut seen = HashSet::new();
+                for card in a
+                    .albums
+                    .iter()
+                    .chain(a.singles.iter())
+                    .chain(a.compilations.iter())
+                {
+                    if card.uri.starts_with("spotify:album:") && seen.insert(card.uri.clone()) {
+                        releases.push(card.uri.clone());
+                    }
+                }
+                if !releases.is_empty() {
+                    self.jobs.load_artist_discography(uri.to_owned(), releases);
+                }
+            }
+        }
     }
     pub fn single(&mut self, t: &Track) {
         if !t.is_playable() || self.track_blocked(t) {
@@ -2271,7 +2291,11 @@ fn evict_page_map(
         self.audio = self.apply_upnp_display(&display);
         self.tick_listening();
         if !cfg!(any(test, feature = "lab")) {
-            self.discord.sync(self.extra.discord_rpc, &self.extra.discord_app_id, &self.audio);
+            self.discord.sync(
+                self.extra.discord_rpc && !self.extra.private_session,
+                &self.extra.discord_app_id,
+                &self.audio,
+            );
         }
         self.tick_output_profile();
         self.tick_everyday(ctx);
@@ -2437,16 +2461,47 @@ fn evict_page_map(
             }
         }
     }
+    pub fn set_private_session(&mut self, on: bool) {
+        if self.extra.private_session == on {
+            return;
+        }
+        self.extra.private_session = on;
+        self.connect.set_private_session(on);
+        self.history_log.enable(!self.extra.no_history && !on);
+        let local_on = !self.extra.no_local_history && !on;
+        self.player.send(PlayerCommand::SetLocalHistory(local_on));
+        let recent = if local_on {
+            self.v.listening.recent()
+        } else {
+            self.v.listening.checkpoint();
+            Vec::new()
+        };
+        self.player.send(PlayerCommand::SetRecentTracks(recent));
+        self.save();
+    }
+
     /// Runs what was pressed in other windows, and takes or frees the keys when the setting changed.
     pub fn pump_hotkeys(&mut self, ctx: &mut Context) {
         if !self.extra.hotkeys {
             self.hotkeys = None;
-            self.v.hotkeys_tried = false
-        } else if !self.v.hotkeys_tried && ctx.time > 0.25 {
-            self.v.hotkeys_tried = true;
-            self.hotkeys = hotkeys::Hotkeys::start(ctx.waker())
+            self.v.hotkeys_tried = false;
+        } else {
+            let config = self.extra.hotkey_config;
+            let stale = self.hotkeys.as_ref().is_some_and(|h| h.config != config);
+            if stale {
+                self.hotkeys = None;
+                self.v.hotkeys_tried = false;
+            }
+            if !self.v.hotkeys_tried && ctx.time > 0.25 {
+                self.v.hotkeys_tried = true;
+                self.hotkeys = hotkeys::Hotkeys::start(ctx.waker(), config);
+            }
         }
+        let mut actions = Vec::new();
         while let Some(hotkey) = self.hotkeys.as_ref().and_then(|h| h.next()) {
+            actions.push(hotkey);
+        }
+        for hotkey in actions {
             use hotkeys::Hotkey::*;
             match hotkey {
                 Toggle => self.toggle(),
@@ -2454,6 +2509,33 @@ fn evict_page_map(
                 Previous => self.skip(-1),
                 Louder => self.set_volume_active((self.audio.volume + 0.05).min(1.)),
                 Quieter => self.set_volume_active((self.audio.volume - 0.05).max(0.)),
+                Like => {
+                    if let Some(track) = self.audio.now_playing.clone() {
+                        self.like(ctx, &track);
+                    }
+                }
+                SeekBack => self.seek_by(ctx, -10_000),
+                SeekForward => self.seek_by(ctx, 10_000),
+                MiniPlayer => {
+                    if self.can_mini_player() {
+                        self.v.mini_toggle_requested = true;
+                    }
+                }
+                PitchDown | PitchUp => {
+                    let delta = if matches!(hotkey, PitchUp) { 1.0 } else { -1.0 };
+                    let next = (self.extra.pitch_semitones_sanitized() + delta)
+                        .round()
+                        .clamp(-12., 12.);
+                    if (next - self.extra.pitch_semitones).abs() > 0.01 {
+                        self.extra.pitch_semitones = next;
+                        self.player.equalizer().configure(self.extra.eq_config());
+                        self.save();
+                        ctx.toast(
+                            Some(Icon::Sliders),
+                            &tf("Pitch: {st} st", &[("st", &format!("{next:+.0}"))]),
+                        );
+                    }
+                }
             }
         }
     }

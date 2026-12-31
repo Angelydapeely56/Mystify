@@ -933,6 +933,7 @@ enum Request {
 
 pub struct Receiver {
     enabled: watch::Sender<bool>,
+    private_session: watch::Sender<bool>,
     commands: tokio::sync::mpsc::UnboundedSender<Request>,
     state: watch::Receiver<ConnectState>,
     seen: bool,
@@ -1088,8 +1089,16 @@ fn optimistic_volume(tx: &watch::Sender<ConnectState>, target: &str, raw: u32) {
 }
 
 impl Receiver {
-    pub fn spawn(session: AuthSession, jobs: Jobs, player: Player, id: String, on: bool) -> Self {
+    pub fn spawn(
+        session: AuthSession,
+        jobs: Jobs,
+        player: Player,
+        id: String,
+        on: bool,
+        private_session: bool,
+    ) -> Self {
         let (enabled, mut flag) = watch::channel(on);
+        let (private_tx, mut private_rx) = watch::channel(private_session);
         let initial = ConnectState {
             local_id: id.clone(),
             enabled: on,
@@ -1114,6 +1123,7 @@ impl Receiver {
                 }
                 let mut delay = 1;
                 let mut publisher = state::Publisher::new(&id, player.snapshot());
+                publisher.set_private_session(*private_rx.borrow());
                 while *flag.borrow() {
                     tx.send_modify(|s| {
                         s.enabled = true;
@@ -1133,7 +1143,7 @@ impl Receiver {
                             let result = tokio::select! {
                                 biased;
                                 _ = flag.changed() => None,
-                                r = link.listen(&jobs, &player, &tx, &mut publisher, &mut cmd_rx) => Some(r),
+                                r = link.listen(&jobs, &player, &tx, &mut publisher, &mut cmd_rx, &mut private_rx) => Some(r),
                             };
                             let Some(result) = result else {
                                 diagnostic("Disabled", 0);
@@ -1184,6 +1194,7 @@ impl Receiver {
         });
         Self {
             enabled,
+            private_session: private_tx,
             commands,
             state,
             seen: false,
@@ -1192,6 +1203,9 @@ impl Receiver {
 
     pub fn enable(&self, on: bool) {
         self.enabled.send_replace(on);
+    }
+    pub fn set_private_session(&self, on: bool) {
+        self.private_session.send_replace(on);
     }
     pub fn close(&self) {
         if !*self.enabled.borrow() {
@@ -1359,11 +1373,21 @@ impl Link {
         view: &watch::Sender<ConnectState>,
         state: &mut state::Publisher,
         commands_rx: &mut tokio::sync::mpsc::UnboundedReceiver<Request>,
+        private_rx: &mut watch::Receiver<bool>,
     ) -> Result<()> {
         let id = self.client.id.clone();
         let conn_id = self.client.connection.clone();
         view.send_modify(|s| s.connection_id = conn_id.clone());
-        let cluster = self.put(&initial(&id, player.snapshot().volume)).await?;
+        let mut init_req = initial(&id, player.snapshot().volume);
+        let is_private = *private_rx.borrow_and_update();
+        init_req
+            .device
+            .mut_or_insert_default()
+            .device_info
+            .mut_or_insert_default()
+            .is_private_session = is_private;
+        state.set_private_session(is_private);
+        let cluster = self.put(&init_req).await?;
         if cluster.device.get(&id).is_none_or(|d| d.is_offline) {
             return Err("Device registration failed");
         }
@@ -1411,6 +1435,10 @@ impl Link {
                 }
                 Some(req) = commands_rx.recv() => {
                     let _ = wire_tx.send(req);
+                    continue;
+                }
+                Ok(()) = private_rx.changed() => {
+                    state.set_private_session(*private_rx.borrow_and_update());
                     continue;
                 }
                 _ = tick.tick() => {
@@ -1969,9 +1997,10 @@ mod tests {
             Ok(())
         };
         let mut state = state::Publisher::new(&id, player.snapshot());
+        let (_private_tx, mut private_rx) = watch::channel(false);
         let receiver = async {
             tokio::select! {
-                r = target.listen(&jobs,&player,&tx,&mut state,&mut cmd_rx) => return r,
+                r = target.listen(&jobs,&player,&tx,&mut state,&mut cmd_rx,&mut private_rx) => return r,
                 _ = disconnect => {}
             }
             target.close().await?;
@@ -1979,7 +2008,7 @@ mod tests {
             tx.send_modify(|s| s.status = "Connecting…".into());
             let _ = reopened.send(());
             target
-                .listen(&jobs, &player, &tx, &mut state, &mut cmd_rx)
+                .listen(&jobs, &player, &tx, &mut state, &mut cmd_rx, &mut private_rx)
                 .await
         };
         let outcome = tokio::select! {

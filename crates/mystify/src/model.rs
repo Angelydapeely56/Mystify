@@ -1275,12 +1275,18 @@ pub struct Extras {
     /// Shortcuts that work in other windows too.
     #[serde(default)]
     pub hotkeys: bool,
+    /// Modifier combo and enabled global hotkey groups.
+    #[serde(default)]
+    pub hotkey_config: hotkeys::HotkeyConfig,
     /// Mouse wheel scroll speed multiplier (`0.5..=4.0`). `0.0` falls back to `1.0`.
     #[serde(default = "default_scroll_speed")]
     pub scroll_speed: f32,
     pub no_connect: bool,
     /// Spotify is not told what is played here.
     pub no_history: bool,
+    /// Private session: pauses Spotify history, local listening history, and Discord Rich Presence.
+    #[serde(default)]
+    pub private_session: bool,
     /// Optional built-in Discord Rich Presence over local IPC (off by default).
     #[serde(default)]
     pub discord_rpc: bool,
@@ -1641,6 +1647,8 @@ pub struct View {
     pub discover: discover::Discover,
     pub remote_ab: connect::RemoteAbRepeat,
     pub mini_requested: bool,
+    pub mini_toggle_requested: bool,
+    pub mini_lyrics_bar_requested: bool,
     pub mini_artwork: mini::MiniArtwork,
     pub mini_lyrics: mini::MiniLyricsCache,
     pub recent_start: Option<(String, f64)>,

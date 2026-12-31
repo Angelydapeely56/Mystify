@@ -53,6 +53,7 @@ pub enum Event {
     Scanned(bool),
     CacheBreakdown(CacheBreakdown),
     ArtistYear(String, Option<u32>),
+    ArtistDiscography(String, Vec<Track>),
     DjAccess(Option<bool>),
     /// Genres and moods of songs, and whether these are the last. `None` when it failed.
     Tags(Option<HashMap<String, Vec<String>>>, bool),
@@ -1481,6 +1482,45 @@ impl Jobs {
             remember_tracks(&mut cache, out.iter().cloned(), true);
         }
         out
+    }
+    pub fn load_artist_discography(&self, artist_uri: String, release_uris: Vec<String>) {
+        if artist_uri.is_empty() || release_uris.is_empty() {
+            return;
+        }
+        let j = self.clone();
+        tokio::spawn(async move {
+            let pf = Pathfinder::new(j.api.clone());
+            let mut set = tokio::task::JoinSet::new();
+            let sem = Arc::new(tokio::sync::Semaphore::new(4));
+            for (ord, uri) in release_uris.into_iter().take(12).enumerate() {
+                let pf = pf.clone();
+                let sem = sem.clone();
+                set.spawn(async move {
+                    let _permit = sem.acquire_owned().await.ok()?;
+                    let album = load_album(&pf, &uri).await.ok()?;
+                    Some((ord, album.tracks))
+                });
+            }
+            let mut batches = Vec::new();
+            while let Some(res) = set.join_next().await {
+                if let Ok(Some(pair)) = res {
+                    batches.push(pair);
+                }
+            }
+            batches.sort_by_key(|(ord, _)| *ord);
+            let mut out = Vec::new();
+            let mut seen = HashSet::new();
+            for (_, tracks) in batches {
+                for t in tracks {
+                    if !t.uri.is_empty() && t.is_playable() && seen.insert(t.uri.clone()) {
+                        out.push(t);
+                    }
+                }
+            }
+            if !out.is_empty() {
+                j.send(Event::ArtistDiscography(artist_uri, out));
+            }
+        });
     }
     pub fn canvas_meta(&self, u: String, token: u64) -> tokio::task::JoinHandle<()> {
         let j = self.clone();

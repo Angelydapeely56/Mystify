@@ -3,7 +3,7 @@ use super::*;
 use std::cell::Cell;
 use menus::Menu;
 
-const SHORTCUTS: [(&str, &str); 18] = [
+const SHORTCUTS: [(&str, &str); 20] = [
     ("Space", "Play or pause"),
     ("Ctrl ← →", "Previous or next"),
     ("Shift ← →", "5 seconds back or ahead"),
@@ -18,6 +18,8 @@ const SHORTCUTS: [(&str, &str); 18] = [
     ("Alt ← →", "Back or forward"),
     ("L", "Lyrics"),
     ("Q", "Queue"),
+    ("Ctrl+Shift+M", "Mini player"),
+    ("Ctrl+Shift+L", "Floating lyrics bar"),
     ("F11", "Full screen"),
     ("Esc", "Close"),
     ("Ctrl + −", "Zoom"),
@@ -640,7 +642,7 @@ impl Desk {
                     let r = ui.in_rect("discord-app-id", b, |ui| {
                         ui.add(
                             TextEdit::new(&mut this.extra.discord_app_id)
-                                .hint("e.g. 1234567890123456789")
+                                .hint(tr("Default (Mystify)"))
                                 .width(b.width()),
                         )
                     });
@@ -651,7 +653,7 @@ impl Desk {
                     }
                     setting_hint(
                         ui,
-                        tr("Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured."),
+                        tr("Leave blank to use Mystify’s built-in Discord app, or enter a custom Application ID."),
                     );
                 }
             },
@@ -677,6 +679,13 @@ impl Desk {
                         tr("Open Spotify on your phone, tap the devices button and choose this computer to control Mystify from anywhere."),
                     );
                 }
+                if this.setting_switch(ui, tr("Private session"), this.extra.private_session) {
+                    this.set_private_session(!this.extra.private_session);
+                }
+                setting_hint(
+                    ui,
+                    tr("Pause Spotify listening history, local history, and Discord Rich Presence while active."),
+                );
                 this.history_setting(ui)
             },
         );
@@ -685,7 +694,7 @@ impl Desk {
     fn history_setting(&mut self, ui: &mut Ui) {
         if self.setting_switch(ui, tr("Add what I play to my Spotify history"), !self.extra.no_history) {
             self.extra.no_history ^= true;
-            self.history_log.enable(!self.extra.no_history);
+            self.history_log.enable(!self.extra.no_history && !self.extra.private_session);
             self.save()
         }
         setting_hint(ui, tr("Songs you listen to for at least 30 seconds count for your history, recommendations and Wrapped. Without internet they are sent later."));
@@ -999,10 +1008,64 @@ impl Desk {
                         this.save()
                     }
                     if this.extra.hotkeys {
-                        let taken = this.hotkeys.as_ref().map(|h| h.taken.join(", ")).filter(|keys| !keys.is_empty());
-                        match taken {
-                            Some(keys) => setting_hint(ui, &tf("Used by another program: {keys}", &[("keys", &keys)])),
-                            None => setting_hint(ui, tr("Ctrl+Alt+Shift with Space plays or pauses, with ← and → changes the track, with ↑ and ↓ the volume")),
+                        let b = this.setting(ui, tr("Global hotkey modifier"));
+                        let mod_labels: Vec<&str> = hotkeys::HotkeyModifier::ALL
+                            .iter()
+                            .map(|m| m.label())
+                            .collect();
+                        let mut mod_idx = this.extra.hotkey_config.modifiers.index();
+                        let picked = ui.in_rect("global-hotkey-mod", b, |ui| {
+                            ComboBox::new(&mut mod_idx, &mod_labels)
+                                .width(b.width())
+                                .show(ui)
+                        });
+                        if picked {
+                            let next = hotkeys::HotkeyModifier::from_index(mod_idx);
+                            if next != this.extra.hotkey_config.modifiers {
+                                this.extra.hotkey_config.modifiers = next;
+                                this.save();
+                            }
+                        }
+                        this.fold_body(ui, |this, ui| {
+                            let mut changed = false;
+                            if this.setting_switch(ui, tr("Playback (Space, ←, →)"), this.extra.hotkey_config.playback) {
+                                this.extra.hotkey_config.playback ^= true;
+                                changed = true;
+                            }
+                            if this.setting_switch(ui, tr("Volume (↑, ↓)"), this.extra.hotkey_config.volume) {
+                                this.extra.hotkey_config.volume ^= true;
+                                changed = true;
+                            }
+                            if this.setting_switch(ui, tr("Like current song (L)"), this.extra.hotkey_config.like) {
+                                this.extra.hotkey_config.like ^= true;
+                                changed = true;
+                            }
+                            if this.setting_switch(ui, tr("Seek ±10 s (, / .)"), this.extra.hotkey_config.seek) {
+                                this.extra.hotkey_config.seek ^= true;
+                                changed = true;
+                            }
+                            if this.setting_switch(ui, tr("Toggle mini player (M)"), this.extra.hotkey_config.mini) {
+                                this.extra.hotkey_config.mini ^= true;
+                                changed = true;
+                            }
+                            if this.setting_switch(ui, tr("Pitch shift ([ / ])"), this.extra.hotkey_config.pitch) {
+                                this.extra.hotkey_config.pitch ^= true;
+                                changed = true;
+                            }
+                            if changed {
+                                this.save();
+                            }
+                        });
+                        let taken = this
+                            .hotkeys
+                            .as_ref()
+                            .map(|h| h.taken.join(", "))
+                            .filter(|keys| !keys.is_empty());
+                        if let Some(keys) = taken {
+                            setting_hint(
+                                ui,
+                                &tf("Used by another program: {keys}", &[("keys", &keys)]),
+                            );
                         }
                     }
                 }

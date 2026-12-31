@@ -228,7 +228,7 @@ impl Listening {
         }
     }
 
-    fn checkpoint(&mut self) {
+    pub(crate) fn checkpoint(&mut self) {
         if let (Some(a), Some(p)) = (&mut self.active, self.plays.back()) {
             a.saved_ms = p.heard_ms;
             self.send(journal::Change::Progress(p.started_ms, p.heard_ms, p.skipped));
@@ -421,7 +421,7 @@ impl Listening {
         self.plays.iter().rev().take_while(|p| p.day >= day).filter(|p| !p.skipped).map(|p| p.uri.as_str()).collect()
     }
 
-    fn recent(&self) -> Vec<String> {
+    pub(crate) fn recent(&self) -> Vec<String> {
         self.plays.iter().rev().take(500).map(|p| p.uri.clone()).collect()
     }
 }
@@ -437,7 +437,7 @@ impl Desk {
         if self.jobs.user.trim().is_empty() {
             return;
         }
-        let enabled = !self.extra.no_local_history;
+        let enabled = !self.extra.no_local_history && !self.extra.private_session;
         let local = self.remote_target().is_none();
         let on_page = self.route == Route::Listening;
         let log = &mut self.v.listening;
@@ -462,9 +462,10 @@ impl Desk {
             tr("Stored on this device for this account"), |this, ui| {
                 if this.setting_switch(ui, tr("Remember local listening"), !this.extra.no_local_history) {
                     this.extra.no_local_history = !this.extra.no_local_history;
-                    this.player.send(PlayerCommand::SetLocalHistory(!this.extra.no_local_history));
+                    let active = !this.extra.no_local_history && !this.extra.private_session;
+                    this.player.send(PlayerCommand::SetLocalHistory(active));
                     let log = &mut this.v.listening;
-                    let recent = if this.extra.no_local_history { log.checkpoint(); Vec::new() } else { log.recent() };
+                    let recent = if !active { log.checkpoint(); Vec::new() } else { log.recent() };
                     this.player.send(PlayerCommand::SetRecentTracks(recent));
                     this.save();
                 }

@@ -1330,6 +1330,12 @@ impl Engine {
                 self.sync_queue_state();
                 self.publish();
             }
+            PlayerCommand::ExtendContext { context_uri, tracks } => {
+                if self.queue.extend_context(&context_uri, tracks) > 0 {
+                    self.sync_queue_state();
+                    self.publish();
+                }
+            }
             PlayerCommand::AppendDj { revision, tracks } => {
                 if self.queue.revision != revision || self.queue.before_dj.is_none() {
                     return false;
@@ -2028,10 +2034,20 @@ impl Engine {
         }
     }
 
+    fn clear_missing_output(&mut self) {
+        if let Some(ref wanted) = self.output {
+            let exists = Player::outputs().iter().any(|(id, _)| id == wanted);
+            if !exists {
+                self.output = None;
+            }
+        }
+    }
+
     /// Continues on the device that is there now after the output was unplugged
     /// or reconfigured, while refusing to loop on a device that keeps vanishing.
     pub(crate) fn reopen_output(&mut self, position_ms: u64) {
         self.reopening_output = true;
+        self.clear_missing_output();
         if self.pause_on_disconnect {
             self.park_output(position_ms);
             return;
@@ -2081,7 +2097,9 @@ impl Engine {
                 };
                 self.before_command(&command);
                 match command {
-                    PlayerCommand::TogglePause => {
+                    PlayerCommand::TogglePause | PlayerCommand::SetPaused(false) => {
+                        self.device_losses.clear();
+                        self.clear_missing_output();
                         if let Some(track) = self.state.now_playing.clone() {
                             self.pending = Some(track);
                         } else if let Some(track) = self.queue.current_track() {

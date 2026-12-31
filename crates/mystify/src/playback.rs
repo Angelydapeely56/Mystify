@@ -1220,6 +1220,15 @@ impl Desk {
                     close = !matches!(tool, Shuffle | Repeat | Like | Canvas);
                 }
             }
+            if self.can_mini_player() {
+                let item = MenuItem::new(tr("Floating lyrics bar"))
+                    .icon(Icon::Lyrics)
+                    .shortcut("Ctrl+Shift+L");
+                if ui.add(item).clicked() && interactive {
+                    self.v.mini_lyrics_bar_requested = true;
+                    close = true;
+                }
+            }
             // This menu does not scroll, and small windows have room for ten.
             for b in self.extensions.buttons().into_iter().take(10) {
                 let (enabled, opacity) = (ui.enabled, ui.opacity);

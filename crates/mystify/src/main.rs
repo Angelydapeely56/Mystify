@@ -680,9 +680,33 @@ impl Mystify {
                 }
             }
             if !matches!(self.auth, Auth::Waiting { .. }) {
-                let label = tr("Proxy settings");
-                let size = ui.ctx.measure(label, 14., Weight::Semibold).x + 36.;
-                if pill(ui, "proxy-settings", sub(a, (w - size) * 0.5, 255., size, 34.), label, None, false) {
+                let can_offline = !OfflineManifest::load_default().is_empty()
+                    || login::load_stored_session().is_some();
+                let proxy_label = tr("Proxy settings");
+                let proxy_w = ui.ctx.measure(proxy_label, 14., Weight::Semibold).x + 36.;
+                if can_offline {
+                    let off_label = tr("Open offline");
+                    let off_w = ui.ctx.measure(off_label, 14., Weight::Semibold).x + 36.;
+                    let total_w = proxy_w + 10. + off_w;
+                    let start_x = (w - total_w) * 0.5;
+                    if pill(ui, "open-offline", sub(a, start_x, 255., off_w, 34.), off_label, None, false) {
+                        if let Some(t) = self.task.take() {
+                            t.abort();
+                        }
+                        let session = AuthSession::saved().unwrap_or_else(AuthSession::offline_placeholder);
+                        let mut d = Desk::new(session);
+                        d.v.monitors = self.monitors.clone();
+                        d.v.offline = true;
+                        self.desk = Some(d);
+                        self.login_since = None;
+                        self.proxy = None;
+                        self.auth = Auth::Checking;
+                        return;
+                    }
+                    if pill(ui, "proxy-settings", sub(a, start_x + off_w + 10., 255., proxy_w, 34.), proxy_label, None, false) {
+                        self.proxy = Some(proxy::Form::default())
+                    }
+                } else if pill(ui, "proxy-settings", sub(a, (w - proxy_w) * 0.5, 255., proxy_w, 34.), proxy_label, None, false) {
                     self.proxy = Some(proxy::Form::default())
                 }
             }
@@ -981,6 +1005,34 @@ impl App for Mystify {
             }
         } else if let Some(d) = self.desk.as_mut() {
             d.tick(ctx);
+            if std::mem::take(&mut d.v.mini_toggle_requested) && d.can_mini_player() {
+                if let Some(w) = self.window.as_deref() {
+                    if self.mini.active() {
+                        self.mini.exit(w);
+                        d.v.mini_artwork.clear(ctx);
+                        d.v.mini_lyrics.clear();
+                    } else if self.mini.enter(w) {
+                        d.v.search_history_open = false;
+                        d.v.editing = false;
+                    }
+                    ctx.set_focus(None);
+                    ctx.request_repaint();
+                }
+            }
+            if std::mem::take(&mut d.v.mini_lyrics_bar_requested) && d.can_mini_player() {
+                if let Some(w) = self.window.as_deref() {
+                    if self.mini.lyrics_bar_open() {
+                        self.mini.exit(w);
+                        d.v.mini_artwork.clear(ctx);
+                        d.v.mini_lyrics.clear();
+                    } else if self.mini.enter_lyrics_bar(w) {
+                        d.v.search_history_open = false;
+                        d.v.editing = false;
+                    }
+                    ctx.set_focus(None);
+                    ctx.request_repaint();
+                }
+            }
             if self.mini.active() && !d.can_mini_player() {
                 if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
                 d.v.mini_artwork.clear(ctx);
@@ -988,7 +1040,12 @@ impl App for Mystify {
             }
             if self.mini.active() {
                 drew_mini = true;
-                if let Some(action) = d.mini_ui(ctx, self.glow.unwrap(), self.mini.lyrics_open()) {
+                if let Some(action) = d.mini_ui(
+                    ctx,
+                    self.glow.unwrap(),
+                    self.mini.lyrics_open(),
+                    self.mini.lyrics_bar_open(),
+                ) {
                     if action == mini::MiniAction::Restore {
                         if let Some(w) = self.window.as_deref() { self.mini.exit(w); }
                         d.v.mini_artwork.clear(ctx);
@@ -998,13 +1055,25 @@ impl App for Mystify {
                     } else if action == mini::MiniAction::Lyrics {
                         if let Some(w) = self.window.as_deref() { self.mini.toggle_lyrics(w); }
                         ctx.request_repaint();
+                    } else if action == mini::MiniAction::LyricsBar {
+                        if let Some(w) = self.window.as_deref() { self.mini.toggle_lyrics_bar(w); }
+                        ctx.request_repaint();
                     } else {
                         d.mini_action(action, ctx.time);
                     }
                 }
             } else {
                 d.shell(ctx, self.glow.unwrap());
-                if std::mem::take(&mut d.v.mini_requested) && d.can_mini_player() {
+                if std::mem::take(&mut d.v.mini_lyrics_bar_requested) && d.can_mini_player() {
+                    if let Some(w) = self.window.as_deref() {
+                        if self.mini.enter_lyrics_bar(w) {
+                            d.v.search_history_open = false;
+                            d.v.editing = false;
+                            ctx.set_focus(None);
+                            ctx.request_repaint();
+                        }
+                    }
+                } else if std::mem::take(&mut d.v.mini_requested) && d.can_mini_player() {
                     if let Some(w) = self.window.as_deref() {
                         if self.mini.enter(w) {
                             d.v.search_history_open = false;
@@ -1210,9 +1279,10 @@ fn run_app() -> Result<(), String> {
                 Ok(s) => Auth::Ready(s),
                 Err(e)
                     if login::poll_retryable(&e)
-                        && login::load_stored_session().is_some() =>
+                        && (login::load_stored_session().is_some()
+                            || !OfflineManifest::load_default().is_empty()) =>
                 {
-                    Auth::Start(tr("Couldn't reach Spotify. Check your connection."))
+                    Auth::Ready(AuthSession::saved().unwrap_or_else(AuthSession::offline_placeholder))
                 }
                 Err(_) => Auth::Start(tr("Connect your Spotify account to get started.")),
             };

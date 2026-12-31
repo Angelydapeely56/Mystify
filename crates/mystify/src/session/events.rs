@@ -88,6 +88,18 @@ impl Desk {
             Event::ArtistYear(uri, year) => {
                 self.v.artist_years.insert(uri, year);
             }
+            Event::ArtistDiscography(uri, tracks) => {
+                let eligible: Vec<Track> = tracks
+                    .into_iter()
+                    .filter(|t| !self.track_blocked(t) && !self.hidden_track(&uri, &t.uri))
+                    .collect();
+                if !eligible.is_empty() {
+                    self.player.send(PlayerCommand::ExtendContext {
+                        context_uri: uri,
+                        tracks: eligible,
+                    });
+                }
+            }
             Event::Radio(label, context, request, result) => self.radio_loaded(ctx, &label, &context, request, result),
             Event::PlaylistRecommendations(uri, seq, result) => {
                 let blocked: HashSet<String> = self.extra.blocked_artists.iter().cloned().collect();

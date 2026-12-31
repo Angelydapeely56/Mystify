@@ -474,6 +474,25 @@ impl AuthSession {
         Some(Self::from_dbrts_saved(dbrts))
     }
 
+    /// Minimal offline-only session used when launching without internet access and
+    /// no cached login tokens, so downloaded playlists and local files remain playable.
+    pub fn offline_placeholder() -> Self {
+        Self {
+            inner: Arc::new(SessionInner {
+                username: std::sync::Mutex::new(None),
+                persist_standard: false,
+                state: tokio::sync::Mutex::new(SessionState {
+                    access_token: String::new(),
+                    expires_at_ms: 0,
+                    nonce: String::new(),
+                    refresh_token: String::new(),
+                    dbrts: None,
+                    fallback: None,
+                }),
+            }),
+        }
+    }
+
     fn from_saved(
         stored: crate::login::StoredSession,
         username: Option<String>,

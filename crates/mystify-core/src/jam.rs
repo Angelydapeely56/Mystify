@@ -1345,4 +1345,12 @@ mod tests {
         let u2 = parse_dealer_session_update("hm://social-connect/v2/session_update", payload).unwrap();
         assert_eq!(u2.reason, JamUpdateReason::UserJoined);
     }
+
+    #[test]
+    fn parse_jam_link_handles_multibyte_utf8_without_panicking() {
+        assert!(parse_jam_link("造花であろうとした者", false).is_none());
+        assert!(parse_jam_link("造花であろうとした者", true).is_none());
+        assert!(parse_jam_link("日本語のとても長い曲名テスト文字列", false).is_none());
+        assert!(parse_jam_link("spotify:socialsession:abc123XYZ", false).is_some());
+    }
 }
