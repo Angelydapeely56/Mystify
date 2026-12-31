@@ -2432,10 +2432,14 @@ fn evict_page_map(
             .unwrap_or_default();
         if uri != self.movie.uri {
             self.movie.clear(ctx);
+            self.movie.external = false;
             self.movie.uri = uri.to_owned();
             if !cfg!(windows) || !uri.starts_with("spotify:track:") {
                 self.movie.available = Some(false);
             }
+        }
+        if self.movie.external {
+            return;
         }
         let can_canvas =
             cfg!(windows) && uri.starts_with("spotify:track:") && !ctx.software_renderer();

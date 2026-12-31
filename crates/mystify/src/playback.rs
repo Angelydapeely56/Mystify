@@ -119,6 +119,8 @@ pub struct Movie {
     pub start: f64,
     pub last_visible: f64,
     pub token: u64,
+    /// An extension supplied the cover video, so Canvas leaves it alone.
+    pub external: bool,
     pub meta_retry_at: f64,
     pub meta_failures: u32,
     pub video_retry_at: f64,
@@ -210,7 +212,7 @@ impl Movie {
         if self.frames.is_empty() {
             return;
         }
-        let active = playing && ui.ctx.input.focused;
+        let active = playing && (ui.ctx.input.focused || self.external);
         if active {
             let dt = (ui.ctx.time - self.start) * FPS;
             ui.ctx.request_repaint_after(Duration::from_secs_f64(
