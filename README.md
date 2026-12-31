@@ -162,10 +162,12 @@ cargo build --locked --release -p mystify
 
 Cargo outputs the binary to `target/release/Mystify.exe`.
 
-### Linux & macOS (experimental source builds)
+### Linux, macOS & Mobile (Android / iOS)
 
 > [!NOTE]
 > **Platform support:** Official prebuilt releases are **Windows-only**, and we aren't planning official releases for other operating systems right now. Mystify is still evolving and our focus is getting performance and features rock-solid on Windows first. I'm a high school student and don't have macOS hardware to test on, and maintaining official Linux packages across different NVIDIA/Vulkan driver setups adds extra overhead. That said, you're always welcome to clone the repo, build and tweak Mystify locally on Linux or macOS, and open issues or pull requests.
+>
+> **Android & iOS:** A mobile version is not planned anytime soon. Between desktop being the priority, the mobile UI/background-audio work required, and stricter Google Android sideloading / developer verification rules (plus Apple's App Store and signing restrictions), Mystify is staying desktop-only for the foreseeable future.
 
 <details>
 <summary><b>Linux build steps (Ubuntu/Debian, Fedora, Arch)</b></summary>

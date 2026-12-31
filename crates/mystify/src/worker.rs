@@ -736,6 +736,7 @@ impl Jobs {
             let ext = match format {
                 image::ImageFormat::Jpeg => "jpg",
                 image::ImageFormat::Png => "png",
+                image::ImageFormat::WebP => "webp",
                 _ => return None,
             };
             image::load_from_memory_with_format(&bytes, format).ok()?;
@@ -2135,5 +2136,24 @@ mod radio_tests {
             Some(track("seed"))
         ));
         assert_eq!(titles(&tracks), ["seed"]);
+    }
+
+    #[test]
+    fn webp_cover_images_decode_cleanly() {
+        let mut buf = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            4,
+            4,
+            image::Rgba([220, 40, 90, 255]),
+        ))
+        .write_to(&mut buf, image::ImageFormat::WebP)
+        .unwrap();
+        let bytes = buf.into_inner();
+        assert_eq!(
+            image::guess_format(&bytes).unwrap(),
+            image::ImageFormat::WebP
+        );
+        let decoded = image::load_from_memory(&bytes).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (4, 4));
     }
 }

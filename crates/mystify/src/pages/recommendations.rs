@@ -244,8 +244,11 @@ impl Desk {
 
             if ar.clicked() {
                 add_clicked = Some((i, track.clone()));
-            } else if r.clicked() && !album_clicked {
-                self.play_once(ui.ctx, track);
+            } else if (r.clicked() || r.double_clicked) && !album_clicked {
+                let clicked_art = ui.ctx.input.pointer.is_some_and(|p| art_rect.contains(p));
+                if !self.extra.double_click_to_play || r.double_clicked || clicked_art {
+                    self.play_once(ui.ctx, track);
+                }
             } else if r.secondary_clicked && !on_artist {
                 self.popup(ui.ctx, Menu::track(track.clone(), None));
             }
