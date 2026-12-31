@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.0-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.1-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -114,17 +114,18 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 | --- | --- | --- | --- |
 | `Ctrl+K` | Global search | `L` / `Q` | Toggle Lyrics / Queue panel |
 | `Ctrl+F` | Filter inside playlist or Settings | `Ctrl+Shift+M` | Toggle compact mini player |
-| `Ctrl+J` | Jump to currently playing track | `F11` | Toggle Full-Screen Mode |
-| `Ctrl+H` | Listening history & stats | `Ctrl+Z` | Undo track removal (within 30 s) |
+| `Ctrl+J` | Jump to currently playing track | `Ctrl+Shift+L` | Toggle floating lyrics bar |
+| `Ctrl+H` | Listening history & stats | `F11` | Toggle Full-Screen Mode |
+| `Ctrl+Z` | Undo track removal (within 30 s) | `Esc` | Close modal or overlay |
 
 ---
 
-## What's New in 0.10.0
+## What's New in 0.10.1
 
-- **High-Hz Liquid Glass rendering & video fixes (Issue #176):** Quality-aware Liquid Glass capture and reach reduction at Reduced/Low graphics settings, multi-monitor refresh-rate detection, and clean NV12 stride and dynamic canvas dimension handling.
-- **Smaller binary, lower RAM/VRAM & Storage UI:** OS-specific `wgpu` backends, unified `rustls` TLS (removing `native-tls` and blocking HTTP), compressed embedded locales and fonts (`~1.85 MB` smaller release binary), on-demand system font loading, tighter cover art/page/track caches, lazy-loaded listening history, plus a **Storage & Cache** breakdown with per-category Clear buttons and a Cover cache limit picker under **Settings → System**.
-- **Settings redesign & optional Discord Rich Presence (Issue #177):** Collapsible Settings subsections (auto-expanded when searching), an optional pure-Rust **Discord Rich Presence** toggle under **Settings → General** (off by default, clears on pause/close), and a Square cover shape option.
-- **Spicetify-class Extension & Theme Platform:** New `Mystify.player` (`setCoverVideo`, `setCoverImage`, `clearCoverOverride`, `setStatusBadge`), `Mystify.lyrics.registerProvider`, and native `Mystify.pages` Custom Pages APIs; URL installer, `@updateURL` update checks, Browse Community link, hot-reload polling, Slider/Color extension settings, and an Extension **Console & Inspector**; Theme Studio `@scheme` color scheme switcher, declarative `@setting` controls, WCAG contrast ratio indicator, and official TypeScript definitions (`docs/mystify.d.ts`).
+- **Private Session (Issue #179):** Toggle Private Session from **Settings → General → Phone and history** or by right-clicking your profile avatar. Pauses Spotify listening history, local history, and Discord Rich Presence while active, and marks your device as a private session on Spotify Connect.
+- **Built-in Discord Rich Presence app (Issue #177):** Discord Rich Presence now works out of the box with Mystify's official Discord application — just enable the toggle under **Settings → General** (custom Application IDs remain optional).
+- **Floating Lyrics Bar & Customizable Global Hotkeys:** Press `Ctrl+Shift+L` (or open from the player bar `...` menu or Mini Player lyrics header) for a compact always-on-top 2-line synced lyrics strip. Windows global hotkeys under **Settings → Controls** now support selectable modifier presets (`Ctrl+Alt+Shift`, `Ctrl+Shift`, `Alt+Shift`, `Ctrl+Alt`) and toggleable actions for Playback, Volume, Like, Seek ±10 s, Mini Player, and Pitch shift.
+- **Bug fixes & security:** Fixed multibyte UTF-8 crash in search/Jam link parsing (Issue #181 / PR #184), fixed offline startup getting stuck on "Connecting to Spotify…" with saved or desktop-imported sessions plus an **Open offline** fallback (Issue #182 / PR #185), queued full artist discographies instead of only top 10 tracks (Issue #180), fixed Bluetooth disconnect/reconnect audio handoff and 47 s auto-pause (Issue #183), and replaced hardcoded IPC/Cast nonces with random values.
 
 Read [RELEASE_NOTES.md](RELEASE_NOTES.md) for the full version history.
 
