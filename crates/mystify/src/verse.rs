@@ -368,6 +368,9 @@ impl Desk {
         if search.song != song.uri {
             *search = collection_tools::LyricSearch { song: song.uri.clone(), ..Default::default() };
         }
+        if self.extra.hide_lyric_buttons {
+            return false;
+        }
         let foot = rect(b.left(), b.bottom() + 2., b.width(), 36.);
         let toggle = sub(foot, 0., 0., 34., 36.);
         if !search.open {
@@ -574,7 +577,7 @@ impl Desk {
             TextAlign::Left
         });
         let (furigana, latin) = readings::wanted(l.lines.iter().map(|l| l.words.as_str()));
-        let b = rect(a.center().x - width * 0.5, a.top(), width, (a.height() - 40.).max(1.));
+        let b = rect(a.center().x - width * 0.5, a.top(), width, (a.height() - if self.extra.hide_lyric_buttons { 0. } else { 40. }).max(1.));
         if !l.lines.is_empty() && self.find_lyrics(ui, b, song, l, synced) { return; }
         let done = ui.in_rect(("verse", &song.uri, big), b, |ui| {
             let offset = self.extra.effective_lyric_offset(&song.uri);
@@ -811,7 +814,7 @@ impl Desk {
             return;
         }
         let foot = &self.v.collection_tools.lyrics;
-        if (furigana || latin) && !foot.open {
+        if (furigana || latin) && !foot.open && !self.extra.hide_lyric_buttons {
             self.verse_foot(ui, rect(b.left() + 102., b.bottom() + 6., (width - 102.).max(1.), 26.), l, flat)
         }
     }

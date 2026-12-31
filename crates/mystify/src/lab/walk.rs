@@ -11,6 +11,7 @@ mod casting;
 mod discover;
 mod discover_weekly;
 mod lyric_timing;
+mod many_songs;
 mod downloads;
 mod found;
 mod moods;

@@ -319,6 +319,12 @@ impl Desk {
         let exit = button_width(ui, tr("Sign out"), 14., 32., 118.);
         if let Some(p) = self.pages.get(&Route::Profile).cloned() {
             if let Page::Profile(user) = p.as_ref() {
+                let card = sub(a, 8., 8., a.width() - exit - 40., 78.);
+                let (r, h) = hit(ui, "own-profile", card, tr("Profile"));
+                ui.painter().fill(card, 18., tone(0.06 * h));
+                if r.clicked() {
+                    self.go(Route::User(format!("spotify:user:{}", user.username)));
+                }
                 self.cover(
                     ui,
                     sub(a, 15., 14., 66., 66.),
@@ -924,6 +930,10 @@ impl Desk {
                 }
                 if this.setting_switch(ui, tr("Japanese, Korean and Chinese in Latin letters"), this.extra.lyric_latin) {
                     this.extra.lyric_latin ^= true;
+                    this.save()
+                }
+                if this.setting_switch(ui, tr("Show buttons below the lyrics"), !this.extra.hide_lyric_buttons) {
+                    this.extra.hide_lyric_buttons ^= true;
                     this.save()
                 }
                 let b = this.setting(ui, tr("Timing adjustment"));
