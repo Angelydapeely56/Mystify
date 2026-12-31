@@ -1564,5 +1564,7 @@
   "Floating lyrics bar": "Schwebende Songtext-Leiste",
   "Floating lyrics bar  ·  Ctrl+Shift+L": "Schwebende Songtext-Leiste  ·  Strg+Umschalt+L",
   "Ctrl+Shift+M": "Strg+Umschalt+M",
-  "Ctrl+Shift+L": "Strg+Umschalt+L"
+  "Ctrl+Shift+L": "Strg+Umschalt+L",
+  "Default (Mystify)": "Standard (Mystify)",
+  "Leave blank to use Mystify’s built-in Discord app, or enter a custom Application ID.": "Leer lassen, um die integrierte Mystify-Discord-App zu verwenden, oder eine eigene Anwendungs-ID eingeben."
 }

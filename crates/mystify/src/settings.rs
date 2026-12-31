@@ -642,7 +642,7 @@ impl Desk {
                     let r = ui.in_rect("discord-app-id", b, |ui| {
                         ui.add(
                             TextEdit::new(&mut this.extra.discord_app_id)
-                                .hint("e.g. 1234567890123456789")
+                                .hint(tr("Default (Mystify)"))
                                 .width(b.width()),
                         )
                     });
@@ -653,7 +653,7 @@ impl Desk {
                     }
                     setting_hint(
                         ui,
-                        tr("Enter a Discord Application ID from discord.com/developers/applications until an official Mystify ID is configured."),
+                        tr("Leave blank to use Mystify’s built-in Discord app, or enter a custom Application ID."),
                     );
                 }
             },

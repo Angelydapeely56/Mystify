@@ -1564,5 +1564,7 @@
   "Floating lyrics bar": "Barra testi mobile",
   "Floating lyrics bar  ·  Ctrl+Shift+L": "Barra testi mobile  ·  Ctrl+Maiusc+L",
   "Ctrl+Shift+M": "Ctrl+Maiusc+M",
-  "Ctrl+Shift+L": "Ctrl+Maiusc+L"
+  "Ctrl+Shift+L": "Ctrl+Maiusc+L",
+  "Default (Mystify)": "Predefinita (Mystify)",
+  "Leave blank to use Mystify’s built-in Discord app, or enter a custom Application ID.": "Lascia vuoto per usare l’app Discord integrata di Mystify o inserisci un ID applicazione personalizzato."
 }

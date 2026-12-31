@@ -1564,5 +1564,7 @@
   "Floating lyrics bar": "Pływający pasek tekstu",
   "Floating lyrics bar  ·  Ctrl+Shift+L": "Pływający pasek tekstu  ·  Ctrl+Shift+L",
   "Ctrl+Shift+M": "Ctrl+Shift+M",
-  "Ctrl+Shift+L": "Ctrl+Shift+L"
+  "Ctrl+Shift+L": "Ctrl+Shift+L",
+  "Default (Mystify)": "Domyślna (Mystify)",
+  "Leave blank to use Mystify’s built-in Discord app, or enter a custom Application ID.": "Zostaw puste, aby użyć wbudowanej aplikacji Discord Mystify, lub wpisz własne ID aplikacji."
 }

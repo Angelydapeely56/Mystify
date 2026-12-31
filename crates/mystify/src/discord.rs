@@ -11,6 +11,17 @@ const OP_FRAME: u32 = 1;
 const MAX_FRAME_BYTES: u32 = 64 * 1024;
 const RECONNECT_INTERVAL: Duration = Duration::from_secs(15);
 const SEEK_DRIFT_MS: u64 = 3_000;
+/// Official Mystify Discord Application ID used when no custom ID is configured.
+pub const DEFAULT_APP_ID: &str = "1588115762961457164";
+
+pub fn effective_app_id(custom: &str) -> &str {
+    let trimmed = custom.trim();
+    if trimmed.is_empty() {
+        DEFAULT_APP_ID
+    } else {
+        trimmed
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ActivityUpdate {
@@ -258,7 +269,7 @@ impl DiscordRpc {
     }
 
     pub fn sync(&mut self, enabled: bool, app_id: &str, state: &PlayerState) {
-        let app_id = app_id.trim();
+        let app_id = effective_app_id(app_id);
         if !enabled || app_id.is_empty() {
             self.close();
             return;
@@ -412,6 +423,13 @@ mod tests {
         let header: [u8; 8] = frame[..8].try_into().unwrap();
         assert_eq!(decode_frame_header(&header), (OP_HANDSHAKE, payload.len() as u32));
         assert_eq!(&frame[8..], payload);
+    }
+
+    #[test]
+    fn effective_app_id_falls_back_to_default_mystify_id() {
+        assert_eq!(effective_app_id(""), DEFAULT_APP_ID);
+        assert_eq!(effective_app_id("   "), DEFAULT_APP_ID);
+        assert_eq!(effective_app_id(" 999888777 "), "999888777");
     }
 
     #[test]
