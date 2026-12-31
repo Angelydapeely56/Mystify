@@ -226,7 +226,10 @@ impl Locations {
             key.set_u32("DesktopShortcut", self.desktop.is_some() as u32)?;
             drop(key);
             txn.commit()?;
-            crate::autostart::retarget_to(&exe);
+            // A temporary test installation must never redirect the user's startup entry.
+            if self.key == KEY {
+                crate::autostart::retarget_to(&exe);
+            }
             Ok(())
         })();
         if result.is_err() {
