@@ -715,14 +715,17 @@ impl Desk {
         ];
         let glass_lyrics = self.v.lyrics_open && expand < 0.5;
         if let (true, Some(song)) = (glass_lyrics, self.audio.now_playing.clone()) {
+            // The bar gets its second row at once, the lines make room for it smoothly.
+            let bar_room = ctx.animate(Id::new("glass-lyrics-bar"), bar_h, SLIDE);
             let lyrics_box = Rect {
                 min: vec2(page.left(), inset),
-                max: vec2(page.right(), (bar.top() - 12.).max(inset + 120.)),
+                max: vec2(page.right(), (bar.bottom() - bar_room - 12.).max(inset + 120.)),
             };
             region(ctx, "glass-lyrics-page", lyrics_box, |ui| {
                 ui.opacity = (1. - expand * 2.).max(0.) * lang_alpha;
-                let pad = if lyrics_box.width() < 700. { 16. } else { 44. };
-                self.verse(ui, lyrics_box.shrink2(vec2(pad, 8.)), &song, self.audio.position_ms, lyrics_box.width() >= 640.);
+                // Without steps, as the panels at the sides slide.
+                let pad = (lyrics_box.width() * 0.06).clamp(16., 44.);
+                self.verse(ui, lyrics_box.shrink2(vec2(pad, 8.)), &song, self.audio.position_ms, true);
                 if icon(ui, "close-glass-lyrics", sub(lyrics_box, lyrics_box.width() - 40., 4., 36., 36.), Icon::Close, tr("Close panel"), false) {
                     self.v.lyrics_open = false;
                 }
