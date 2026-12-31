@@ -1410,6 +1410,8 @@ pub fn block_on<F: std::future::Future>(fut: F) -> F::Output {
 }
 
 fn main() {
+    #[cfg(all(feature = "lab", target_os = "macos"))]
+    now_playing::lock::preview();
     crash::install();
     mystify_core::proxy::init_tls();
     rust_glass::hide_unused_nvidia_vulkan();
