@@ -584,7 +584,7 @@ impl Desk {
         region(ctx, "lyrics-page", a, |ui| {
             ui.opacity = shown;
             ui.painter().fill(a, 8., color);
-            let pad = if a.width() < 700. { 24. } else { 64. };
+            let pad = (a.width() * 0.08).clamp(24., 64.);
             self.verse(ui, a.shrink2(vec2(pad, 16.)), song, self.audio.position_ms, true);
             if icon(ui, "close-lyrics", sub(a, a.width() - 48., 12., 36., 36.), Icon::Close, tr("Close panel"), false) {
                 self.v.lyrics_open = false;

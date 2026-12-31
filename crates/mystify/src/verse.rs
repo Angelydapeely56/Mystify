@@ -2,7 +2,7 @@
 use super::*;
 use rust_glass::{
     text::TextLayout,
-    widgets::scroll::{scroll_to, set_scroll_offset},
+    widgets::scroll::{restore_scroll_offset, scroll_position, scroll_to, set_scroll_offset},
 };
 use mystify_core::readings::{self, LineReading};
 use std::rc::Rc;
@@ -120,6 +120,28 @@ fn chip(ui: &mut Ui, key: &str, a: Rect, label: &str, on: bool) -> bool {
     ui.painter().fill(a, a.height() * 0.5, Color::white(0.08 + 0.07 * h + 0.17 * t));
     center(ui, a, label, 12., Weight::Semibold, Color::white(0.62 + 0.38 * h.max(t)));
     r.clicked()
+}
+
+/// How long the room for the lines must stay the same before they are laid out for it.
+const REST: f64 = 0.12;
+
+/// The width the lines are laid out for. While panels slide or an edge is dragged it stays, and the
+/// lines only grow or shrink with the room: new line breaks with every frame are slow and jump.
+fn laid_width(ctx: &mut Context, id: Id, width: f32) -> f32 {
+    let (mut laid, mut last, mut since) = ctx.try_get::<(f32, f32, f64)>(id).unwrap_or((width, width, ctx.time));
+    if (width - last).abs() > 0.01 {
+        (last, since) = (width, ctx.time)
+    }
+    if laid != width {
+        let left = since + REST - ctx.time;
+        if left <= 0. {
+            laid = width
+        } else {
+            ctx.request_repaint_after(Duration::from_secs_f64(left))
+        }
+    }
+    ctx.set(id, (laid, last, since));
+    laid
 }
 
 fn matches_lyric(words: &str, query: &str) -> bool {
@@ -532,15 +554,18 @@ impl Desk {
         let flat = big && css::spotify();
         // Black text needs a cover that is bright enough, and the big player is dark at the bottom.
         let dark = self.v.expanded || self.cover_color(Some((&song.art, song.color))).luma() < 0.36;
+        // Only these letters go with the width, so only they can be scaled along with it.
+        let laid_for = if big { let id = ui.make_id("lyric-width"); laid_width(ui.ctx, id, width) } else { width };
+        let fit = width / laid_for.max(1.);
         let size = if flat {
-            (width * 0.034).clamp(18., 48.)
+            (laid_for * 0.034).clamp(18., 48.)
         } else if big {
-            (width * 0.045).clamp(20., 64.)
+            (laid_for * 0.045).clamp(20., 64.)
         } else {
             20.
         } * lyric_scale(self.extra.lyric_size);
         let centered = big && !flat;
-        let wrap = width * if big { 0.83 } else { 0.90 };
+        let wrap = laid_for * if big { 0.83 } else { 0.90 };
         let style = TextStyle::new(size).weight(Weight::Bold).wrap(wrap).align(if centered {
             TextAlign::Center
         } else if l.is_rtl {
@@ -590,16 +615,45 @@ impl Desk {
             let active = if synced { focused_row(&laid.0, l, now) } else { None };
             // The first line stands at the top until the song has got far enough to scroll.
             // Dots take no room before and after their time.
-            let height = |n: usize| if laid.0[n].line.is_some() || active == Some(n) { laid.1[n] } else { 0. };
-            let (lead, tail) = if synced { (size * 0.25, (b.height() - *laid.1.last().unwrap()).max(0.) * 0.5) } else { (0., 0.) };
+            let height = |n: usize| if laid.0[n].line.is_some() || active == Some(n) { laid.1[n] * fit } else { 0. };
+            let (lead, tail) = if synced { (size * fit * 0.25, (b.height() - *laid.1.last().unwrap() * fit).max(0.) * 0.5) } else { (0., 0.) };
             let manual = ui.make_id("manual");
             if ui.ctx.input.scroll.y != 0. && ui.ctx.input.pointer.is_some_and(|p| b.contains(p)) {
                 ui.ctx.set(manual, ui.ctx.time + 3.)
             }
             let resume = ui.ctx.try_get::<f64>(manual).unwrap_or(0.);
             let n = active.unwrap_or(0);
-            let last = ui.ctx.try_get::<usize>(id.with("last"));
-            let follow = synced && ui.ctx.time >= resume && (last != Some(n) || resume > 0.);
+            // Before the lines are drawn, or they would be a frame behind the room they have.
+            let y = (lead + (0..n).map(height).sum::<f32>() + (height(n) - b.height()) * 0.5).max(0.);
+            let length = lead + laid.1.iter().sum::<f32>() * fit;
+            let seat = ui.make_id("seat");
+            let follow = synced && ui.ctx.time >= resume;
+            match ui.ctx.try_get::<(usize, f32, f32)>(seat) {
+                None if follow => restore_scroll_offset(ui, "lines", vec2(0., y)),
+                None => {}
+                Some((last, was, before)) => {
+                    let here = scroll_position(ui, "lines").y;
+                    if follow && last == n && (here - was).abs() < 0.5 {
+                        if (y - here).abs() > 0.01 {
+                            restore_scroll_offset(ui, "lines", vec2(0., y))
+                        }
+                    } else {
+                        // What is in the middle stays there.
+                        let resized = (length - before).abs() > 0.01;
+                        if resized {
+                            let half = b.height() * 0.5;
+                            restore_scroll_offset(ui, "lines", vec2(0., (here + half) * length / before.max(1.) - half))
+                        }
+                        if follow && (resized || last != n || resume > 0.) {
+                            scroll_to(ui, "lines", vec2(0., y))
+                        }
+                    }
+                }
+            }
+            ui.ctx.set(seat, (n, y, length));
+            if follow {
+                ui.ctx.set(manual, 0f64)
+            }
             let mode = if self.extra.reduce { LyricMode::Line } else { self.extra.lyric_mode };
             let tint = song.color.map(Color::hex).unwrap_or(accent_color()).lerp(WHITE, 0.80);
             let mut next = next_lyric_transition(&laid.0, l, now);
@@ -607,15 +661,16 @@ impl Desk {
             if let Some(ms) = next_supporting_transition(l, now) {
                 wake(ms);
             }
-            let fade = (b.height() * 0.22).min(size * 2.7);
+            let fade = (b.height() * 0.22).min(size * fit * 2.7);
+            let lights = ui.make_id("focus");
             ScrollArea::new().id("lines").height(b.height()).fade(fade, fade).show(ui, |ui| {
                 ui.spacing = 0.;
                 ui.space(lead);
                 for (n, (line, full)) in laid.0.iter().zip(laid.1.iter()).enumerate() {
                     let standalone_bg = line.line.is_some_and(|i| l.lines[i].is_background);
                     let on = synced && is_row_active(&laid.0, l, n, active, now);
-                    let lit = ui.ctx.animate_bool(id.with(("focus", n)), on, Tuning::new(0.42, 0.86)).clamp(0., 1.);
-                    let r = row(ui, if line.line.is_some() { *full } else { full * lit });
+                    let lit = ui.ctx.animate_bool(lights.with(n), on, Tuning::new(0.42, 0.86)).clamp(0., 1.);
+                    let r = row(ui, fit * if line.line.is_some() { *full } else { full * lit });
                     if !ui.clip.intersects(&r) {
                         continue;
                     }
@@ -649,7 +704,7 @@ impl Desk {
                         if lit > 0.02 {
                             let side = if centered { 0. } else if l.is_rtl { -0.6 } else { 0.6 };
                             let part = now.saturating_sub(line.from) as f32 / (line.until - line.from).max(1) as f32;
-                            dots(ui, origin + vec2(side * size, 0.), size, part, lit, shade(false, 0.), self.extra.reduce);
+                            dots(ui, origin + vec2(side * size * fit, 0.), size * fit, part, lit, shade(false, 0.), self.extra.reduce);
                             if on {
                                 wake(if self.extra.reduce { 100 } else { 0 })
                             }
@@ -674,7 +729,7 @@ impl Desk {
                     let left = |x: &TextLayout| origin.x - x.size.x * if centered { 0.5 } else if l.is_rtl { 1. } else { 0. };
                     let at = vec2(left(&main), r.center().y - total_h * 0.5);
                     let grow_factor = if standalone_bg { 0.04 } else if flat { 0.07 } else if big { 0.12 } else { 0.065 };
-                    let scale = 1. + if self.extra.reduce { 0. } else { lit * grow_factor };
+                    let scale = fit * (1. + if self.extra.reduce { 0. } else { lit * grow_factor });
                     let sung = !on && (active.is_some_and(|x| n < x) || (synced && now >= line.until));
                     let base_dim = shade(sung, h);
                     let dim = if standalone_bg { base_dim.fade(0.78) } else { base_dim };
@@ -748,17 +803,6 @@ impl Desk {
                     None => ui.ctx.request_repaint(),
                     Some(delay) => ui.ctx.request_repaint_after(delay),
                 }
-            }
-            if follow {
-                let y = (lead + (0..n).map(height).sum::<f32>() + (height(n) - b.height()) * 0.5).max(0.);
-                if last.is_none() {
-                    set_scroll_offset(ui, "lines", vec2(0., y));
-                    ui.ctx.request_repaint()
-                } else {
-                    scroll_to(ui, "lines", vec2(0., y))
-                }
-                ui.ctx.set(id.with("last"), n);
-                ui.ctx.set(manual, 0f64)
             }
             true
         });
