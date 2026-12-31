@@ -477,6 +477,11 @@ impl Desk {
                         }
                         setting_hint(ui, tr("Move the pointer there for controls and lyrics."));
                     }
+                    if this.setting_switch(ui, tr("Show the song on the lock screen and screen saver"), this.extra.lock_screen) {
+                        this.extra.lock_screen ^= true;
+                        this.save();
+                    }
+                    setting_hint(ui, tr("Anyone at this Mac can then see the lyrics and control playback."));
                 }
             },
         );

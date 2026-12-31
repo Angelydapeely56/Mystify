@@ -19,6 +19,8 @@ use objc2_foundation::{NSData, NSObjectProtocol, NSPoint, NSRect, NSRectEdge, NS
 use std::cell::{Cell, RefCell};
 use std::sync::Mutex;
 
+pub mod lock;
+
 const CARD: NSSize = NSSize::new(300., 570.);
 /// Below the notch.
 const ISLAND: NSSize = NSSize::new(400., 186.);
@@ -32,7 +34,7 @@ const LEVEL: isize = 26;
 const TITLE_CHARS: usize = 28;
 
 #[derive(Default)]
-struct Now {
+pub struct Now {
     uri: String,
     title: String,
     artist: String,
@@ -49,6 +51,8 @@ struct Now {
     loading: bool,
     /// Shows without movement.
     still: bool,
+    lyric_mode: LyricMode,
+    lyric_scale: f64,
 }
 
 impl Now {
@@ -57,6 +61,15 @@ impl Now {
         let gone = if self.playing { at.elapsed().as_millis() as u64 } else { 0 };
         (ms + gone).min(self.duration_ms.max(ms))
     }
+}
+
+/// The tall card of the menu bar, the wide one of the island, or the one beside the lyrics on the
+/// lock screen with a cover of this size.
+#[derive(Clone, Copy, PartialEq)]
+enum Shape {
+    Tall,
+    Wide,
+    Lock(f64),
 }
 
 struct Card {
@@ -203,15 +216,25 @@ fn button(mtm: MainThreadMarker, to: &NSView, frame: NSRect, name: &str, label: 
 }
 
 impl Card {
-    /// The tall card of the menu bar, or the wide one of the island.
-    fn new(mtm: MainThreadMarker, wide: bool) -> Self {
-        let size = if wide { ISLAND } else { CARD };
+    fn new(mtm: MainThreadMarker, shape: Shape) -> Self {
+        let wide = shape == Shape::Wide;
+        let (size, picture_at, x, y, w) = match shape {
+            Shape::Tall => (CARD, at(16., 16., 268., 268.), 16., 294., 268.),
+            Shape::Wide => (ISLAND, at(20., 8., 92., 92.), 128., 8., ISLAND.width - 148.),
+            Shape::Lock(side) => (NSSize::new(side, side + 136.), at(0., 0., side, side), 0., side + 16., side),
+        };
         let view = ground(mtm, NSRect::new(NSPoint::new(0., 0.), size));
-        let (cover, x, y, w) = if wide { (92., 128., 8., size.width - 148.) } else { (268., 16., 294., 268.) };
-        let cover = picture(mtm, &view, if wide { at(20., 8., cover, cover) } else { at(16., 16., cover, cover) }, 10.);
+        let cover = picture(mtm, &view, picture_at, 10.);
         let title = label(mtm, &view, at(x, y, w, 20.), 14., true, false);
         let artist = label(mtm, &view, at(x, y + 20., w, 17.), 12., false, false);
         artist.setTextColor(Some(&NSColor::secondaryLabelColor()));
+        if matches!(shape, Shape::Lock(_)) {
+            // Read from further away.
+            title.setFrame(at(x, y - 9., w, 28.));
+            title.setFont(Some(&NSFont::boldSystemFontOfSize(22.)));
+            artist.setFrame(at(x, y + 18., w, 20.));
+            artist.setFont(Some(&NSFont::systemFontOfSize(15.)))
+        }
         let seek = NSSlider::initWithFrame(NSSlider::alloc(mtm), at(x, y + 39., w, 18.));
         seek.setMaxValue(1.);
         seek.setContinuous(false);
@@ -228,21 +251,36 @@ impl Card {
             l.setTextColor(Some(&NSColor::secondaryLabelColor()))
         }
         let row = if wide { y + 66. } else { y + 76. };
-        let step = if wide { 40. } else { 52. };
-        let place = |n: f64| at(x + w * 0.5 + n * step - 16., row, 32., 32.);
-        let like = button(mtm, &view, place(-2.), "heart", tr("Like"));
-        let previous = button(mtm, &view, place(-1.), "backward.fill", tr("Previous track"));
-        let toggle = button(mtm, &view, place(0.), "play.fill", tr("Play"));
-        let next = button(mtm, &view, place(1.), "forward.fill", tr("Next track"));
-        let show = button(mtm, &view, place(2.), "macwindow", tr("Show Mystify"));
+        // Four buttons on the lock screen, five elsewhere.
+        let (step, first) = match shape {
+            Shape::Tall => (52., -2.),
+            Shape::Wide => (40., -2.),
+            Shape::Lock(_) => (60., -1.5),
+        };
+        let place = |n: f64| at(x + w * 0.5 + (first + n) * step - 16., row, 32., 32.);
+        let like = button(mtm, &view, place(0.), "heart", tr("Like"));
+        let previous = button(mtm, &view, place(1.), "backward.fill", tr("Previous track"));
+        let toggle = button(mtm, &view, place(2.), "play.fill", tr("Play"));
+        let next = button(mtm, &view, place(3.), "forward.fill", tr("Next track"));
         for (b, c) in [(&like, C::Like), (&previous, C::Previous), (&toggle, C::Toggle), (&next, C::Next)] {
-            menubar::connect(mtm, b, c)
+            menubar::connect(mtm, b, c);
+            if matches!(shape, Shape::Lock(_)) {
+                b.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown)
+            }
         }
-        unsafe {
-            show.setTarget(Some(&view));
-            show.setAction(Some(sel!(mystifyShow:)));
+        // The window cannot be reached while the screen is locked.
+        if !matches!(shape, Shape::Lock(_)) {
+            let show = button(mtm, &view, place(4.), "macwindow", tr("Show Mystify"));
+            unsafe {
+                show.setTarget(Some(&view));
+                show.setAction(Some(sel!(mystifyShow:)));
+            }
         }
-        let (top, count, height) = if wide { (112., 3, 21.) } else { (row + 44., 5, 28.) };
+        let (top, count, height) = match shape {
+            Shape::Tall => (row + 44., 5, 28.),
+            Shape::Wide => (112., 3, 21.),
+            Shape::Lock(_) => (0., 0, 0.),
+        };
         let lines = (0..count)
             .map(|n| label(mtm, &view, at(16., top + n as f64 * height, size.width - 32., height), if n == count / 2 { 14. } else { 12. }, n == count / 2, true))
             .collect();
@@ -265,6 +303,9 @@ impl Card {
         self.seek.setDoubleValue(ms as f64 / now.duration_ms.max(1) as f64);
         self.elapsed.setStringValue(&NSString::from_str(&clock(ms)));
         self.total.setStringValue(&NSString::from_str(&clock(now.duration_ms)));
+        if self.lines.is_empty() {
+            return;
+        }
         let found = match now.lyrics.as_deref() {
             Some(Page::Lyrics(l)) => around(l, ms.saturating_add_signed(now.offset), now.duration_ms, self.lines.len()),
             _ => None,
@@ -287,18 +328,21 @@ fn clock(ms: u64) -> String {
     format!("{}:{:02}", ms / 60_000, ms / 1000 % 60)
 }
 
+/// The line at `ms`, or -1 before the first, and whether the lyrics have times. There must be one.
+fn line_at(l: &lyrics::Lyrics, ms: u64, duration_ms: u64) -> (isize, bool) {
+    if l.sync_type != "UNSYNCED" {
+        return (playback::active_line(l, ms).map_or(-1, |n| n as isize), true);
+    }
+    ((l.lines.len() as u64 * ms / duration_ms.max(1)).min(l.lines.len() as u64 - 1) as isize, false)
+}
+
 /// `count` lines with the one sung at `ms` in the middle, and whether that one is known. Lyrics
 /// without times go along with the song.
 fn around(l: &lyrics::Lyrics, ms: u64, duration_ms: u64, count: usize) -> Option<(Vec<String>, bool)> {
     if l.lines.is_empty() {
         return None;
     }
-    let timed = l.sync_type != "UNSYNCED";
-    let now = if timed {
-        playback::active_line(l, ms).map_or(-1, |n| n as isize)
-    } else {
-        (l.lines.len() as u64 * ms / duration_ms.max(1)).min(l.lines.len() as u64 - 1) as isize
-    };
+    let (now, timed) = line_at(l, ms, duration_ms);
     let first = now - (count / 2) as isize;
     let line = |n: isize| usize::try_from(n).ok().and_then(|n| l.lines.get(n)).map_or(String::new(), |l| l.words.trim().to_owned());
     Some(((first..first + count as isize).map(line).collect(), timed && now >= 0))
@@ -342,27 +386,43 @@ fn island_frame(notch: NSRect, open: bool) -> NSRect {
     at(notch.origin.x + (notch.size.width - ISLAND.width) * 0.5, notch.origin.y - ISLAND.height, ISLAND.width, notch.size.height + ISLAND.height)
 }
 
+/// A clear window that floats over the others and takes clicks without coming to the front.
+fn overlay(mtm: MainThreadMarker, frame: NSRect) -> Retained<NSPanel> {
+    let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
+        NSPanel::alloc(mtm),
+        frame,
+        NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
+        NSBackingStoreType::Buffered,
+        false,
+    );
+    unsafe { panel.setReleasedWhenClosed(false) };
+    panel.setOpaque(false);
+    panel.setBackgroundColor(Some(&NSColor::clearColor()));
+    panel.setHasShadow(false);
+    panel.setHidesOnDeactivate(false);
+    panel.setBecomesKeyOnlyIfNeeded(true);
+    panel.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::IgnoresCycle,
+    );
+    panel.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
+    panel
+}
+
+fn paint(v: &NSView, color: &NSColor) {
+    unsafe {
+        let layer: *mut AnyObject = msg_send![v, layer];
+        // Held until the layer has it.
+        let color = color.CGColor();
+        let color: *const AnyObject = std::ptr::from_ref(&*color).cast();
+        let _: *mut AnyObject = msg_send![layer, performSelector: sel!(setBackgroundColor:), withObject: color];
+    }
+}
+
 impl Island {
     fn new(mtm: MainThreadMarker, notch: NSRect) -> Self {
         let frame = island_frame(notch, false);
-        let panel = NSPanel::initWithContentRect_styleMask_backing_defer(
-            NSPanel::alloc(mtm),
-            frame,
-            NSWindowStyleMask::Borderless | NSWindowStyleMask::NonactivatingPanel,
-            NSBackingStoreType::Buffered,
-            false,
-        );
-        unsafe { panel.setReleasedWhenClosed(false) };
+        let panel = overlay(mtm, frame);
         panel.setLevel(LEVEL);
-        panel.setOpaque(false);
-        panel.setBackgroundColor(Some(&NSColor::clearColor()));
-        panel.setHasShadow(false);
-        panel.setHidesOnDeactivate(false);
-        panel.setBecomesKeyOnlyIfNeeded(true);
-        panel.setCollectionBehavior(
-            NSWindowCollectionBehavior::CanJoinAllSpaces | NSWindowCollectionBehavior::Stationary | NSWindowCollectionBehavior::IgnoresCycle,
-        );
-        panel.setAppearance(NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua }).as_deref());
         let root = ground(mtm, NSRect::new(NSPoint::new(0., 0.), frame.size));
         root.setWantsLayer(true);
         let area = unsafe {
@@ -377,18 +437,12 @@ impl Island {
         root.addTrackingArea(&area);
         let body = Retained::into_super(ground(mtm, root.bounds()));
         rounded(&body, 10.);
-        unsafe {
-            let layer: *mut AnyObject = msg_send![&*body, layer];
-            // Held until the layer has it.
-            let black = NSColor::blackColor().CGColor();
-            let color: *const AnyObject = std::ptr::from_ref(&*black).cast();
-            let _: () = msg_send![layer, performSelector: sel!(setBackgroundColor:), withObject: color];
-        }
+        paint(&body, &NSColor::blackColor());
         root.addSubview(&body);
         let small = Retained::into_super(ground(mtm, root.bounds()));
         let small_cover = picture(mtm, &small, at((WING - 20.) * 0.5 + 3., (frame.size.height - 20.) * 0.5, 20., 20.), 5.);
         body.addSubview(&small);
-        let card = Card::new(mtm, true);
+        let card = Card::new(mtm, Shape::Wide);
         card.view.setHidden(true);
         card.view.setAlphaValue(0.);
         body.addSubview(&card.view);
@@ -507,7 +561,7 @@ pub fn toggle_popover(button: &NSStatusBarButton) -> bool {
         return true;
     }
     // Made anew, so that it speaks the language of today.
-    let card = Card::new(mtm, false);
+    let card = Card::new(mtm, Shape::Tall);
     let popover = NSPopover::new(mtm);
     let holder = NSViewController::new(mtm);
     holder.setView(&card.view);
@@ -573,6 +627,7 @@ fn show_song() {
     NOW.with_borrow(|now| {
         POPOVER.with_borrow(|p| if let Some((_, c)) = p { c.song(now) });
         NOTCH.with_borrow(|i| if let Some(i) = i { i.song(now) });
+        lock::show_song(now)
     })
 }
 
@@ -616,6 +671,7 @@ pub fn sync(desk: Option<&mut Desk>) {
             tray::song(None);
             close_popover()
         }
+        lock::sync(false);
         return place_island(false);
     };
     if let Some(ms) = SEEK.lock().ok().and_then(|mut s| s.take()) {
@@ -635,7 +691,7 @@ pub fn sync(desk: Option<&mut Desk>) {
             if let Some(t) = song {
                 now.title = t.title.clone();
                 now.artist = t.artist_names.clone();
-                load_cover(t)
+                load_cover(t, if d.extra.lock_screen { 640 } else { 300 })
             }
         }
         changed |= now.playing != playing || now.liked != liked;
@@ -647,6 +703,8 @@ pub fn sync(desk: Option<&mut Desk>) {
         now.duration_ms = a.duration_ms.max(song.map_or(0, |t| t.duration_ms));
         now.offset = d.extra.effective_lyric_offset(uri);
         now.still = d.extra.reduce;
+        now.lyric_mode = if d.extra.reduce { LyricMode::Line } else { d.extra.lyric_mode };
+        now.lyric_scale = verse::lyric_scale(d.extra.lyric_size).into();
         if let Some((_, bytes)) = COVER.lock().ok().and_then(|mut c| c.take()).filter(|(of, _)| of == uri) {
             now.cover = bytes.and_then(|b| NSImage::initWithData(NSImage::alloc(), &NSData::with_bytes(&b)));
             changed = true
@@ -658,7 +716,7 @@ pub fn sync(desk: Option<&mut Desk>) {
         }
     });
     // Ahead of the pointer at the notch, which opens the lyrics at once.
-    if let Some(t) = song.filter(|_| d.extra.notch || seen()) {
+    if let Some(t) = song.filter(|_| d.extra.notch || seen() || lock::shown()) {
         ask_lyrics(d, t)
     }
     let name = song.filter(|_| !d.extra.hide_menu_song).map(|t| short(&t.title));
@@ -679,7 +737,8 @@ pub fn sync(desk: Option<&mut Desk>) {
     if uri.is_empty() {
         close_popover()
     }
-    place_island(d.extra.notch && !uri.is_empty())
+    place_island(d.extra.notch && !uri.is_empty());
+    lock::sync(d.extra.lock_screen)
 }
 thread_local! {
     static SHOWN: RefCell<Option<String>> = const { RefCell::new(None) };
@@ -687,8 +746,8 @@ thread_local! {
     static ROOM: Cell<(bool, Instant)> = Cell::new((true, Instant::now()));
 }
 
-fn load_cover(t: &Track) {
-    let (uri, art) = (t.uri.clone(), t.art.pick(300));
+fn load_cover(t: &Track, size: u32) {
+    let (uri, art) = (t.uri.clone(), t.art.pick(size));
     std::thread::spawn(move || {
         let bytes = match local_files::path_for_uri(&uri).filter(|_| local_files::is_local_uri(&uri)) {
             Some(path) => local_files::cover_art_for_path(&path),
