@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.2-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.3-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -120,13 +120,13 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.10.2
+## What's New in 0.10.3
 
-- **Simpler sidebar** — The folded sidebar no longer has a separate Open library button. Click or drag its edge to expand it.
-- **Mini player (#187)** — Controls and text keep their intended size in compact windows. Album art now updates when tracks change, even if the main window has never displayed the cover.
-- **Now Playing navigation (#188)** — Pressing the mouse Back button or Alt+Left closes Now Playing first. Press Back again to return to the previous page.
-- **Fullscreen backgrounds (#189)** — The background follows the playing track's artwork. Black and white covers keep neutral shadows, and muted blues and greens retain their hue.
-- **Arabic text (#190)** — Leading numbers now appear in right-to-left labels. This update also improves 28 Arabic translations. Thanks to @mouadkennedy2001.
+- **Bulk remove, own profile, `spotify:` links & cleaner lyrics (#192, PR #196 & #197 by @zFra65):** Remove multiple selected songs at once via the multi-select bar, `Delete`, or right-click (with 30 s `Ctrl+Z` undo); click your account card in Settings to open your own profile; toggle **Open Spotify links in Mystify** under General on Windows; and optionally hide the bottom Lyrics toolbar buttons.
+- **WebP playlist covers (#198):** Added WebP decoding and artwork download support so playlist covers served as WebP by Spotify always load.
+- **Animated Covers extension & `setCoverVideo()` fix (PR #193 by @omar-bakrr):** Fixed extension cover videos so they play independently of Spotify Canvas with clean `1:1` square rendering, and bundled the opt-in **Animated Covers** extension (off by default under Settings → Extensions).
+- **Steady lyrics & macOS lock screen (PR #194 & #195 by @zFra65):** Lyrics now scale smoothly without jumping when side panels open or close, and macOS builds can show the playing song on the lock screen and screen saver.
+- **Double-click play on recommended songs (#186):** Aligned playlist recommended song rows with the **Double-click to play songs** setting.
 
 See [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases) for earlier versions.
 

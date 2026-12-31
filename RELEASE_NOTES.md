@@ -1,19 +1,20 @@
-# Mystify 0.10.2
+# Mystify 0.10.3
 
 ## What's new
 
-- **Simpler sidebar** — The folded sidebar no longer has a separate Open library button. Click or drag its edge to expand it.
-- **Mini player (#187)** — Controls and text keep their intended size in compact windows. Album art now updates when tracks change, even if the main window has never displayed the cover.
-- **Now Playing navigation (#188)** — Pressing the mouse Back button or Alt+Left closes Now Playing first. Press Back again to return to the previous page.
-- **Fullscreen backgrounds (#189)** — The background follows the playing track's artwork. Black and white covers keep neutral shadows, and muted blues and greens retain their hue.
-- **Arabic text (#190)** — Leading numbers now appear in right-to-left labels. This update also improves 28 Arabic translations. Thanks to @mouadkennedy2001.
+- Bulk remove, own profile, `spotify:` links & cleaner lyrics (#192, PR #196 & #197 by @zFra65): remove multiple selected songs at once from the multi-select bar, `Delete`, or right-click with 30 s `Ctrl+Z` undo; click your account card in Settings to open your own profile; enable "Open Spotify links in Mystify" under General on Windows to handle `spotify:` links; and optionally hide the bottom Lyrics toolbar buttons.
+- WebP playlist covers (#198): added WebP decoding and cover download support so Spotify playlist covers served as WebP load reliably instead of staying blank.
+- Animated Covers extension & `setCoverVideo()` fix (PR #193 by @omar-bakrr): fixed extension-supplied cover videos so they play independently of Spotify Canvas with clean `1:1` square aspect ratio, and included the opt-in Animated Covers extension (disabled by default under Settings -> Extensions).
+- Steady lyrics while side panels move (PR #194 by @zFra65): lyrics scale smoothly without frame jumps when the left or right panels open and close.
+- macOS lock screen & screen saver display (PR #195 by @zFra65): optional setting to show the current song on the macOS lock screen and screen saver.
+- Double-click to play on recommended songs (#186): aligned playlist recommended rows with the "Double-click to play songs" setting.
 
 ## Downloads
 
 | File | Use it to |
 | --- | --- |
-| `Mystify-0.10.2-Setup.exe` | Install Mystify on Windows 10 or 11 |
-| `Mystify-0.10.2-Portable.exe` | Run Mystify without installing |
+| `Mystify-0.10.3-Setup.exe` | Install Mystify on Windows 10 or 11 |
+| `Mystify-0.10.3-Portable.exe` | Run Mystify without installing |
 | `SHA256SUMS.txt` | Check the SHA-256 hash of each download |
 
 The Windows builds are unsigned. Compare the SHA-256 hash of your download with its entry in `SHA256SUMS.txt` before running it.
