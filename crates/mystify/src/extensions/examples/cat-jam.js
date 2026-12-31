@@ -1,5 +1,9 @@
 // @name Cat Jam Synced
 // @description Makes a cat jam on the album cover in sync with your music's tempo.
+// @about Fetches the current track's tempo (BPM), picks the closest matching pre-rendered H.264 MP4 loop (70-180 BPM), and displays it on the album cover via Mystify.player.setCoverVideo().
+// @icon Cat
+// @category Appearance, Playback
+// @example Toggle or customize: Enable Cat Jam in Settings -> Extensions, or set a custom {bpm} MP4 URL template and fallback tempo.
 // @version 1.0.0
 // @author omar-bakrr
 // @permission network
