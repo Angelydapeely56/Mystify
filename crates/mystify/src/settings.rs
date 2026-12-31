@@ -1002,6 +1002,11 @@ impl Desk {
                     }
                 }
                 setting_hint(ui, tr("Adjust mouse wheel scroll speed across playlists, libraries, and settings."));
+                if this.setting_switch(ui, tr("Double-click to play songs"), this.extra.double_click_to_play) {
+                    this.extra.double_click_to_play ^= true;
+                    this.save();
+                }
+                setting_hint(ui, tr("Require double-clicking a track row to start playback; single clicks select the row instead."));
                 if cfg!(windows) {
                     if this.setting_switch(ui, tr("Shortcuts in other windows"), this.extra.hotkeys) {
                         this.extra.hotkeys ^= true;

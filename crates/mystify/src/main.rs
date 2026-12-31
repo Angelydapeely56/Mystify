@@ -239,6 +239,13 @@ impl Mystify {
                         d.skip(-1)
                     }
                 }
+                tray::Command::Like => {
+                    if let Some(d) = self.desk.as_mut() {
+                        if let Some(track) = d.audio.now_playing.clone() {
+                            d.like(ctx, &track);
+                        }
+                    }
+                }
             }
         }
         if let Some(d) = self.desk.as_mut() {
@@ -1103,7 +1110,13 @@ impl App for Mystify {
                     page_cache::clear();
                     self.desk = None;
                     #[cfg(windows)]
-                    tray::thumbnail::status(None);
+                    {
+                        tray::thumbnail::status(None);
+                        tray::thumbnail::liked(None);
+                    }
+                    if let Some(w) = self.window.as_deref() {
+                        w.set_title("Mystify");
+                    }
                     self.auth = Auth::Start(tr("Sign in to listen on this device."));
                 } else {
                     d.v.logout = false;

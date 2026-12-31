@@ -7,6 +7,7 @@ pub enum Command {
     Toggle,
     Next,
     Previous,
+    Like,
     #[cfg_attr(windows, allow(dead_code))]
     Quit,
 }

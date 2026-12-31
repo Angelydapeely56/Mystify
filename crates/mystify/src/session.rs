@@ -1957,6 +1957,15 @@ fn evict_page_map(
     }
     pub fn sync_tray(&mut self) {
         let a = &self.audio;
+        #[cfg(windows)]
+        {
+            let liked = a
+                .now_playing
+                .as_ref()
+                .filter(|t| t.uri.starts_with("spotify:track:"))
+                .map(|t| self.saved(&t.uri));
+            tray::thumbnail::liked(liked);
+        }
         let tip = match a.now_playing.as_ref().filter(|_| a.playing || a.paused) {
             Some(t) => {
                 let artists = t.artist_names.trim();
@@ -2541,6 +2550,26 @@ fn evict_page_map(
     }
     pub fn windows(&mut self, win: Option<&Window>, now: f64) {
         let Some(w) = win else { return };
+        let title = match self
+            .audio
+            .now_playing
+            .as_ref()
+            .filter(|_| self.audio.is_playing())
+        {
+            Some(t) => {
+                let artists = t.artist_names.trim();
+                if artists.is_empty() {
+                    t.title.clone()
+                } else {
+                    format!("{artists} - {}", t.title)
+                }
+            }
+            None => "Mystify".into(),
+        };
+        if self.v.last_window_title != title {
+            w.set_title(&title);
+            self.v.last_window_title = title;
+        }
         self.desktop.set_window(w);
         if self.extra.no_keys {
             self.media = None;

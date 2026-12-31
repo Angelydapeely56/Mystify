@@ -1281,6 +1281,9 @@ pub struct Extras {
     /// Mouse wheel scroll speed multiplier (`0.5..=4.0`). `0.0` falls back to `1.0`.
     #[serde(default = "default_scroll_speed")]
     pub scroll_speed: f32,
+    /// Require double-clicking a track row to start playback (single click selects).
+    #[serde(default)]
+    pub double_click_to_play: bool,
     pub no_connect: bool,
     /// Spotify is not told what is played here.
     pub no_history: bool,
@@ -1629,6 +1632,7 @@ impl PlaylistRecs {
 #[derive(Default)]
 pub struct View {
     pub last_tray: Option<(String, bool)>,
+    pub last_window_title: String,
     pub everyday: everyday::View,
     pub device_profiles: device_profiles::Monitor,
     pub collection_tools: collection_tools::View,

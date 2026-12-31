@@ -1566,5 +1566,8 @@
   "Ctrl+Shift+M": "Ctrl+Shift+M",
   "Ctrl+Shift+L": "Ctrl+Shift+L",
   "Default (Mystify)": "默认 (Mystify)",
-  "Leave blank to use Mystify’s built-in Discord app, or enter a custom Application ID.": "留空以使用 Mystify 内置的 Discord 应用，或输入自定义的 Application ID。"
+  "Leave blank to use Mystify’s built-in Discord app, or enter a custom Application ID.": "留空以使用 Mystify 内置的 Discord 应用，或输入自定义的 Application ID。",
+  "Double-click to play songs": "双击播放歌曲",
+  "Require double-clicking a track row to start playback; single clicks select the row instead.": "需要双击歌曲行才会开始播放；单击将改为选中该行。",
+  "Save to Liked Songs": "保存到喜欢的歌曲"
 }
