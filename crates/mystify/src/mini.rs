@@ -99,6 +99,16 @@ pub struct MiniWindow {
 }
 impl MiniWindow {
     pub fn active(&self) -> bool { self.saved.is_some() }
+    pub fn layout_min_size(&self) -> Option<(f32, f32)> {
+        if self.lyrics_bar_open() {
+            Some((LYRICS_BAR_MIN_W as f32, LYRICS_BAR_MIN_H as f32))
+        } else if self.active() {
+            let height = if self.lyrics_open() { LYRICS_MIN_H } else { MINI_MIN_H };
+            Some((MINI_MIN_W as f32, height as f32))
+        } else {
+            None
+        }
+    }
     pub fn lyrics_open(&self)->bool { self.lyrics_compact.is_some() }
     pub fn lyrics_bar_open(&self) -> bool { self.active() && self.lyrics_bar }
 
@@ -1202,7 +1212,7 @@ impl Desk {
                     self.v.mini_artwork.draw_uri(ui,a,Some(&t.uri));
                 } else {
                     self.v.mini_artwork.clear(ui.ctx);
-                    if !self.art.cached_mini_cover(ui,a,&t.art) { default_art(ui,a); }
+                    if !self.art.mini_cover(ui, a, &self.jobs, &t.art, self.extra.artwork) { default_art(ui,a); }
                 }
             } else { self.v.mini_artwork.clear(ui.ctx);default_art(ui,a); }
         })
@@ -1708,12 +1718,16 @@ mod tests {
         chrome::native_frame(&w, true);
         let mut mini = MiniWindow::default();
         let original = capture(&w);
+        assert_eq!(mini.layout_min_size(), None);
         assert!(mini.enter(&w));
+        assert_eq!(mini.layout_min_size(), Some((320., 104.)));
         let size = w.inner_size().to_logical::<f64>(w.scale_factor());
         assert!((size.width - MINI_W).abs() < 1. && (size.height - MINI_H).abs() < 1.);
         mini.toggle_lyrics(&w);
         mini.observe(&w);
+        assert_eq!(mini.layout_min_size(), Some((320., 290.)));
         mini.exit(&w);
+        assert_eq!(mini.layout_min_size(), None);
         assert_eq!(capture(&w), original);
     }
 

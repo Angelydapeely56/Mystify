@@ -1133,6 +1133,20 @@ pub enum WallpaperMotion {
     Playing,
 }
 
+/// Avoid amplifying JPEG noise or inventing a hue for black and white art.
+/// Soft colors get a modest saturation boost. Vivid covers keep their hue.
+pub fn stage_color(rgb: u32) -> Color {
+    let (hue, saturation, value) = Color::hex(rgb).to_hsv();
+    let chroma = saturation * value;
+    if chroma <= 0.02 || value < 0.055 {
+        let gray = 0.025 + value * 0.16;
+        return Color::rgb(gray, gray, gray);
+    }
+    let sat = (saturation * (1. + 0.75 * (1. - saturation))).min(1.);
+    let brightness = (value * 1.22).min(0.42 + 0.24 * sat);
+    Color::from_hsv(hue, sat, brightness)
+}
+
 const WALL_UV: Rect = rect(0.03, 0.06, 0.94, 0.88);
 const WALL_FPS: f64 = 20.;
 /// Seconds until the cover is as large as at first again.
@@ -1217,9 +1231,17 @@ impl Drift {
         }
     }
 
-    fn paint(&self, p: &mut rust_glass::paint::Painter, s: Rect, glow: ImageId) {
+    fn paint(&self, p: &mut rust_glass::paint::Painter, s: Rect, glow: ImageId, stage: bool) {
         let Some(color) = self.color.filter(|_| self.shown > 0.002) else { return };
         let (hue, sat, val) = color.to_hsv();
+        // Keep the moving lights inside the album palette, including neutral gray.
+        let light = |turn: f32, saturation: f32, value: f32| {
+            if stage {
+                Color::from_hsv(hue + turn * sat, saturation.min(sat * 1.15), value.min(val * 1.35))
+            } else {
+                Color::from_hsv(hue + turn, saturation, value)
+            }
+        };
         match self.style {
             BackgroundMotionStyle::Classic => {
                 for (n, (x, y, turn, strength)) in
@@ -1227,7 +1249,7 @@ impl Drift {
                 {
                     let at = self.wander(n as f32);
                     let mid = vec2(s.width() * (x + 0.2 * at.x), s.height() * (y + 0.24 * at.y));
-                    let c = Color::from_hsv(hue + turn, sat.clamp(0.35, 0.8), 0.9).fade(strength * self.shown);
+                    let c = light(turn, sat.clamp(0.35, 0.8), 0.9).fade(strength * self.shown);
                     p.image(Rect::from_center_size(mid, vec2(s.width() * 0.95, s.height() * 1.15)), 0., glow, UV, c);
                 }
             }
@@ -1243,7 +1265,7 @@ impl Drift {
                 for (n, (x, y, turn, orb_sat, orb_val, strength)) in orbs.into_iter().enumerate() {
                     let at = self.wander(n as f32);
                     let mid = vec2(s.width() * (x + 0.28 * at.x), s.height() * (y + 0.28 * at.y));
-                    let c = Color::from_hsv((hue + turn).rem_euclid(1.0), orb_sat, orb_val)
+                    let c = light(turn, orb_sat, orb_val)
                         .fade(strength * self.shown);
                     p.image(Rect::from_center_size(mid, vec2(s.width() * 1.45, s.height() * 1.55)), 0., glow, UV, c);
                 }
@@ -1573,8 +1595,8 @@ impl Art {
         light: f32,
         motion: WallpaperMotion,
         style: BackgroundMotionStyle,
+        stage: bool,
     ) {
-
         let id = art.and_then(|art| {
             urls(art).find_map(|u| {
                 self.images.get_mut(&*u).and_then(|e| {
@@ -1610,7 +1632,12 @@ impl Art {
             || (self.previous.is_none() && t < 1.)
             || wall_alpha < 0.999
         {
-            background(ctx, g, color)
+            if stage && !theme.has_custom_bg() {
+                let screen = ctx.screen;
+                ctx.background().gradient(screen, 0., Color::hex(color), Color::BLACK, vec2(0., 1.));
+            } else {
+                background(ctx, g, color)
+            }
         }
         // A theme with a glow of its own keeps that color.
         let own = theme.bg_glow.map(|c| if c.a > 0.001 { c.to_hex() } else { 0 });
@@ -1639,10 +1666,11 @@ impl Art {
                 )
             }
         }
-        self.drift.paint(&mut p, s, g);
+        self.drift.paint(&mut p, s, g, stage && own.is_none());
         if wall_alpha > 0.001 {
             if self.wall.is_some() || self.previous.is_some() {
                 let ov = theme.bg_overlay_opacity.unwrap_or(1.);
+                let shade = if stage { Color::BLACK } else { Color::hex(0x080714) };
                 // Dark text needs a light veil.
                 if let Some(paper) = theme.bg_top.filter(|_| css::backdrop() && css::light()) {
                     p.fill(s, 0., paper.fade(0.62 * wall_alpha * ov));
@@ -1651,8 +1679,8 @@ impl Art {
                 p.gradient(
                     s,
                     0.,
-                    Color::hex(0x080714).fade(0.48 * wall_alpha * ov),
-                    Color::hex(0x080714).fade(0.75 * wall_alpha * ov),
+                    shade.fade(0.48 * wall_alpha * ov),
+                    shade.fade((if stage { 0.84 } else { 0.75 }) * wall_alpha * ov),
                     vec2(-0.14, 1.),
                 );
                 drop(p);
@@ -1660,25 +1688,19 @@ impl Art {
                 let bright = self.images.values().filter(|e| e.blur == self.wall).map(|e| e.light).fold(0., f32::max);
                 let bright = ctx.animate(Id::new("wall-light"), bright, Tuning::SMOOTH);
                 let veil = |kept: f32| {
-                    Color::hex(0x080714)
+                    shade
                         .fade((1. - light / (bright * kept).max(1.)).clamp(0., 1.) * wall_alpha * ov)
                 };
                 ctx.background().gradient(s, 0., veil(0.52), veil(0.25), vec2(-0.14, 1.))
             }
         }
     }
-    /// Mini player may reuse an image already present in the ordinary cover
-    /// cache. A cache miss is deliberately a fallback, not an extra request.
-    pub(crate) fn cached_mini_cover(&mut self, ui: &mut Ui, a: Rect, art: &ImageSet) -> bool {
-        let Some(source) = art.sources.iter().filter(|s| self.images.contains_key(&s.url))
-            .max_by_key(|s| s.width.or(s.height).unwrap_or(0)) else {
+    /// Use the normal request queue even when the main window isn't drawing covers.
+    pub(crate) fn mini_cover(&mut self, ui: &mut Ui, a: Rect, jobs: &Jobs, art: &ImageSet, quality: ArtworkQuality) -> bool {
+        let Some((id, _, aspect)) = self.picture(ui.ctx, jobs, art, a.width().max(a.height()), quality) else {
             return false;
         };
-        let Some(entry) = self.images.get_mut(&source.url) else {
-            return false;
-        };
-        entry.seen = ui.ctx.frame;
-        let ratio = entry.aspect.max(0.01);
+        let ratio = aspect.max(0.01);
         let target = (a.width() / a.height().max(1.)).max(0.01);
         let uv = if ratio > target {
             let w = target / ratio;
@@ -1687,7 +1709,7 @@ impl Art {
             let h = ratio / target;
             rect(0., (1. - h) * 0.5, 1., h)
         };
-        ui.painter().image(a, 0., entry.id, uv, WHITE);
+        ui.painter().image(a, 0., id, uv, Color::WHITE);
         true
     }
     pub fn color(&self, art: &ImageSet) -> Option<u32> {
@@ -1965,6 +1987,23 @@ mod tests {
     }
 
     #[test]
+    fn stage_palette_keeps_blacks_neutral_and_cool_hues_distinct() {
+        for rgb in [0, 0x020103, 0x404040, 0xd1d2d1, 0xffffff] {
+            let c = stage_color(rgb);
+            assert_eq!(c.r, c.g);
+            assert_eq!(c.g, c.b);
+            assert!(c.luma() < 0.2);
+        }
+        assert!(stage_color(0).luma() < 0.03);
+        for rgb in [0x273c59, 0xb7d2c9, 0x8822dc] {
+            let (h, s, _) = Color::hex(rgb).to_hsv();
+            let (hue, saturation, value) = stage_color(rgb).to_hsv();
+            assert!((hue - h).abs() < 0.001);
+            assert!(saturation >= s && value <= 0.67);
+        }
+    }
+
+    #[test]
     fn album_motion_stays_inside_the_cover_and_limits_redraws() {
         let mut ctx = Context::new();
         let mut drift = Drift::default();
@@ -1993,7 +2032,7 @@ mod tests {
         art.insert(&mut ctx, cover.sources[0].url.clone(), Ok(pixels()));
         let draw = |ctx: &mut Context, art: &mut Art, time, motion| {
             ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
-            art.wallpaper(ctx, Some(&cover), g, 0, 54., motion, BackgroundMotionStyle::Classic);
+            art.wallpaper(ctx, Some(&cover), g, 0, 54., motion, BackgroundMotionStyle::Classic, false);
             ctx.end_frame();
             ctx.repaint_deadline()
         };
@@ -2030,7 +2069,7 @@ mod tests {
         let next = listed(&[("next", Some(300))]);
         let draw = |ctx: &mut Context, art: &mut Art, cover, time| {
             ctx.begin_frame(vec2(800., 600.), 1., time, &[]);
-            art.wallpaper(ctx, Some(cover), g, 0, 54., WallpaperMotion::Playing, BackgroundMotionStyle::Classic);
+            art.wallpaper(ctx, Some(cover), g, 0, 54., WallpaperMotion::Playing, BackgroundMotionStyle::Classic, false);
             ctx.end_frame();
         };
         art.insert(&mut ctx, first.sources[0].url.clone(), Ok(pixels()));

@@ -1149,6 +1149,11 @@ fn evict_page_map(
         })
     }
     pub fn history_back(&mut self) {
+        // Now Playing sits above the current route and owns the first Back.
+        if self.v.expanded {
+            self.close_stage();
+            return;
+        }
         let Some(r) = self.v.past.pop() else {
             return;
         };

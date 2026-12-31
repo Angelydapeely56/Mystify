@@ -692,9 +692,7 @@ impl Desk {
             let a = ui.available();
             self.stage_visualizer(ui, a, vis_tint);
             if icon(ui, "down", sub(a, 0., 0., 40., 40.), Icon::ChevronDown, tr("Close player"), false) {
-                self.v.expanded = false;
-                self.v.fullscreen = false;
-                self.v.stage.eq_open = false;
+                self.close_stage();
             }
             let (label, uri) = (self.audio.context_label.clone(), self.audio.context_uri.clone());
             if !label.is_empty() && link_text_ex(ui, "from", sub(a, 48., 0., a.width() - 96., 40.), &self.source_line(), 14., Weight::Medium, MUTED).0 && !uri.is_empty() {
@@ -796,6 +794,12 @@ impl Desk {
         if self.v.stage.eq_open && self.v.expanded && t > 0.5 {
             self.stage_eq_popup(ctx);
         }
+    }
+
+    pub fn close_stage(&mut self) {
+        self.v.expanded = false;
+        self.v.fullscreen = false;
+        self.v.stage.eq_open = false;
     }
 
     /// Compact Equalizer + live spectrum popover anchored above the stage EQ button.

@@ -412,10 +412,15 @@ impl Desk {
             ctx,
             wall.filter(|_| !self.extra.plain),
             g,
-            hint.or(color).unwrap_or(0x9a60ac),
+            if self.v.expanded {
+                self.v.dynamic_cover_color.map(Color::to_hex).unwrap_or(0x181818)
+            } else {
+                hint.or(color).unwrap_or(0x9a60ac)
+            },
             self.look.light,
             motion,
             self.extra.moving_background_style,
+            self.v.expanded && !css::light(),
         );
     }
     fn in_lyrics_or_fullscreen(&self) -> bool {
@@ -471,7 +476,14 @@ impl Desk {
             .audio
             .now_playing
             .as_ref()
-            .map(|t| self.cover_color(Some((&t.art, t.color))));
+            .map(|t| {
+                if self.v.expanded && !css::light() {
+                    // Page and catalog colors can be unrelated to the actual cover.
+                    stage_color(self.art.color(&t.art).or(t.color).unwrap_or(0x181818))
+                } else {
+                    self.cover_color(Some((&t.art, t.color)))
+                }
+            });
         match (self.v.dynamic_cover_color, target_cover) {
             (Some(cur), Some(goal)) if !ctx.theme.reduce_motion => {
                 let next = cur.lerp(goal, (ctx.dt * 5.0).clamp(0.06, 1.0));
