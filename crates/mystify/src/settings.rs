@@ -419,6 +419,8 @@ impl Desk {
                 }
                 #[cfg(windows)]
                 this.startup_setting(ui);
+                #[cfg(windows)]
+                this.links_setting(ui);
                 if !this.v.monitors.is_empty() {
                     let b = this.setting(ui, tr("Startup display"));
                     let mut choices: Vec<(Option<String>, String)> =
@@ -1412,6 +1414,25 @@ impl Desk {
         }
         ui.ctx.access_label(ui.make_id("zoom-reset"), tr("Reset zoom level"));
         setting_hint(ui, tr("50%–300% · Ctrl + plus, minus or scroll to zoom. Ctrl + 0 resets to 100%. A small window limits how far it goes."));
+    }
+
+    #[cfg(windows)]
+    fn links_setting(&mut self, ui: &mut Ui) {
+        let on = match self.links {
+            Some((at, on)) if at.elapsed() < Duration::from_secs(1) => on,
+            _ => {
+                let on = crate::links::offered();
+                self.links = Some((Instant::now(), on));
+                on
+            }
+        };
+        if self.setting_switch(ui, tr("Open Spotify links in Mystify"), on) {
+            if crate::links::offer(!on).is_err() {
+                ui.ctx.toast(Some(Icon::Warning), tr("Couldn’t change Windows settings."));
+            }
+            self.links = None;
+        }
+        setting_hint(ui, tr("Windows then asks which app opens links from Discord, browsers, and other apps. Choose Mystify."));
     }
 
     #[cfg(windows)]

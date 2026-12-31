@@ -564,6 +564,8 @@ impl Desk {
             #[cfg(windows)]
             startup: None,
             #[cfg(windows)]
+            links: None,
+            #[cfg(windows)]
             setup_child: None,
             dj: Default::default(),
             dj_access: if cfg!(test) { Some(true) } else { p.cached_access },

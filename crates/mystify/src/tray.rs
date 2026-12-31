@@ -85,6 +85,12 @@ pub fn request_show(hwnd: isize) -> bool {
     imp::request_show(hwnd)
 }
 
+/// Gives a link to the copy that owns `hwnd`. Returns whether it took it.
+#[cfg(windows)]
+pub fn request_link(hwnd: isize, link: &str) -> bool {
+    imp::request_link(hwnd, link)
+}
+
 pub fn shutdown() {
     imp::shutdown()
 }
@@ -863,6 +869,7 @@ mod imp {
         core::PCWSTR,
         Win32::{
             Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+            System::DataExchange::COPYDATASTRUCT,
             UI::{
                 Shell::{
                     DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass, Shell_NotifyIconW,
@@ -874,7 +881,7 @@ mod imp {
                     PostMessageW, RegisterWindowMessageW, SendMessageTimeoutW, SendMessageW,
                     SetForegroundWindow, TrackPopupMenu, HICON, ICON_SMALL, IDI_APPLICATION,
                     MF_SEPARATOR, MF_STRING, SMTO_ABORTIFHUNG, TPM_BOTTOMALIGN, TPM_RETURNCMD,
-                    TPM_RIGHTBUTTON, WM_CLOSE, WM_COMMAND, WM_DPICHANGED, WM_ENTERSIZEMOVE,
+                    TPM_RIGHTBUTTON, WM_CLOSE, WM_COMMAND, WM_COPYDATA, WM_DPICHANGED, WM_ENTERSIZEMOVE,
                     WM_EXITSIZEMOVE, WM_GETICON, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NCDESTROY,
                     WM_NULL, WM_RBUTTONUP, WM_WINDOWPOSCHANGED,
                 },
@@ -886,6 +893,8 @@ mod imp {
     const CALLBACK: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 1;
     const QUIT: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 2;
     const SHOW: u32 = windows::Win32::UI::WindowsAndMessaging::WM_APP + 3;
+    /// Marks a `spotify:` link among the data other programs send.
+    const LINK: usize = 0x4d79_4c6b;
     const SUBCLASS_ID: usize = 2;
 
     static HWND_RAW: AtomicIsize = AtomicIsize::new(0);
@@ -1085,6 +1094,15 @@ mod imp {
             show_window(window.0 as isize);
             return LRESULT(1);
         }
+        if msg == WM_COPYDATA {
+            let data = &*(lp.0 as *const COPYDATASTRUCT);
+            if data.dwData == LINK && data.cbData < 1024 && !data.lpData.is_null() {
+                let bytes = std::slice::from_raw_parts(data.lpData.cast::<u8>(), data.cbData as usize);
+                crate::links::put(&String::from_utf8_lossy(bytes));
+                show_window(window.0 as isize);
+                return LRESULT(1);
+            }
+        }
         let taskbar = TASKBAR_CREATED.load(Ordering::Relaxed);
         if taskbar != 0 && msg == taskbar {
             ACTIVE.store(add_icon(), Ordering::Relaxed);
@@ -1188,6 +1206,23 @@ mod imp {
         if raw != 0 {
             let _ = unsafe { PostMessageW(Some(hwnd(raw)), QUIT, WPARAM(0), LPARAM(0)) };
         }
+    }
+
+    pub fn request_link(raw: isize, link: &str) -> bool {
+        let data = COPYDATASTRUCT { dwData: LINK, cbData: link.len() as u32, lpData: link.as_ptr() as *mut _ };
+        let mut taken = 0;
+        unsafe {
+            SendMessageTimeoutW(
+                hwnd(raw),
+                WM_COPYDATA,
+                WPARAM(0),
+                LPARAM(&data as *const _ as isize),
+                SMTO_ABORTIFHUNG,
+                1000,
+                Some(&mut taken),
+            );
+        }
+        taken == 1
     }
 
     pub fn request_show(raw: isize) -> bool {
