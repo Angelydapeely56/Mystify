@@ -641,7 +641,9 @@ fn parse_spotify_uri_token(input: &str) -> Option<String> {
         "spotify:jam:",
         "spotify://jam/",
     ] {
-        if trimmed.len() > prefix.len() && trimmed[..prefix.len()].eq_ignore_ascii_case(prefix) {
+        if trimmed.len() > prefix.len()
+            && trimmed.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
+        {
             let rest = &trimmed[prefix.len()..];
             let token = rest.split(['?', '#', '/']).next().unwrap_or_default();
             return sanitize_join_token(token);
@@ -1270,6 +1272,12 @@ mod tests {
         );
         assert_eq!(parse_jam_link("https://evil.example.com/socialsession/abc", false), None);
         assert_eq!(parse_jam_link("https://open.spotify.com/track/123", false), None);
+    }
+
+    #[test]
+    fn does_not_panic_on_multibyte_utf8_search_queries() {
+        assert_eq!(parse_jam_link("造花であろうとした者", false), None);
+        assert_eq!(parse_jam_link("日本語の長い検索クエリ文字列テスト", false), None);
     }
 
     #[test]
