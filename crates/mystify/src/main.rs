@@ -1516,6 +1516,11 @@ pub fn desktop_main() {
 #[cfg(target_os = "android")]
 #[no_mangle]
 pub fn android_main(app: rust_glass::winit::platform::android::activity::AndroidApp) {
+    if let Some(path) = app.internal_data_path() {
+        user_data::set_android_data_dir(path);
+    } else {
+        crash::record_error("startup", "android_internal_data_path_unavailable");
+    }
     launch(|options, app_state| rust_glass::app::run_android(options, app_state, app));
 }
 
