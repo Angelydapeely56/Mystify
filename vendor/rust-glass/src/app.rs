@@ -534,6 +534,8 @@ struct Host<A: App> {
     peaks: Peaks,
     trace: Option<Trace>,
     window_dark: Option<bool>,
+    /// Whether the app's one-time setup callback has run.
+    setup_done: bool,
 }
 
 /// Opens a window and runs `app` until the window closes.
@@ -599,6 +601,7 @@ fn run_inner(
         peaks: Peaks::default(),
         trace: Trace::open(),
         window_dark: None,
+        setup_done: false,
     };
     let ran = el.run_app(&mut host).map_err(|e| e.to_string());
     host.app.closed();
@@ -1203,6 +1206,13 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
         if self.live.is_some() || self.parked.is_some() {
             return;
         }
+        // Android may destroy the native window/surface while the activity is in
+        // the background. A resumed activity needs a completely new GPU surface.
+        self.was_idle = false;
+        self.idle_since = None;
+        self.present = true;
+        self.redraw = true;
+        self.last_data = (0, 0);
         match self.create(el) {
             Ok(mut l) => {
                 self.app.host_window(l.window.clone());
@@ -1215,7 +1225,10 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                     }
                 }
                 self.live = Some(l);
-                self.app.setup(&mut self.ctx);
+                if !self.setup_done {
+                    self.app.setup(&mut self.ctx);
+                    self.setup_done = true;
+                }
                 self.frame();
                 if let Some(l) = &self.live
                     && self.options.visible
@@ -1229,6 +1242,25 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                 self.error = Some(e);
                 el.exit();
             }
+        }
+    }
+
+    fn suspended(&mut self, _: &ActiveEventLoop) {
+        #[cfg(target_os = "android")]
+        {
+            // Android invalidates the native window when the activity is paused.
+            // Drop the old surface/device instead of trying to present to it later.
+            self.enter_idle();
+            if self.live.take().is_some() {
+                self.app.window_dropped();
+            }
+            self.events = abandoned_input();
+            self.ctx.set_accessibility(false);
+            self.window_dark = None;
+            self.was_animating = false;
+            self.present = true;
+            self.redraw = true;
+            self.last_data = (0, 0);
         }
     }
 
