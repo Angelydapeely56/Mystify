@@ -149,6 +149,13 @@ pub fn pick_folder() -> Option<String> {
     run_dialog(&["--file-selection", "--directory"], &["--getexistingdirectory", "."])
 }
 
+pub fn pick_download_folder() -> Option<String> {
+    #[cfg(target_os = "android")]
+    return None;
+    #[cfg(not(target_os = "android"))]
+    pick_folder()
+}
+
 pub fn pick_image() -> Option<String> {
     #[cfg(windows)]
     return run_dialog_filtered(
