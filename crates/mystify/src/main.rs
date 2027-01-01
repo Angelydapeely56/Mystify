@@ -554,9 +554,13 @@ impl Mystify {
                 Ok(login::DevicePoll::Pending) => (),
                 Ok(login::DevicePoll::SlowDown) => wait += login::SLOW_DOWN,
                 Ok(login::DevicePoll::Denied) => {
-                    return Auth::Start(tr("Request declined. You can try again."))
+                    crash::record_error("auth", "device_poll_denied");
+                    return Auth::Start(tr("Spotify declined the login. Tap Sign in with Spotify to try again."));
                 }
-                Ok(login::DevicePoll::Expired) => break,
+                Ok(login::DevicePoll::Expired) => {
+                    crash::record_error("auth", "device_poll_expired");
+                    return Auth::Start(tr("The Spotify code expired before Mystify received approval. Try signing in again."));
+                },
                 Ok(login::DevicePoll::Approved(mut session)) => {
                     session.username = login::fetch_current_username(&session.access_token).await;
                     return Auth::Approved(session);
@@ -564,25 +568,60 @@ impl Mystify {
                 // One lost request must not throw away a code that is still valid.
                 Err(e) if login::poll_retryable(&e) => (),
                 Err(e) => {
-                    let kind = match &e {
-                        mystify_core::SpotifyError::Status { status, .. } => {
-                            format!("http_{status}")
-                        }
-                        mystify_core::SpotifyError::Http(e) if e.is_timeout() => "timeout".into(),
-                        mystify_core::SpotifyError::Http(e) if e.is_connect() => "connect".into(),
-                        mystify_core::SpotifyError::Http(_) => "http_error".into(),
-                        mystify_core::SpotifyError::Json(_) => "invalid_json".into(),
-                        mystify_core::SpotifyError::Io(_) => "io_error".into(),
-                        mystify_core::SpotifyError::MissingToken => "missing_token".into(),
-                        mystify_core::SpotifyError::UnknownQuery(_) => "unexpected_error".into(),
+                    let (kind, message) = match &e {
+                        mystify_core::SpotifyError::Status { status: 400, .. } => (
+                            "http_400",
+                            tr("Spotify rejected the login code. Please try signing in again."),
+                        ),
+                        mystify_core::SpotifyError::Status { status: 401 | 403, .. } => (
+                            "http_auth",
+                            tr("Spotify denied the login request. Please try again."),
+                        ),
+                        mystify_core::SpotifyError::Status { status, .. } => (
+                            "http_error",
+                            if (500..600).contains(status) {
+                                tr("Spotify is having trouble verifying the code. Please try again.")
+                            } else {
+                                tr("Mystify couldn't verify the code. Please try again.")
+                            },
+                        ),
+                        mystify_core::SpotifyError::Http(e) if e.is_timeout() => (
+                            "timeout",
+                            tr("The connection timed out while verifying the code. Please try again."),
+                        ),
+                        mystify_core::SpotifyError::Http(e) if e.is_connect() => (
+                            "connect",
+                            tr("Mystify couldn't connect to Spotify to verify the code."),
+                        ),
+                        mystify_core::SpotifyError::Http(_) => (
+                            "http_error",
+                            tr("Mystify couldn't reach Spotify to verify the code."),
+                        ),
+                        mystify_core::SpotifyError::Json(_) => (
+                            "invalid_json",
+                            tr("Spotify returned an unreadable login response. Please try again."),
+                        ),
+                        mystify_core::SpotifyError::Io(_) => (
+                            "io_error",
+                            tr("Mystify couldn't save the login response. Please try again."),
+                        ),
+                        mystify_core::SpotifyError::MissingToken => (
+                            "missing_token",
+                            tr("Spotify didn't return a login token. Please try again."),
+                        ),
+                        mystify_core::SpotifyError::UnknownQuery(_) => (
+                            "unexpected_error",
+                            tr("Mystify couldn't verify the code. Please try again."),
+                        ),
                     };
                     // Record only the error category/status. Never write response bodies or tokens.
                     crash::record_error("auth", format!("device_poll_failed kind={kind}"));
-                    return Auth::Start(tr("Couldn't verify this code. Check your connection."));
+                    return Auth::Start(message);
                 }
             }
         }
-        Auth::Start(tr("Your code expired. Request a new one."))
+        crash::record_error("auth", "device_poll_timeout_or_expired");
+        Auth::Start(tr("Mystify didn't receive Spotify's approval before the code expired. Please try again."))
     }
     fn login_screen(&mut self, ctx: &mut Context) {
         use updater::{update_primary, update_secondary};
