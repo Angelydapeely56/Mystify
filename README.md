@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.4-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.5-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -120,18 +120,13 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.10.4
+## What's New in 0.10.5
 
-- **Spicetify extension importer & compatibility (#238, Discussion #225):** Added a 1-click **Import from Spicetify** tool in Extensions that scans your Spicetify `Extensions` folder, checks each `.js` file for compatibility vs. browser DOM/React usage, and imports compatible scripts. Added a safe read-only `Spicetify.CosmosAsync.get(...)` bridge for music/listening Spotify Web API endpoints (behind `@permission library`, without sharing OAuth tokens), local `Mystify.stats`, and HTML-to-text cleanup in `Spicetify.PopupModal.display`.
-- **Lyrics provider, separate sizing & sidebar preview (#200, #228, #230, PR #206 by @zFra65):** Choose a preferred lyrics provider (`Auto` by default, or `Spotify`, `LRCLIB`, `lrc.red`, `LyricsPlus`) with automatic fallback; set independent text sizes for side-panel lyrics, full-screen lyrics, and romanization; and view a lyrics preview card in the Details sidebar.
-- **Cleaner UI toggles & customizable player bar (#232, #233, PR #211 by @zFra65, PR #213 by @jakg08-blip, PR #223 by @h0idp):** Hide BPM, musical key, and audio quality in the player bar; collapse top-right utility icons into the profile menu; configure 1–8 player bar buttons with responsive scaling; try the opt-in spinning picture-disc cover style (`33⅓ RPM`); and reopen the folded library with one click.
-- **RAM, GPU & idle optimizations (PR #222 by @h0idp + idle trim):** Lowered idle RAM and GPU usage when minimized or occluded, stopped external cover videos from waking the GPU while unfocused or in Energy Saver / Reduce Motion, and trimmed unused caches and mixer beat grids on idle.
-- **Bug fixes & platform improvements (#201, #202, #205, #214, #218, #226, #229, #237):**
-  - Fixed **Keep queue when changing playlists** (#229) across playlist switches and saved session resumes.
-  - Added `spclient` Canvas protobuf fallback, Windows COM `RPC_E_CHANGED_MODE` handling, and Canvas diagnostics in `session.log` (#226).
-  - Fixed Liquid Glass Listening History filter card clipping at 105% zoom (#218).
-  - Fixed `spotify:` links while playing on Windows (PR #207 by @zFra65), F11 fullscreen from a maximized window (PR #208 by @zFra65), main-window dynamic background colors (PR #209 by @zFra65), guarded seeks preventing mid-track starts on next song (PR #220 by @h0idp), and CJK title overflow / `.notdef` symbol fallback (PR #221 by @h0idp).
-- **New translation, extension & packaging (PR #204 by @nolantw, PR #210 by @zFra65, PR #212 by @hasnainzxc, PR #216 by @omar-bakrr):** Added Traditional Chinese (`zh-tw`) UI translation, macOS desktop widget and menu bar/notch queue & playlists, Fedora RPM spec + stable Rust 1.93 fix, and the opt-in bundled **Cat Jam Synced** extension.
+- **Spicetify theme importer:** Import themes straight from your Spicetify `Themes` folder or a standalone `color.ini` file under **Settings → Appearance → Themes** (available in both Liquid Glass and Mystify layouts), with multi-scheme `color.ini` conversion, `user.css` color/font extraction, and `.ini` drag-and-drop.
+- **Features & Debloat settings:** Turn off individual subsystems under **Settings → General → Features & Debloat** (Extensions, Playlist Mix & BPM/Key analysis, Friend Activity, DJ X, Spotify Connect, and Canvas) or switch on **Minimal Mode** with one click to stop unused background services and save RAM and CPU.
+- **Playback bar sync fix (#240):** Compensated Spotify Connect remote playback for PC-to-server clock offset (`Cluster.server_timestamp_ms`) and paused remote bar advancement while buffering so the progress bar stays in sync.
+- **Playlist Mix shuffle guard & backup (#215):** Skipped Mix transitions while shuffle is on and added **Copy mix JSON** / **Paste mix JSON** local backup buttons in the Mix editor.
+- **Idle RAM & GPU cleanup:** Added idle memory trimming for artwork, background track caches, Listening History, and `rust-glass` buffers while keeping Liquid Glass visuals untouched, plus synced all 14 non-English translations.
 
 See [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases) for earlier versions.
 
