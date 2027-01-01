@@ -1,0 +1,37 @@
+name: Build Mystify Linux Binary
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y build-essential pkg-config libasound2-dev libpulse-dev libwayland-dev libx11-dev libxcb-dev libdbus-1-dev
+
+      - name: Install Rust
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+
+      - name: Build Linux binary
+        run: |
+          export PKG_CONFIG_PATH=/usr/lib/x86_64-linux-gnu/pkgconfig
+          cargo build --locked --release -p mystify
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: mystify-linux
+          path: target/release/Mystify
