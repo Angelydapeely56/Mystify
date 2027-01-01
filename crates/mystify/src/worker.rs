@@ -962,7 +962,7 @@ impl Jobs {
     }
     pub fn pick_download_folder(&self) {
         let j = self.clone();
-        tokio::task::spawn_blocking(move || j.send(Event::PickedDownloadFolder(native::pick_folder())));
+        tokio::task::spawn_blocking(move || j.send(Event::PickedDownloadFolder(native::pick_download_folder())));
     }
     pub fn pick_extension(&self) {
         let j = self.clone();
