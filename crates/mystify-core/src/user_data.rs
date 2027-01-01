@@ -20,7 +20,9 @@ fn system_dir(name: &str) -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     #[cfg(target_os = "macos")]
     let base = std::env::var_os("HOME").filter(|h| !h.is_empty()).map(|h| Path::new(&h).join("Library/Application Support"));
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "android")]
+    let base = ANDROID_DATA_DIR.get().cloned();
+    #[cfg(all(not(any(windows, target_os = "macos")), not(target_os = "android")))]
     let base = {
         let var = |name| std::env::var_os(name).filter(|v| !v.is_empty()).map(PathBuf::from);
         var("XDG_DATA_HOME").or_else(|| Some(var("HOME")?.join(".local/share")))
@@ -31,6 +33,14 @@ const OLD: &str = "rustify";
 const PREVIOUS: &str = "stopify";
 const NAMES: [&str; 3] = ["mystify", PREVIOUS, OLD];
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+#[cfg(target_os = "android")]
+static ANDROID_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Sets the app-private storage root supplied by Android before startup reads or writes data.
+#[cfg(target_os = "android")]
+pub fn set_android_data_dir(path: PathBuf) {
+    let _ = ANDROID_DATA_DIR.set(path);
+}
 
 pub fn data_dir() -> PathBuf {
     system_dir(NAMES[ACTIVE.load(Ordering::Relaxed)])
