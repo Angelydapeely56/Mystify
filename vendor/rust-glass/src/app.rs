@@ -542,8 +542,31 @@ struct Host<A: App> {
 ///
 /// Returns an error when the window or the GPU cannot be set up.
 pub fn run(options: Options, app: impl App + 'static) -> Result<(), String> {
+    run_inner(options, app, |_| {})
+}
+
+/// Runs the app using the Android activity supplied by the native-activity entry point.
+#[cfg(target_os = "android")]
+pub fn run_android(
+    options: Options,
+    app: impl App + 'static,
+    android_app: winit::platform::android::activity::AndroidApp,
+) -> Result<(), String> {
+    use winit::platform::android::EventLoopBuilderExtAndroid;
+    run_inner(options, app, |builder| {
+        builder.with_android_app(android_app);
+    })
+}
+
+fn run_inner(
+    options: Options,
+    app: impl App + 'static,
+    configure: impl FnOnce(&mut winit::event_loop::EventLoopBuilder<HostEvent>),
+) -> Result<(), String> {
     let start = Instant::now();
-    let el = EventLoop::<HostEvent>::with_user_event().build().map_err(|e| e.to_string())?;
+    let mut builder = EventLoop::<HostEvent>::with_user_event();
+    configure(&mut builder);
+    let el = builder.build().map_err(|e| e.to_string())?;
     let proxy = el.create_proxy();
     let wake_proxy = proxy.clone();
     let ctx = Context::new_with_text(crate::text::TextEngine::new_deferred(move || {
