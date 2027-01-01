@@ -723,6 +723,18 @@ impl Extras {
         self.offset as i64 + self.track_offset(uri) as i64
     }
 
+    pub fn effective_stage_lyric_size(&self) -> usize {
+        self.stage_lyric_size.unwrap_or(self.lyric_size).min(2)
+    }
+
+    pub fn effective_latin_ratio(&self) -> f32 {
+        match self.lyric_latin_size.unwrap_or(1) {
+            0 => 0.42,
+            2 => 0.65,
+            _ => 0.52,
+        }
+    }
+
     pub fn set_track_offset(&mut self, uri: &str, ms: i32) {
         let clamped = ms.clamp(-Self::MAX_TRACK_OFFSET_MS, Self::MAX_TRACK_OFFSET_MS);
         if clamped == 0 {
@@ -1452,6 +1464,21 @@ pub struct Extras {
     pub connect_id: String,
     #[serde(default = "normal_size")]
     pub lyric_size: usize,
+    /// Separate lyrics text size for full-screen / expanded stage (`None` follows `lyric_size`).
+    #[serde(default)]
+    pub stage_lyric_size: Option<usize>,
+    /// Separate text size for romanized lyrics (`None` = Normal, `Some(0)` = Small, `Some(2)` = Large).
+    #[serde(default)]
+    pub lyric_latin_size: Option<usize>,
+    /// Hide BPM, Camelot key chip, and audio quality indicator in the player bar.
+    #[serde(default)]
+    pub hide_bar_meta: bool,
+    /// Collapse top-right utility icons into the profile avatar menu.
+    #[serde(default)]
+    pub compact_header_menu: bool,
+    /// One-time flag for the January 1, 2027 New Year greeting toast.
+    #[serde(default)]
+    pub new_year_2027_shown: bool,
     pub offset: i32,
     /// Per-track lyric timing adjustments in milliseconds, keyed by track URI (added to global `offset`).
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
@@ -2303,6 +2330,18 @@ pub(crate) fn civil_from_days(z: i64) -> (i64, i64, i64) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = mp + if mp < 10 { 3 } else { -9 };
     (y + i64::from(m <= 2), m, d)
+}
+
+/// True ONLY on local calendar date January 1, 2027 (one-day New Year greeting).
+pub(crate) fn is_new_year_2027(day: i64) -> bool {
+    civil_from_days(day) == (2027, 1, 1)
+}
+
+#[test]
+fn new_year_2027_matches_only_january_first() {
+    assert!(!is_new_year_2027(days_from_civil(2026, 12, 31)));
+    assert!(is_new_year_2027(days_from_civil(2027, 1, 1)));
+    assert!(!is_new_year_2027(days_from_civil(2027, 1, 2)));
 }
 
 fn ago_key(lang: Language, n: i64, unit: &str) -> String {

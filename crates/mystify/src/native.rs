@@ -367,11 +367,13 @@ pub fn time_zone() -> Option<String> {
 }
 
 #[cfg(windows)]
-struct Apartment;
+struct Apartment(bool);
 #[cfg(windows)]
 impl Drop for Apartment {
     fn drop(&mut self) {
-        unsafe { CoUninitialize() }
+        if self.0 {
+            unsafe { CoUninitialize() }
+        }
     }
 }
 #[cfg(windows)]
@@ -395,8 +397,18 @@ pub fn decode_canvas_sized(bytes: Vec<u8>, width: u32, height: u32) -> Option<Ve
     // The source is an in-memory Canvas MP4, never an episode video or URL.
     unsafe {
         let (dw, dh) = (width.max(2) as usize & !1, height.max(2) as usize & !1);
-        CoInitializeEx(None, COINIT_MULTITHREADED).ok().ok()?;
-        let _apt = Apartment;
+        let hr = CoInitializeEx(None, COINIT_MULTITHREADED);
+        // RPC_E_CHANGED_MODE (0x80010106) means this worker thread already has an STA COM
+        // apartment initialized; Media Foundation still works and we must not CoUninitialize it.
+        const RPC_E_CHANGED_MODE: i32 = 0x80010106u32 as i32;
+        let owns_com = if hr.is_ok() {
+            true
+        } else if hr.0 == RPC_E_CHANGED_MODE {
+            false
+        } else {
+            return None;
+        };
+        let _apt = Apartment(owns_com);
         MFStartup(MF_VERSION, MFSTARTUP_FULL).ok()?;
         let _mf = Media;
         let mem = SHCreateMemStream(Some(&bytes))?;

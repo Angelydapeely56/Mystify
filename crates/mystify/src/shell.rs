@@ -1565,10 +1565,14 @@ impl Desk {
                 },
             );
         } else if r.clicked() {
-            if self.route != Route::Settings {
-                self.v.next_transition = Some(Transition::SlideX(1.0));
+            if self.extra.compact_header_menu {
+                self.popup(ui.ctx, menus::Menu::ProfileMenu);
+            } else {
+                if self.route != Route::Settings {
+                    self.v.next_transition = Some(Transition::SlideX(1.0));
+                }
+                self.go(Route::Settings)
             }
-            self.go(Route::Settings)
         }
     }
 }

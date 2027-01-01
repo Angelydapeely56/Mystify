@@ -212,7 +212,10 @@ impl Movie {
         if self.frames.is_empty() {
             return;
         }
-        let active = playing && (ui.ctx.input.focused || self.external);
+        let active = playing
+            && ui.ctx.input.focused
+            && !ui.ctx.theme.reduce_motion
+            && ui.ctx.quality != Quality::Low;
         if active {
             let dt = (ui.ctx.time - self.start) * FPS;
             ui.ctx.request_repaint_after(Duration::from_secs_f64(
@@ -691,7 +694,8 @@ impl Desk {
             text(ui, low, tr("Press play for Liked Songs"), size * 0.87, Weight::Regular, MUTED);
             return;
         };
-        let format_line = (t.narration.is_none()
+        let format_line = (!self.extra.hide_bar_meta
+            && t.narration.is_none()
             && self.audio.now_playing.as_ref().is_some_and(|n| n.uri == t.uri))
         .then(|| player_quality_line(self.audio.stream_format, &self.audio.format_label))
         .flatten();
@@ -713,7 +717,11 @@ impl Desk {
         const GAP: f32 = 8.;
         const HEART: f32 = 34.;
         let outer = a;
-        let block = if with_tempo { tempo.and_then(|t| TempoBlock::new(ui, t)) } else { None };
+        let block = if with_tempo && !self.extra.hide_bar_meta {
+            tempo.and_then(|t| TempoBlock::new(ui, t))
+        } else {
+            None
+        };
         let show_tempo = block.as_ref().filter(|b| tempo_fits(a.width(), b.width));
         let natural = |ui: &mut Ui, t: &Track| {
             let title = ui.ctx.measure(name(t), size, Weight::Semibold).x;

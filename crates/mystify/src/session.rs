@@ -2360,7 +2360,17 @@ fn evict_page_map(
             ctx.request_repaint_after(Duration::from_millis(260));
         }
         if ctx.time > 0.5 {
-            self.v.snapshot_ready = true
+            self.v.snapshot_ready = true;
+            if !self.extra.new_year_2027_shown && !cfg!(any(test, feature = "lab")) {
+                if is_new_year_2027(listening::local_time().0) {
+                    self.extra.new_year_2027_shown = true;
+                    self.save();
+                    ctx.toast(
+                        Some(Icon::Sparkles),
+                        tr("Happy New Year 2027! Thanks for listening with Mystify."),
+                    );
+                }
+            }
         }
         self.start_late_jobs(ctx.time);
         if ctx.time - self.v.saved_at > 15. && self.local.is_playing() {

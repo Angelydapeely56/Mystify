@@ -844,8 +844,12 @@
             json: async () => JSON.parse(r.body),
         };
     };
+    const SAFE_SPOTIFY_GET = /^https:\/\/api\.spotify\.com\/v1\/(?:me\/top\/(?:tracks|artists)|me\/player\/recently-played|tracks(?:\/[^?#]+)?|artists(?:\/[^?#]+)?|albums(?:\/[^?#]+)?|playlists\/[^?#]+|search|recommendations|audio-features(?:\/[^?#]+)?)(?:\?[^#]*)?$/;
     const cosmos = (method) => async (url, body, headers) => {
         url = String(url);
+        if (method === "GET" && SAFE_SPOTIFY_GET.test(url)) {
+            return request("spotify_get", { url });
+        }
         if (!url.startsWith("https://") || /^https:\/\/([a-z0-9-]+\.)*spotify\.com\//i.test(url))
             throw new Error(`${url} needs your Spotify account, which Mystify does not share with extensions. Use Spicetify.Platform.PlaylistAPI / RootlistAPI / LibraryAPI or Mystify.playlists / library / catalog instead.`);
         const r = await fetch(url, { method, headers: { ...(body ? { "content-type": "application/json" } : {}), ...headers }, body: body ? (typeof body === "string" ? body : JSON.stringify(body)) : undefined });
@@ -978,6 +982,23 @@
     };
 
     // ---- Interactive Modals --------------------------------------------------------------------
+    const stripHtml = (raw) => {
+        const s = String(raw ?? "");
+        if (!/[<&]/.test(s)) return s;
+        return s
+            .replace(/<br\s*\/?>/gi, "\n")
+            .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
+            .replace(/<li[^>]*>/gi, "• ")
+            .replace(/<[^>]+>/g, "")
+            .replace(/&nbsp;/gi, " ")
+            .replace(/&amp;/gi, "&")
+            .replace(/&lt;/gi, "<")
+            .replace(/&gt;/gi, ">")
+            .replace(/&quot;/gi, '"')
+            .replace(/&#39;/gi, "'")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+    };
     const modalCallbacks = new Map();
     const showModal = ({ title = info.name, content = "", text: bodyText, sections = [], buttons = [], progress: prog = null } = {}) => {
         if (content !== undefined && content !== null && typeof content !== "string") pageOnly("A web element in a popup")();
@@ -998,7 +1019,7 @@
             : [];
         act("modal", {
             title: String(title ?? info.name),
-            text: String(bodyText ?? content ?? ""),
+            text: stripHtml(bodyText ?? content ?? ""),
             sections: wireSections,
             buttons: wireButtons,
             progress: typeof prog === "number" && Number.isFinite(prog) ? Math.min(Math.max(prog, 0), 1) : null,
@@ -1238,6 +1259,16 @@
         search: (query, opts = {}) => request("catalog_search", { query: String(query ?? ""), limit: opts?.limit != null ? Number(opts.limit) : null }),
         getTempos: (uris) => request("catalog_tempos", { uris: normalizeUrisArg(uris) }),
         getProfile: () => request("profile", {}),
+    };
+    Mystify.stats = {
+        getSummary: (opts = {}) =>
+            request("stats", {
+                days: opts?.days != null ? Math.max(1, Math.round(Number(opts.days))) || null : null,
+                limit: opts?.limit != null ? Math.max(1, Math.round(Number(opts.limit))) || 10 : 10,
+            }),
+        getTopTracks: async (opts = {}) => (await Mystify.stats.getSummary(opts)).topTracks ?? [],
+        getTopArtists: async (opts = {}) => (await Mystify.stats.getSummary(opts)).topArtists ?? [],
+        getRecent: async (opts = {}) => (await Mystify.stats.getSummary(opts)).recent ?? [],
     };
 
     global.Spicetify = api;

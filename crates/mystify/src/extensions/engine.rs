@@ -313,6 +313,14 @@ pub enum Call {
     },
     CatalogTempos { id: u64, uris: Vec<String> },
     Profile { id: u64 },
+    SpotifyGet { id: u64, url: String },
+    Stats {
+        id: u64,
+        #[serde(default)]
+        days: Option<u32>,
+        #[serde(default)]
+        limit: Option<usize>,
+    },
     SetCoverVideo { #[serde(default)] url: Option<String> },
     SetCoverImage { #[serde(default)] url: Option<String> },
     SetStatusBadge {

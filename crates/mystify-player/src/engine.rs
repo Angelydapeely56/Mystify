@@ -1608,7 +1608,9 @@ impl Engine {
                 if let Some(played) = played {
                     self.queue.resume_after(played);
                 }
-                self.queue.up_next.clear();
+                if !self.queue.keep_queue {
+                    self.queue.up_next.clear();
+                }
                 self.autoplay = None;
                 self.autoplay_suppress = None;
                 self.smart_shuffle = None;
