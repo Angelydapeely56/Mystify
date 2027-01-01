@@ -37,6 +37,7 @@ pub fn initialize(state: &android_activity::OnCreateState) {
         }
     };
 
+    drop(env);
     let _ = VM.set(vm);
     let _ = ACTIVITY.set(activity);
 }
