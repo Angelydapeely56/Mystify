@@ -113,7 +113,7 @@ public final class MainActivity extends NativeActivity {
 
     private static String safeName(String name) {
         if (name == null || name.trim().isEmpty()) return "Music";
-        return name.replace('/', '_').replace('\\\\', '_').replace('\0', '_');
+        return name.replace('/', '_').replace('\\', '_').replace('\0', '_');
     }
 
     private static boolean isAudioFile(String name) {
