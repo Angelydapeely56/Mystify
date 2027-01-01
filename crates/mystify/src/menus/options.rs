@@ -54,6 +54,15 @@ impl Desk {
                 }
             }
             ProfileMenu => {
+                if let Some(Page::Profile(user)) = self.pages.get(&Route::Profile).map(AsRef::as_ref) {
+                    if !user.username.is_empty() {
+                        list.push(Entry::new(
+                            Icon::User,
+                            tr("Profile"),
+                            Do::Open(Route::User(format!("spotify:user:{}", user.username))),
+                        ));
+                    }
+                }
                 list.push(Entry::new(Icon::Gear, tr("Settings"), Do::Open(Route::Settings)));
                 let mut need_div = true;
                 if !self.extra.features.disable_friends {

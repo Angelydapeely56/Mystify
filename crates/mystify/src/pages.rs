@@ -1502,18 +1502,77 @@ impl Desk {
         let (b, z, line) = self.small_head(ui, (&p.image, true, Icon::User), tr("Profile"), name, (30., 22.));
         let w = b.width();
         let lists = p.total_public_playlists.max(p.public_playlists.len() as u64);
-        let facts = tf(
-            "{followers} followers, {following} following, {playlists} public playlists",
-            &[
-                ("followers", &format_count(p.followers)),
-                ("following", &format_count(p.following)),
-                ("playlists", &format_count(lists)),
-            ],
-        );
-        text(ui, sub(b, 0., line, w, 20.), &facts, 14., Weight::Regular, MUTED);
+        let uname = if !p.username.is_empty() {
+            p.username.clone()
+        } else {
+            route.uri().strip_prefix("spotify:user:").unwrap_or(route.uri()).to_string()
+        };
+        enum StatLink {
+            Playlists,
+            Followers,
+            Following,
+        }
+        let mut segs: Vec<(String, Option<StatLink>)> = Vec::new();
+        segs.push((
+            tf("{count} Followers", &[("count", &format_count(p.followers))]),
+            (!p.followers_list.is_empty()).then_some(StatLink::Followers),
+        ));
+        segs.push((
+            tf("{count} Following", &[("count", &format_count(p.following))]),
+            (!p.following_list.is_empty()).then_some(StatLink::Following),
+        ));
+        segs.push((
+            tf("{count} Public Playlists", &[("count", &format_count(lists))]),
+            (!p.public_playlists.is_empty()).then_some(StatLink::Playlists),
+        ));
+        let mut sx = b.left();
+        let sy = b.top() + line;
+        let mut open_grid: Option<(String, Vec<Card>)> = None;
+        for (i, (label, link)) in segs.iter().enumerate() {
+            let tw = ui.ctx.measure(label, 14., Weight::Regular).x.min((b.right() - sx).max(0.));
+            let a = rect(sx, sy, tw, 20.);
+            if let Some(kind) = link {
+                let (r, h) = hit(ui, ("glass-profile-stat", i), a, label);
+                text(ui, a, label, 14., Weight::Regular, muted_color().lerp(text_color(), 0.4 + 0.6 * h));
+                if h > 0.01 {
+                    let ly = a.center().y + 14. * 0.52 + 1.;
+                    ui.painter().line(vec2(sx, ly), vec2(sx + tw, ly), 1.2, text_color().fade(h));
+                }
+                if r.clicked() {
+                    open_grid = Some(match kind {
+                        StatLink::Playlists => (tr("Public Playlists").to_string(), p.public_playlists.clone()),
+                        StatLink::Followers => (tr("Followers").to_string(), p.followers_list.clone()),
+                        StatLink::Following => (tr("Following").to_string(), p.following_list.clone()),
+                    });
+                }
+            } else {
+                text(ui, a, label, 14., Weight::Regular, MUTED);
+            }
+            sx += tw;
+            if i + 1 < segs.len() {
+                let bw = ui.ctx.measure("•", 14., Weight::Regular).x;
+                sx += 6.;
+                text(ui, rect(sx, sy, bw, 20.), "•", 14., Weight::Regular, MUTED);
+                sx += bw + 6.;
+            }
+        }
+        if let Some((title, cards)) = open_grid {
+            self.open_cards_page(ui.ctx, &title, None, &cards);
+        }
         let about = [&p.pronouns, &p.location].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", ");
         text(ui, sub(b, 0., line + 20., w, 20.), &about, 14., Weight::Regular, MUTED);
-        if !p.is_current_user {
+        if p.is_current_user {
+            if icon(
+                ui,
+                "glass-profile-more",
+                sub(b, 0., z - 40., 36., 36.),
+                Icon::Ellipsis,
+                tr("More options"),
+                false,
+            ) {
+                self.popup(ui.ctx, Menu::Profile { username: uname, own: true })
+            }
+        } else {
             let on = p.is_following;
             if pill(ui, "follow", sub(b, 0., z - 40., 126., 36.), if on { tr("Following") } else { tr("Follow") }, Some(if on { Icon::Check } else { Icon::Plus }), false) {
                 let uri = match route {
@@ -1571,12 +1630,14 @@ impl Desk {
             route.uri().strip_prefix("spotify:user:").unwrap_or(route.uri()).to_string()
         };
         enum StatLink {
+            Playlists,
             Followers,
             Following,
         }
         let mut segs: Vec<(String, Option<StatLink>)> = Vec::new();
         if lists > 0 {
-            segs.push((tf("{count} Public Playlists", &[("count", &format_count(lists))]), None));
+            let link = (!p.public_playlists.is_empty()).then_some(StatLink::Playlists);
+            segs.push((tf("{count} Public Playlists", &[("count", &format_count(lists))]), link));
         }
         if p.followers > 0 {
             let link = (!p.followers_list.is_empty()).then_some(StatLink::Followers);
@@ -1601,6 +1662,7 @@ impl Desk {
                 }
                 if r.clicked() {
                     open_people = Some(match kind {
+                        StatLink::Playlists => (tr("Public Playlists").to_string(), p.public_playlists.clone()),
                         StatLink::Followers => (tr("Followers").to_string(), p.followers_list.clone()),
                         StatLink::Following => (tr("Following").to_string(), p.following_list.clone()),
                     });
