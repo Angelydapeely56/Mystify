@@ -5,6 +5,9 @@ impl Desk {
     /// Renders a Spotify-style "Recommended" section at the bottom of owned
     /// playlists with album covers, Add buttons, and a Refresh control.
     pub(super) fn playlist_recommendations(&mut self, ui: &mut Ui, l: &PlaylistPage) {
+        if self.extra.features.disable_recommendations {
+            return;
+        }
         if !l.uri.starts_with("spotify:playlist:") {
             return;
         }

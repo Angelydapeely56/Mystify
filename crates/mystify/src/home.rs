@@ -80,6 +80,18 @@ impl Extras {
         self.home_hidden_groups.iter().any(|k| k == key)
     }
     fn home_hides_section(&self, s: &HomeSection) -> bool {
+        if self.features.disable_podcasts {
+            let lower = s.title.to_lowercase();
+            if lower.contains("podcast")
+                || lower.contains("audiobook")
+                || lower.contains("episode")
+                || lower == "shows"
+                || lower.starts_with("shows ")
+                || lower.ends_with(" shows")
+            {
+                return true;
+            }
+        }
         self.home_hides(key(s))
             || section_group(&s.title).is_some_and(|g| self.home_hides_group(g.key))
     }

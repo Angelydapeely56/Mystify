@@ -84,7 +84,10 @@ impl Desk {
     pub(crate) fn own_sections(&mut self, arrived: &Route) {
         match arrived {
             Route::Home(f) if f.is_empty() => {
-                if self.v.own.asked.is_none_or(|at| at.elapsed() > RELEASES_EVERY) && !self.loading.contains_key(&Route::Releases) {
+                if !self.extra.features.disable_whats_new
+                    && self.v.own.asked.is_none_or(|at| at.elapsed() > RELEASES_EVERY)
+                    && !self.loading.contains_key(&Route::Releases)
+                {
                     self.v.own.asked = Some(Instant::now());
                     self.reload(Route::Releases);
                 }
@@ -101,8 +104,13 @@ impl Desk {
     }
 
     pub(crate) fn place_own_sections(&mut self) {
+        let releases = if self.extra.features.disable_whats_new {
+            Vec::new()
+        } else {
+            self.releases().to_vec()
+        };
         let sections = [
-            section("new-releases", "New releases", self.releases().to_vec()),
+            section("new-releases", "New releases", releases),
             section("forgotten", "Forgotten favorites", self.forgotten_favorites()),
         ];
         let Some(page) = self.pages.get_mut(&Route::home()) else { return };

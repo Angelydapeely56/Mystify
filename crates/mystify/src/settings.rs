@@ -384,11 +384,14 @@ impl Desk {
             ui,
             "features-debloat",
             tr("Features & Debloat"),
-            tr("Turn off optional features to simplify the interface and save RAM and CPU"),
+            tr("Hide clutter from the main UI and pause unused subsystems to save RAM and CPU"),
             |this, ui| {
                 let is_minimal = this.extra.features.is_minimal()
                     && this.extra.no_connect
-                    && !this.extra.canvas;
+                    && !this.extra.canvas
+                    && this.extra.hide_bar_meta
+                    && this.extra.compact_header_menu
+                    && !this.extra.discord_rpc;
                 let preset_row = row(ui, 36.);
                 let min_w = button_width(ui, tr("Minimal Mode"), 13., 40., 132.);
                 let rst_w = button_width(ui, tr("Restore defaults"), 13., 40., 148.);
@@ -405,13 +408,21 @@ impl Desk {
                     this.extra.canvas = false;
                     this.extra.hide_bar_meta = true;
                     this.extra.compact_header_menu = true;
+                    this.extra.discord_rpc = false;
+                    this.extra.pitch_semitones = 0.0;
+                    this.player.equalizer().configure(this.extra.eq_config());
                     this.connect.enable(false);
+                    this.discord.close();
                     this.extensions.stop_all();
                     this.mixer.clear_cache();
-                    this.movie.release_video(ui.ctx);
-                    if this.v.pane == Pane::Friends {
+                    this.movie.clear(ui.ctx);
+                    this.v.playlist_recs.clear();
+                    this.v.found = Default::default();
+                    this.place_own_sections();
+                    if matches!(this.v.pane, Pane::Friends | Pane::Connect) {
                         this.v.pane = Pane::None;
                     }
+                    ui.ctx.set_popup(Desk::pitch_popup_id(), false);
                     this.save();
                     ui.ctx.toast(Some(Icon::Check), tr("Minimal Mode enabled"));
                 }
@@ -428,22 +439,105 @@ impl Desk {
                     this.extra.hide_bar_meta = false;
                     this.extra.compact_header_menu = false;
                     this.connect.enable(true);
+                    this.v.found = Default::default();
+                    this.place_own_sections();
                     this.save();
                     ui.ctx.toast(Some(Icon::Check), tr("Default features restored"));
                 }
                 setting_hint(
                     ui,
-                    tr("Disabled subsystems are completely paused or unloaded so they use zero background RAM or network."),
+                    tr("Changes apply immediately to the sidebar, Home, playlists, and player bar, and unload disabled background services."),
                 );
+
+                // --- Main UI & Navigation ---
+                ui.space(4.);
+                let hdr = row(ui, 22.);
+                text(ui, hdr, tr("Main UI & Navigation"), 12., Weight::Bold, accent_color().lerp(WHITE, 0.45));
                 if this.setting_switch(
                     ui,
-                    tr("Extensions (JavaScript runtime)"),
-                    !this.extra.features.disable_extensions,
+                    tr("Compact header icons (move into profile menu)"),
+                    this.extra.compact_header_menu,
                 ) {
-                    this.extra.features.disable_extensions ^= true;
-                    if this.extra.features.disable_extensions {
-                        this.extensions.stop_all();
+                    this.extra.compact_header_menu ^= true;
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("What's New feed"),
+                    !this.extra.features.disable_whats_new,
+                ) {
+                    this.extra.features.disable_whats_new ^= true;
+                    this.place_own_sections();
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("History & stats tab"),
+                    !this.extra.features.disable_history,
+                ) {
+                    this.extra.features.disable_history ^= true;
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("Local files tab"),
+                    !this.extra.features.disable_local_files,
+                ) {
+                    this.extra.features.disable_local_files ^= true;
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("Quick discover"),
+                    !this.extra.features.disable_quick_discover,
+                ) {
+                    this.extra.features.disable_quick_discover ^= true;
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("Podcasts & Audiobooks"),
+                    !this.extra.features.disable_podcasts,
+                ) {
+                    this.extra.features.disable_podcasts ^= true;
+                    this.v.found = Default::default();
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("Playlist recommendations"),
+                    !this.extra.features.disable_recommendations,
+                ) {
+                    this.extra.features.disable_recommendations ^= true;
+                    if this.extra.features.disable_recommendations {
+                        this.v.playlist_recs.clear();
                     }
+                    this.save();
+                }
+
+                // --- Player Bar & Playback ---
+                ui.space(6.);
+                let hdr = row(ui, 22.);
+                text(ui, hdr, tr("Player Bar & Playback"), 12., Weight::Bold, accent_color().lerp(WHITE, 0.45));
+                if this.setting_switch(
+                    ui,
+                    tr("Pitch & Key shifter button"),
+                    !this.extra.features.disable_pitch,
+                ) {
+                    this.extra.features.disable_pitch ^= true;
+                    if this.extra.features.disable_pitch {
+                        this.extra.pitch_semitones = 0.0;
+                        this.player.equalizer().configure(this.extra.eq_config());
+                        ui.ctx.set_popup(Desk::pitch_popup_id(), false);
+                    }
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("BPM, key & audio quality in player bar"),
+                    !this.extra.hide_bar_meta,
+                ) {
+                    this.extra.hide_bar_meta ^= true;
                     this.save();
                 }
                 if this.setting_switch(
@@ -454,6 +548,29 @@ impl Desk {
                     this.extra.features.disable_mix ^= true;
                     if this.extra.features.disable_mix {
                         this.mixer.clear_cache();
+                    }
+                    this.save();
+                }
+                if this.setting_switch(ui, tr("Canvas in Now Playing"), this.extra.canvas) {
+                    this.extra.canvas ^= true;
+                    if !this.extra.canvas {
+                        this.movie.clear(ui.ctx);
+                    }
+                    this.save();
+                }
+
+                // --- Social, Extensions & Remote ---
+                ui.space(6.);
+                let hdr = row(ui, 22.);
+                text(ui, hdr, tr("Social, Extensions & Remote"), 12., Weight::Bold, accent_color().lerp(WHITE, 0.45));
+                if this.setting_switch(
+                    ui,
+                    tr("Extensions (JavaScript runtime)"),
+                    !this.extra.features.disable_extensions,
+                ) {
+                    this.extra.features.disable_extensions ^= true;
+                    if this.extra.features.disable_extensions {
+                        this.extensions.stop_all();
                     }
                     this.save();
                 }
@@ -475,12 +592,15 @@ impl Desk {
                 if this.setting_switch(ui, tr("Spotify Connect"), !this.extra.no_connect) {
                     this.extra.no_connect ^= true;
                     this.connect.enable(!this.extra.no_connect);
+                    if this.extra.no_connect && this.v.pane == Pane::Connect {
+                        this.v.pane = Pane::None;
+                    }
                     this.save();
                 }
-                if this.setting_switch(ui, tr("Canvas in Now Playing"), this.extra.canvas) {
-                    this.extra.canvas ^= true;
-                    if !this.extra.canvas {
-                        this.movie.release_video(ui.ctx);
+                if this.setting_switch(ui, tr("Discord Rich Presence"), this.extra.discord_rpc) {
+                    this.extra.discord_rpc ^= true;
+                    if !this.extra.discord_rpc {
+                        this.discord.close();
                     }
                     this.save();
                 }
@@ -764,7 +884,7 @@ impl Desk {
                 }
                 setting_hint(
                     ui,
-                    tr("Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed."),
+                    tr("Displays your current song (including Local Files) via local Discord IPC and clears automatically when paused or closed. Seeing both Mystify and Spotify on Discord? Turn off \"Display Spotify as your status\" in Discord → Settings → Connections → Spotify."),
                 );
                 if this.extra.discord_rpc {
                     let b = this.setting(ui, tr("Discord application ID"));

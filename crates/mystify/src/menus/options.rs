@@ -72,13 +72,29 @@ impl Desk {
                     }
                     list.push(e);
                 }
-                let mut wn = Entry::new(Icon::Sparkles, tr("What's New"), Do::Open(Route::Releases));
-                if need_div {
-                    wn = wn.divider();
+                if !self.extra.features.disable_whats_new {
+                    let mut wn = Entry::new(Icon::Sparkles, tr("What's New"), Do::Open(Route::Releases));
+                    if need_div {
+                        wn = wn.divider();
+                        need_div = false;
+                    }
+                    list.push(wn);
                 }
-                list.push(wn);
-                list.push(Entry::new(Icon::Folder, tr("Local files"), Do::Open(Route::Files)));
-                list.push(Entry::new(Icon::Clock, tr("History"), Do::Open(Route::Listening)));
+                if !self.extra.features.disable_local_files {
+                    let mut lf = Entry::new(Icon::Folder, tr("Local files"), Do::Open(Route::Files));
+                    if need_div {
+                        lf = lf.divider();
+                        need_div = false;
+                    }
+                    list.push(lf);
+                }
+                if !self.extra.features.disable_history {
+                    let mut hi = Entry::new(Icon::Clock, tr("History"), Do::Open(Route::Listening));
+                    if need_div {
+                        hi = hi.divider();
+                    }
+                    list.push(hi);
+                }
                 list.push(
                     Entry::new(
                         Icon::Eye,
@@ -319,7 +335,7 @@ impl Desk {
                 )
                 .divider(),
             );
-            if t.uri.starts_with("spotify:track:") {
+            if !self.extra.features.disable_quick_discover && t.uri.starts_with("spotify:track:") {
                 list.push(discover_entry(discover::Seed::song(t)));
             }
             let artists: Vec<ArtistRef> = t
@@ -498,7 +514,9 @@ impl Desk {
                 seed: String::new(),
             },
         ));
-        list.push(discover_entry(discover::Seed { name: name.to_owned(), context: uri.to_owned(), track: String::new() }));
+        if !self.extra.features.disable_quick_discover {
+            list.push(discover_entry(discover::Seed { name: name.to_owned(), context: uri.to_owned(), track: String::new() }));
+        }
         list.push(Entry::new(
             Icon::Warning,
             tr("Report"),
@@ -602,7 +620,7 @@ impl Desk {
                 .danger(),
             );
         }
-        if u.starts_with("spotify:playlist:") {
+        if !self.extra.features.disable_quick_discover && u.starts_with("spotify:playlist:") {
             list.push(discover_entry(discover::Seed { name: name.to_owned(), context: u.clone(), track: String::new() }));
         }
         if u.starts_with("spotify:playlist:")

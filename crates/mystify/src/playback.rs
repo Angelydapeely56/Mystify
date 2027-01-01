@@ -993,15 +993,17 @@ impl Desk {
         }
         let (mid, mid_w) = self.bar_center(ui, a, 21., 368.);
         self.track_line(ui, sub(a, x, 17., mid - mid_w * 0.5 - x - 12., 48.), 14.5);
-        if let Some((badge, color)) = self.extensions.status_badge() {
-            let bw = (ui.ctx.measure(badge, 11., Weight::Semibold).x + 14.).min(120.);
-            let bx = mid - mid_w * 0.5 - bw - 12.;
-            if bx > x + 90. {
-                let br = sub(a, bx, 6., bw, 18.);
-                let c = color.unwrap_or_else(accent_color);
-                ui.painter().fill(br, Corner::Capsule, c.fade(0.22));
-                ui.painter().stroke(br, Corner::Capsule, 1., c.fade(0.55));
-                center(ui, br, badge, 11., Weight::Semibold, c.lerp(WHITE, 0.4));
+        if !self.extra.features.disable_extensions {
+            if let Some((badge, color)) = self.extensions.status_badge() {
+                let bw = (ui.ctx.measure(badge, 11., Weight::Semibold).x + 14.).min(120.);
+                let bx = mid - mid_w * 0.5 - bw - 12.;
+                if bx > x + 90. {
+                    let br = sub(a, bx, 6., bw, 18.);
+                    let c = color.unwrap_or_else(accent_color);
+                    ui.painter().fill(br, Corner::Capsule, c.fade(0.22));
+                    ui.painter().stroke(br, Corner::Capsule, 1., c.fade(0.55));
+                    center(ui, br, badge, 11., Weight::Semibold, c.lerp(WHITE, 0.4));
+                }
             }
         }
         self.transport(ui, vec2(a.left() + mid, a.top() + 27.), 0.82);
@@ -1010,11 +1012,24 @@ impl Desk {
         }
     }
 
+    /// Whether a player-bar tool is enabled under Features & Debloat.
+    fn bar_tool_allowed(&self, tool: BarTool) -> bool {
+        match tool {
+            BarTool::Friends => !self.extra.features.disable_friends,
+            BarTool::Pitch => !self.extra.features.disable_pitch,
+            BarTool::Devices => !self.extra.no_connect || self.jam_active(),
+            BarTool::Canvas => self.extra.canvas,
+            _ => true,
+        }
+    }
+
     /// Keep a usable slider and the customizable buttons, shortening the timeline first.
     pub fn bar_center(&mut self, ui: &mut Ui, a: Rect, y: f32, cap: f32) -> (f32, f32) {
         let w = a.width();
         let volume = (108. + (w - COMPACT_BAR) * 0.22).clamp(108., 162.);
-        let show_pitch = w >= COMPACT_BAR + 40. && !self.extra.bar_tools.contains(BarTool::Pitch);
+        let show_pitch = !self.extra.features.disable_pitch
+            && w >= COMPACT_BAR + 40.
+            && !self.extra.bar_tools.contains(BarTool::Pitch);
         let pitch_reserve = if show_pitch { 38. } else { 0. };
         let shown = self.visible_bar_tools(w, false).len();
         let buttons_w = (shown + 1) as f32 * 34. + 10.;
@@ -1029,15 +1044,25 @@ impl Desk {
         ((w * 0.5).min(left_edge - 8. - width * 0.5), width)
     }
 
-    fn visible_bar_tools(&self, width: f32, compact: bool) -> &[BarTool] {
-        let pitch_reserve = if !compact && width >= COMPACT_BAR + 40. && !self.extra.bar_tools.contains(BarTool::Pitch) {
+    fn visible_bar_tools(&self, width: f32, compact: bool) -> Vec<BarTool> {
+        let pitch_reserve = if !self.extra.features.disable_pitch
+            && !compact
+            && width >= COMPACT_BAR + 40.
+            && !self.extra.bar_tools.contains(BarTool::Pitch)
+        {
             38.
         } else {
             0.
         };
         let cap = bar_tool_capacity(width, compact, pitch_reserve);
-        let len = self.extra.bar_tools.0.len().min(cap);
-        &self.extra.bar_tools.0[..len]
+        self.extra
+            .bar_tools
+            .0
+            .iter()
+            .copied()
+            .filter(|&t| self.bar_tool_allowed(t))
+            .take(cap)
+            .collect()
     }
 
     pub fn pitch_popup_id() -> Id {
@@ -1138,9 +1163,18 @@ impl Desk {
     fn bar_buttons(&mut self, ui: &mut Ui, a: Rect, y: f32, shown: usize, compact: bool) {
         let buttons_w = (shown + 1) as f32 * 34. + 10.;
         let x = a.width() - buttons_w;
-        for slot in 0..shown {
-            let Some(&tool) = self.extra.bar_tools.0.get(slot) else { break };
-            let b = sub(a, x + slot as f32 * 34., y, 34., 34.);
+        let allowed_slots: Vec<(usize, BarTool)> = self
+            .extra
+            .bar_tools
+            .0
+            .iter()
+            .copied()
+            .enumerate()
+            .filter(|&(_, t)| self.bar_tool_allowed(t))
+            .take(shown)
+            .collect();
+        for (pos, (slot, tool)) in allowed_slots.into_iter().enumerate() {
+            let b = sub(a, x + pos as f32 * 34., y, 34., 34.);
             if tool == BarTool::Pitch {
                 self.v.pitch_anchor = b;
             }
@@ -1185,7 +1219,11 @@ impl Desk {
         let more_rect = sub(a, x + shown as f32 * 34., y, 34., 34.);
         let drag_mode = ui.ctx.dragged::<BarTool>().and_then(|dragged| {
             let in_bar = self.extra.bar_tools.contains(dragged);
-            let pitch_reserve = if !compact && a.width() >= COMPACT_BAR + 40. && !self.extra.bar_tools.contains(BarTool::Pitch) {
+            let pitch_reserve = if !self.extra.features.disable_pitch
+                && !compact
+                && a.width() >= COMPACT_BAR + 40.
+                && !self.extra.bar_tools.contains(BarTool::Pitch)
+            {
                 38.
             } else {
                 0.
@@ -1327,7 +1365,7 @@ impl Desk {
                 if width >= COMPACT_BAR && matches!(tool, Shuffle | Repeat | Like) {
                     continue;
                 }
-                if (!expanded && visible.contains(&tool)) || !self.tool_enabled(tool) {
+                if !self.bar_tool_allowed(tool) || (!expanded && visible.contains(&tool)) || !self.tool_enabled(tool) {
                     continue;
                 }
                 let (glyph, label) = self.tool_label(tool);

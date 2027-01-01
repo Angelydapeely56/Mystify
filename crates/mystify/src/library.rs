@@ -694,23 +694,38 @@ impl Desk {
                     _ => false,
                 })
             });
+        let hide_podcasts = self.extra.features.disable_podcasts;
         let all = lists
             .iter()
             .flat_map(|p| match &**p {
                 Page::Library(l) => &l.items[..],
                 _ => &[],
             })
-            .chain(cloud_local);
+            .chain(cloud_local)
+            .filter(|i| {
+                !hide_podcasts
+                    || !matches!(
+                        i.kind,
+                        LibraryKind::Show
+                            | LibraryKind::YourEpisodes
+                            | LibraryKind::Episode
+                            | LibraryKind::Audiobook
+                    )
+            });
         let items = Rc::new(filter(all, kind, owner, downloaded.then_some(&self.downloads), &q, sort));
         self.v.found[slot] = Some(Found { page, pages, kind, owner, downloaded, sort, q, items: items.clone() });
         Some(items)
     }
-    fn places(&self) -> [(Icon, &'static str, Route, bool); 3] {
-        [
-            (Icon::Home, "Home", Route::home(), matches!(self.route, Route::Home(_))),
-            (Icon::Clock, "History", Route::Listening, self.route == Route::Listening),
-            (Icon::Folder, "Local files", Route::Files, self.route == Route::Files),
-        ]
+    fn places(&self) -> Vec<(Icon, &'static str, Route, bool)> {
+        let mut out = Vec::with_capacity(3);
+        out.push((Icon::Home, "Home", Route::home(), matches!(self.route, Route::Home(_))));
+        if !self.extra.features.disable_history {
+            out.push((Icon::Clock, "History", Route::Listening, self.route == Route::Listening));
+        }
+        if !self.extra.features.disable_local_files {
+            out.push((Icon::Folder, "Local files", Route::Files, self.route == Route::Files));
+        }
+        out
     }
     pub fn visit(&mut self, route: Route) {
         let index = sidebar_index(&route).unwrap_or_default();
@@ -741,87 +756,110 @@ impl Desk {
         let a = ui.available();
         let w = a.width() - 32.;
         self.history_buttons(ui, sub(a, 8., 12., 68., 36.));
-        let dj = self.dj_access == Some(true);
+        let dj = self.dj_access == Some(true) && !self.extra.features.disable_dj;
         let mut rx = a.width() - 90.;
-        self.dj_button(sub(a, rx, 13., 34., 34.));
-        if dj {
-            rx -= 34.;
-        }
-        if self.can_mini_player() {
-            if icon(
-                ui,
-                "mini",
-                sub(a, rx, 13., 34., 34.),
-                Icon::ArrowsIn,
-                tr("Mini player"),
-                false,
-            ) {
-                self.v.mini_requested = true;
+        if !self.extra.features.disable_dj {
+            self.dj_button(sub(a, rx, 13., 34., 34.));
+            if dj {
+                rx -= 34.;
             }
-            rx -= 34.;
         }
-        if icon(
-            ui,
-            "extensions-tab",
-            sub(a, rx, 13., 34., 34.),
-            Icon::Layers,
-            tr("Extensions"),
-            matches!(self.route, Route::Extensions(_)),
-        ) {
-            self.visit(Route::extensions());
-        }
-        rx -= 34.;
-        if rx >= 74. {
-            let releases_rect = sub(a, rx, 13., 34., 34.);
-            if icon(
-                ui,
-                "whats-new-tab",
-                releases_rect,
-                Icon::Sparkles,
-                tr("What's New"),
-                self.route == Route::Releases,
-            ) {
-                self.visit(Route::Releases);
+        if !self.extra.compact_header_menu {
+            if self.can_mini_player() {
+                if icon(
+                    ui,
+                    "mini",
+                    sub(a, rx, 13., 34., 34.),
+                    Icon::ArrowsIn,
+                    tr("Mini player"),
+                    false,
+                ) {
+                    self.v.mini_requested = true;
+                }
+                rx -= 34.;
             }
-            if self.v.own.has_unseen() && self.route != Route::Releases {
-                let dot = Rect::from_center_size(vec2(releases_rect.right() - 7., releases_rect.top() + 7.), Vec2::splat(7.));
-                ui.painter().fill(dot, Corner::Capsule, accent_color());
+            if !self.extra.features.disable_extensions {
+                if icon(
+                    ui,
+                    "extensions-tab",
+                    sub(a, rx, 13., 34., 34.),
+                    Icon::Layers,
+                    tr("Extensions"),
+                    matches!(self.route, Route::Extensions(_)),
+                ) {
+                    self.visit(Route::extensions());
+                }
+                rx -= 34.;
             }
-            rx -= 34.;
-        }
-        if rx >= 74. {
-            let tip = if self.extra.auto_hide_sidebar {
-                tr("Pin sidebar")
-            } else {
-                tr("Auto-hide sidebar")
-            };
-            if icon(
-                ui,
-                "auto-hide-sidebar",
-                sub(a, rx, 13., 34., 34.),
-                Icon::Pin,
-                tip,
-                self.extra.auto_hide_sidebar,
-            ) {
-                self.toggle_auto_hide_sidebar();
+            if !self.extra.features.disable_whats_new && rx >= 74. {
+                let releases_rect = sub(a, rx, 13., 34., 34.);
+                if icon(
+                    ui,
+                    "whats-new-tab",
+                    releases_rect,
+                    Icon::Sparkles,
+                    tr("What's New"),
+                    self.route == Route::Releases,
+                ) {
+                    self.visit(Route::Releases);
+                }
+                if self.v.own.has_unseen() && self.route != Route::Releases {
+                    let dot = Rect::from_center_size(vec2(releases_rect.right() - 7., releases_rect.top() + 7.), Vec2::splat(7.));
+                    ui.painter().fill(dot, Corner::Capsule, accent_color());
+                }
+                rx -= 34.;
+            }
+            if rx >= 74. {
+                let tip = if self.extra.auto_hide_sidebar {
+                    tr("Pin sidebar")
+                } else {
+                    tr("Auto-hide sidebar")
+                };
+                if icon(
+                    ui,
+                    "auto-hide-sidebar",
+                    sub(a, rx, 13., 34., 34.),
+                    Icon::Pin,
+                    tip,
+                    self.extra.auto_hide_sidebar,
+                ) {
+                    self.toggle_auto_hide_sidebar();
+                }
             }
         }
         self.me(ui, sub(a, a.width() - 46., 15., 30., 30.));
-        let b = sub(a, 16., 60., w, 48.);
-        let cell = (w - 8.) / 3.;
-        for (n, (i, label, route, on)) in self.places().into_iter().enumerate() {
-            let c = sub(b, n as f32 * (cell + 4.), 0., cell, 48.);
-            let (r, h) = hit(ui, label, c, tr(label));
-            let t = ui.ctx.animate_bool(r.id.with("on"), on, Tuning::SNAP);
+        let places = self.places();
+        let places_h = if places.len() == 1 { 38. } else { 48. };
+        let b = sub(a, 16., 60., w, places_h);
+        if places.len() == 1 {
+            let (i, label, route, on) = &places[0];
+            let (r, h) = hit(ui, *label, b, tr(label));
+            let t = ui.ctx.animate_bool(r.id.with("on"), *on, Tuning::SNAP);
             let color = muted_color().lerp(text_color(), h.max(t));
-            ui.painter().fill(c, 14., tone(0.13 * t + 0.07 * h * (1. - t)));
-            ui.painter().icon(vec2(c.center().x, c.top() + 17.), 18., i, color);
-            center(ui, sub(c, 0., 27., cell, 16.), tr(label), 12., Weight::Medium, color);
+            ui.painter().fill(b, 12., tone(0.13 * t + 0.07 * h * (1. - t)));
+            ui.painter().icon(vec2(b.left() + 20., b.center().y), 18., *i, color);
+            text(ui, sub(b, 38., 0., (b.width() - 46.).max(20.), places_h), tr(label), 13.5, Weight::Semibold, color);
             if r.clicked() {
-                self.visit(route)
+                self.visit(route.clone())
+            }
+        } else {
+            let count = places.len() as f32;
+            let cell = (w - 4. * (count - 1.)) / count;
+            for (n, (i, label, route, on)) in places.into_iter().enumerate() {
+                let c = sub(b, n as f32 * (cell + 4.), 0., cell, places_h);
+                let (r, h) = hit(ui, label, c, tr(label));
+                let t = ui.ctx.animate_bool(r.id.with("on"), on, Tuning::SNAP);
+                let color = muted_color().lerp(text_color(), h.max(t));
+                ui.painter().fill(c, 14., tone(0.13 * t + 0.07 * h * (1. - t)));
+                ui.painter().icon(vec2(c.center().x, c.top() + 17.), 18., i, color);
+                center(ui, sub(c, 0., 27., cell, 16.), tr(label), 12., Weight::Medium, color);
+                if r.clicked() {
+                    self.visit(route)
+                }
             }
         }
-        let b = sub(a, 16., 124., w, 28.);
+        let lib_top = 60. + places_h + 16.;
+        let b = sub(a, 16., lib_top, w, 28.);
         let library = tr("Library");
         let name = ui.ctx.measure(library, 17., Weight::Bold).x;
         text(ui, sub(b, 0., 0., name + 4., 28.), library, 17., Weight::Bold, WHITE);
@@ -850,7 +888,7 @@ impl Desk {
         if icon(ui, "create", sub(b, w - 28., 0., 28., 28.), Icon::Plus, tr("Create playlist or folder"), false) {
             self.popup(ui.ctx, Menu::Create)
         }
-        let mut y = 160.;
+        let mut y = lib_top + 36.;
         y += self.offline_banner(ui, a, y - 4.);
         if self.v.library_search {
             self.library_field(ui, sub(a, 16., y, w, 36.));
@@ -1005,40 +1043,44 @@ impl Desk {
                 self.visit(Route::library());
                 close = true;
             }
-            if ui
-                .add(
-                    MenuItem::new(tr("History"))
-                        .icon(Icon::Clock)
-                        .checked(self.route == Route::Listening),
-                )
-                .clicked()
+            if !self.extra.features.disable_history
+                && ui
+                    .add(
+                        MenuItem::new(tr("History"))
+                            .icon(Icon::Clock)
+                            .checked(self.route == Route::Listening),
+                    )
+                    .clicked()
             {
                 self.visit(Route::Listening);
                 close = true;
             }
-            if ui
-                .add(
-                    MenuItem::new(tr("Local files"))
-                        .icon(Icon::Folder)
-                        .checked(self.route == Route::Files),
-                )
-                .clicked()
+            if !self.extra.features.disable_local_files
+                && ui
+                    .add(
+                        MenuItem::new(tr("Local files"))
+                            .icon(Icon::Folder)
+                            .checked(self.route == Route::Files),
+                    )
+                    .clicked()
             {
                 self.visit(Route::Files);
                 close = true;
             }
-            if ui
-                .add(
-                    MenuItem::new(tr("Extensions"))
-                        .icon(Icon::Layers)
-                        .checked(matches!(self.route, Route::Extensions(_))),
-                )
-                .clicked()
+            if !self.extra.features.disable_extensions
+                && ui
+                    .add(
+                        MenuItem::new(tr("Extensions"))
+                            .icon(Icon::Layers)
+                            .checked(matches!(self.route, Route::Extensions(_))),
+                    )
+                    .clicked()
             {
                 self.visit(Route::extensions());
                 close = true;
             }
             if self.dj_access == Some(true)
+                && !self.extra.features.disable_dj
                 && ui
                     .add(
                         MenuItem::new(tr("DJ X"))
@@ -1088,6 +1130,9 @@ impl Desk {
     /// Filters for the kinds the library has, in as many lines as they need. Returns their height.
     pub fn kinds(&mut self, ui: &mut Ui, a: Rect) -> f32 {
         let size = 12.5;
+        if self.extra.features.disable_podcasts && matches!(self.v.kind, Some(3 | 4)) {
+            self.v.kind = None;
+        }
         let all = self.library();
         let show_downloaded = self.v.library_downloaded || !self.downloads.is_empty();
         // When Playlists is active, expose "By you", "By Spotify" and "Downloaded" sub-filters right beside it.
@@ -1134,7 +1179,10 @@ impl Desk {
         }
         // The chosen one stays even when nothing is left of its kind, so it can be turned off.
         let mut choices: Vec<(Option<usize>, &str, bool)> = (0..KINDS.len())
-            .filter(|k| self.v.kind == Some(*k) || all.iter().any(|i| fits(i, *k)))
+            .filter(|k| {
+                (!self.extra.features.disable_podcasts || !matches!(*k, 3 | 4))
+                    && (self.v.kind == Some(*k) || all.iter().any(|i| fits(i, *k)))
+            })
             .map(|k| (Some(k), tr(KINDS[k]), self.v.kind == Some(k)))
             .collect();
         if show_downloaded {

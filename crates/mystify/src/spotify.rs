@@ -466,9 +466,9 @@ impl Desk {
                 }
                 for (i, label, route, on, visible) in [
                     (Icon::Layers, "Extensions", Route::extensions(), matches!(self.route, Route::Extensions(_)), !self.extra.features.disable_extensions),
-                    (Icon::Sparkles, "What's New", Route::Releases, self.route == Route::Releases, true),
-                    (Icon::Folder, "Local files", Route::Files, self.route == Route::Files, true),
-                    (Icon::Clock, "History", Route::Listening, self.route == Route::Listening, true),
+                    (Icon::Sparkles, "What's New", Route::Releases, self.route == Route::Releases, !self.extra.features.disable_whats_new),
+                    (Icon::Folder, "Local files", Route::Files, self.route == Route::Files, !self.extra.features.disable_local_files),
+                    (Icon::Clock, "History", Route::Listening, self.route == Route::Listening, !self.extra.features.disable_history),
                 ] {
                     if !visible {
                         continue;

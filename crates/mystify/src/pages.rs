@@ -279,6 +279,9 @@ impl Desk {
         let mut line = Vec::new();
         let mut used = 0.;
         for (i, label) in SEARCH_FILTERS.iter().enumerate() {
+            if self.extra.features.disable_podcasts && matches!(i, 6..=8) {
+                continue;
+            }
             let w = ui.ctx.measure(tr(label), 13.5, Weight::Semibold).x + 26.;
             if !line.is_empty() && used + w > full {
                 lines.push(std::mem::take(&mut line));
@@ -1268,7 +1271,20 @@ impl Desk {
             self.v.chips = h.chips.clone();
         }
         ui.spacing = 0.;
-        let mut chips: Vec<_> = self.v.chips.iter().map(|c| (c.id.clone(), tr(&c.label).to_string())).collect();
+        let hide_podcasts = self.extra.features.disable_podcasts;
+        let mut chips: Vec<_> = self
+            .v
+            .chips
+            .iter()
+            .filter(|c| {
+                if !hide_podcasts {
+                    return true;
+                }
+                let lower = c.label.to_lowercase();
+                !lower.contains("podcast") && !lower.contains("audiobook")
+            })
+            .map(|c| (c.id.clone(), tr(&c.label).to_string()))
+            .collect();
         if !chips.iter().any(|c| c.0.is_empty()) {
             chips.insert(0, (String::new(), tr("All").into()))
         }
@@ -1401,6 +1417,9 @@ impl Desk {
     }
     /// Quick discover at the end of the line that `labels` are about to fill, if there is room.
     fn discover_button(&mut self, ui: &mut Ui, labels: &[&str]) {
+        if self.extra.features.disable_quick_discover {
+            return;
+        }
         let Some(seed) = self.discover_seed() else { return };
         let label = tr("Quick discover");
         let w = ui.ctx.measure(label, 13.5, Weight::Semibold).x + 52.;
@@ -1713,7 +1732,9 @@ impl Desk {
     }
     fn results(&mut self, ui: &mut Ui, s: &SearchData) {
         ui.spacing = 0.;
+        let hide_podcasts = self.extra.features.disable_podcasts;
         let filter = self.v.search_filter.min(SEARCH_FILTERS.len() - 1);
+        let filter = if hide_podcasts && matches!(filter, 6..=8) { 0 } else { filter };
         let route = self.route.clone();
         match filter {
             0 => {
@@ -1728,7 +1749,11 @@ impl Desk {
                     ("Authors", &s.authors),
                 ]
                 .into_iter()
-                .filter(|k| !k.1.is_empty())
+                .filter(|(label, cards)| {
+                    !cards.is_empty()
+                        && (!hide_podcasts
+                            || !matches!(*label, "Podcasts & shows" | "Episodes" | "Audiobooks" | "Authors"))
+                })
                 .collect();
                 if s.top.is_none() && s.tracks.is_empty() && kinds.is_empty() {
                     return self.no_results(ui);

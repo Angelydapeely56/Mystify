@@ -1279,8 +1279,8 @@ impl CoverShape {
     ];
 }
 
-/// Optional subsystems that can be turned off under Settings → General → Features & Debloat
-/// to declutter the UI and free RAM, CPU, and network usage.
+/// Optional subsystems and UI surfaces that can be turned off under
+/// Settings → General → Features & Debloat to simplify the main window and save RAM/CPU.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Features {
@@ -1292,6 +1292,20 @@ pub struct Features {
     pub disable_friends: bool,
     /// Hide DJ X controls and skip DJ background requests.
     pub disable_dj: bool,
+    /// Hide the What's New releases feed button and skip background new-release fetches.
+    pub disable_whats_new: bool,
+    /// Hide the Listening History & Stats tab from navigation.
+    pub disable_history: bool,
+    /// Hide the Local files tab from navigation.
+    pub disable_local_files: bool,
+    /// Hide Quick discover buttons on Home and context menus.
+    pub disable_quick_discover: bool,
+    /// Hide Podcasts & Audiobooks chips and shelves in Home, Library, and Search.
+    pub disable_podcasts: bool,
+    /// Hide the Recommended songs section at the bottom of playlists.
+    pub disable_recommendations: bool,
+    /// Hide the Pitch & Key shifter button in the player bar and reset pitch shift.
+    pub disable_pitch: bool,
 }
 
 impl Features {
@@ -1301,11 +1315,18 @@ impl Features {
             disable_mix: true,
             disable_friends: true,
             disable_dj: true,
+            disable_whats_new: true,
+            disable_history: true,
+            disable_local_files: true,
+            disable_quick_discover: true,
+            disable_podcasts: true,
+            disable_recommendations: true,
+            disable_pitch: true,
         }
     }
 
     pub fn is_minimal(&self) -> bool {
-        self.disable_extensions && self.disable_mix && self.disable_friends && self.disable_dj
+        *self == Self::minimal()
     }
 }
 
@@ -1512,9 +1533,12 @@ pub struct Extras {
     /// One-time flag for the January 1, 2027 New Year greeting toast (legacy v0.10.4).
     #[serde(default)]
     pub new_year_2027_shown: bool,
-    /// One-time flag for the celebratory Jan 1–2, 2027 New Year welcome card.
+    /// One-time flag for the celebratory Jan 1–2, 2027 New Year welcome card (legacy v0.10.5).
     #[serde(default)]
     pub new_year_2027_card_seen: bool,
+    /// One-time flag for the celebratory Jan 1–2, 2027 New Year welcome card shown after What's New.
+    #[serde(default)]
+    pub new_year_2027_welcome_seen: bool,
     /// Controllable subsystem toggles for decluttering the UI and reducing RAM/CPU usage.
     #[serde(default)]
     pub features: Features,
@@ -2059,8 +2083,10 @@ pub struct View {
     pub finished: u64,
     pub saved_at: f64,
     pub snapshot_ready: bool,
-    /// Celebratory Jan 1–2, 2027 welcome card open state (transient, dismissed permanently via `extra.new_year_2027_card_seen`).
+    /// Celebratory Jan 1–2, 2027 welcome card open state (transient, dismissed permanently via `extra.new_year_2027_welcome_seen`).
     pub new_year_card: bool,
+    /// Timestamp when the New Year welcome card first appeared on screen (drives fade-in and dismiss guard).
+    pub new_year_card_opened: Option<f64>,
     /// Parts of the settings that are open.
     pub unfolded: HashSet<&'static str>,
     pub pending_play: Option<Route>,

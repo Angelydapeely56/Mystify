@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.5-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.6-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -120,13 +120,12 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.10.5
+## What's New in 0.10.6
 
+- **Full UI & subsystem debloat in Liquid Glass and Mystify:** Expanded **Settings → General → Features & Debloat** with organized toggles for **Main UI & Navigation** (compact sidebar/header icons, What's New, History & stats, Local files, Quick discover, Podcasts & Audiobooks across Home/Library/Search, and Playlist recommendations), **Player Bar & Playback** (Pitch & Key shifter, BPM/key/quality metadata, Playlist Mix, Canvas), and **Social, Extensions & Remote** (Extensions, Friend Activity, DJ X, Spotify Connect, Discord Rich Presence), plus a 1-click **Minimal Mode** preset that strips the main UI and unloads unused background services.
 - **Spicetify theme importer:** Import themes straight from your Spicetify `Themes` folder or a standalone `color.ini` file under **Settings → Appearance → Themes** (available in both Liquid Glass and Mystify layouts), with multi-scheme `color.ini` conversion, `user.css` color/font extraction, and `.ini` drag-and-drop.
-- **Features & Debloat settings:** Turn off individual subsystems under **Settings → General → Features & Debloat** (Extensions, Playlist Mix & BPM/Key analysis, Friend Activity, DJ X, Spotify Connect, and Canvas) or switch on **Minimal Mode** with one click to stop unused background services and save RAM and CPU.
-- **Playback bar sync fix (#240):** Compensated Spotify Connect remote playback for PC-to-server clock offset (`Cluster.server_timestamp_ms`) and paused remote bar advancement while buffering so the progress bar stays in sync.
-- **Playlist Mix shuffle guard & backup (#215):** Skipped Mix transitions while shuffle is on and added **Copy mix JSON** / **Paste mix JSON** local backup buttons in the Mix editor.
-- **Idle RAM & GPU cleanup:** Added idle memory trimming for artwork, background track caches, Listening History, and `rust-glass` buffers while keeping Liquid Glass visuals untouched, plus synced all 14 non-English translations.
+- **Playback bar sync fix (#240) & Playlist Mix backup (#215):** Compensated Spotify Connect remote playback for PC-to-server clock offset (`Cluster.server_timestamp_ms`) and paused bar advancement while buffering; skipped Mix transitions while shuffle is on and added **Copy mix JSON** / **Paste mix JSON** backup buttons in the Mix editor.
+- **Idle RAM & GPU cleanup + Discord RPC tip:** Added idle memory trimming for artwork, background track caches, Listening History, and `rust-glass` buffers while keeping Liquid Glass visuals untouched, added a Discord duplicate-status tip in settings, and synced all 14 non-English translations.
 
 See [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases) for earlier versions.
 

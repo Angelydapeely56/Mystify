@@ -4,8 +4,8 @@
 #   ./packaging/fedora/build-rpm.sh
 #
 # Or fetch the GitHub tag tarball yourself into ~/rpmbuild/SOURCES:
-#   curl -L -o ~/rpmbuild/SOURCES/mystify-0.10.5.tar.gz \
-#     https://github.com/Angelydapeely56/Mystify/archive/refs/tags/v0.10.5.tar.gz
+#   curl -L -o ~/rpmbuild/SOURCES/mystify-0.10.6.tar.gz \
+#     https://github.com/Angelydapeely56/Mystify/archive/refs/tags/v0.10.6.tar.gz
 #   rpmbuild -ba packaging/fedora/mystify.spec
 #
 # The binary is linked against system libraries (alsa, pulse, openssl, dbus,
@@ -14,7 +14,7 @@
 # `cargo fetch --locked` before building offline.
 
 Name:           mystify
-Version:        0.10.5
+Version:        0.10.6
 Release:        1%{?dist}
 Summary:        Native Spotify client written in Rust
 

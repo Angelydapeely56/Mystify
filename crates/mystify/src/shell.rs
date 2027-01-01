@@ -361,7 +361,7 @@ impl Desk {
                     && !self.updater.visible()
                     && !ctx.any_active())
         });
-        if show_news {
+        if show_news || self.v.new_year_card {
             ctx.set_focus(None);
         } else if self.v.menu.is_none() {
             if self.v.save_menu.is_some() && ctx.input.take_key(Key::Escape) {
@@ -985,7 +985,6 @@ impl Desk {
         } else {
             self.mix_dialog(ctx);
         }
-        self.new_year_2027_modal(ctx);
         if show_news {
             if self.news.as_mut().is_some_and(|news| news.show(ctx)) {
                 self.news = None;
@@ -993,6 +992,9 @@ impl Desk {
             }
         } else {
             self.updater.show(ctx, self.extra.reduce);
+            if self.news.is_none() && !self.updater.visible() {
+                self.new_year_2027_modal(ctx);
+            }
         }
         self.dj_dismiss(ctx);
         self.draw_song_drag_preview(ctx);
@@ -1527,18 +1529,40 @@ impl Desk {
         if !self.v.new_year_card {
             return;
         }
+        let now = ctx.time;
+        let open = *self.v.new_year_card_opened.get_or_insert(now);
+        let t = if ctx.theme.reduce_motion {
+            1.
+        } else {
+            stage::phase(now, open, 0.28)
+        };
+        if t < 1. {
+            ctx.request_repaint();
+        }
         let screen = ctx.screen;
         let w = (screen.width() - 48.).min(460.).max(300.);
-        let h = 292.;
-        let area = Rect::from_center_size(screen.center(), vec2(w, h));
+        let h = 296.;
+        let area = Rect::from_center_size(screen.center() + vec2(0., 12. * (1. - t)), vec2(w, h));
         let scrim = ctx.layer(Id::new("new-year-2027-scrim"), Order::Modal);
         ctx.interact(Id::new("new-year-2027-block"), screen, screen, scrim, Sense::Click);
-        ctx.painter(scrim, screen).fill(screen, 0., Color::black(0.58));
+        let blur = !ctx.theme.reduce_motion && ctx.quality != Quality::Low;
+        let mut p = ctx.painter(scrim, screen);
+        if blur && t > 0.01 {
+            p.blur(screen, 0., 5. * t);
+        }
+        p.fill(screen, 0., Color::black(0.56 * t));
+        drop(p);
 
-        let mut dismiss = ctx.input.take_key(Key::Escape) || ctx.pressed_outside(area);
+        // Guard against stray clicks or keys from a just-closed modal dismissing this card before it is seen.
+        let can_quick_dismiss = now - open >= 0.45;
+        let mut dismiss = can_quick_dismiss
+            && (ctx.input.take_key(Key::Escape)
+                || ctx.input.take_key(Key::Enter)
+                || ctx.pressed_outside(area));
         let accent = accent_color();
         Panel::new("new-year-2027-card", area)
             .order(Order::Popup)
+            .presence(t)
             .padding(24.)
             .corner(24.)
             .show(ctx, |ui| {
@@ -1588,6 +1612,8 @@ impl Desk {
 
         if dismiss {
             self.v.new_year_card = false;
+            self.v.new_year_card_opened = None;
+            self.extra.new_year_2027_welcome_seen = true;
             self.extra.new_year_2027_card_seen = true;
             self.extra.new_year_2027_shown = true;
             self.save();

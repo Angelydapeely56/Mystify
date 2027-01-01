@@ -2364,12 +2364,21 @@ fn evict_page_map(
         }
         if ctx.time > 0.5 {
             self.v.snapshot_ready = true;
-            if !self.extra.new_year_2027_card_seen
+            if !self.extra.new_year_2027_welcome_seen
                 && !self.v.new_year_card
                 && !cfg!(any(test, feature = "lab"))
+                && self.news.is_none()
+                && !self.updater.visible()
+                && !self.v.expanded
+                && !self.dj.open
+                && self.v.menu.is_none()
+                && self.v.credits.is_none()
+                && self.v.artist_modal.is_none()
+                && !ctx.input.pressed
                 && is_new_year_2027(listening::local_time().0)
             {
                 self.v.new_year_card = true;
+                self.v.new_year_card_opened = None;
                 ctx.request_repaint();
             }
         }
