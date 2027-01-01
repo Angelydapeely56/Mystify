@@ -59,6 +59,8 @@ mod local_foryou;
 mod menubar;
 mod menus;
 mod native;
+#[cfg(target_os = "android")]
+mod android_picker;
 #[cfg(target_os = "macos")]
 mod now_playing;
 mod offline;
@@ -1511,6 +1513,12 @@ fn launch(run_window: impl FnOnce(Options, Mystify) -> Result<(), String>) {
 #[cfg(all(not(target_os = "android"), feature = "desktop"))]
 pub fn desktop_main() {
     launch(|options, app| run(options, app));
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub fn android_on_create(state: &android_activity::OnCreateState) {
+    android_picker::initialize(state);
 }
 
 #[cfg(target_os = "android")]
