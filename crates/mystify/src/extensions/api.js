@@ -982,20 +982,29 @@
     };
 
     // ---- Interactive Modals --------------------------------------------------------------------
+    const HTML_ENTITIES = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'" };
     const stripHtml = (raw) => {
         const s = String(raw ?? "");
         if (!/[<&]/.test(s)) return s;
-        return s
-            .replace(/<br\s*\/?>/gi, "\n")
-            .replace(/<\/(p|div|li|h[1-6]|tr)>/gi, "\n")
-            .replace(/<li[^>]*>/gi, "• ")
-            .replace(/<[^>]+>/g, "")
-            .replace(/&nbsp;/gi, " ")
-            .replace(/&amp;/gi, "&")
-            .replace(/&lt;/gi, "<")
-            .replace(/&gt;/gi, ">")
-            .replace(/&quot;/gi, '"')
-            .replace(/&#39;/gi, "'")
+        // Convert common block/break tags to newlines, then drop remaining tags in a single scan.
+        let out = "";
+        let i = 0;
+        while (i < s.length) {
+            if (s[i] === "<") {
+                const close = s.indexOf(">", i + 1);
+                if (close === -1) break;
+                const tag = s.slice(i + 1, close).trim().toLowerCase();
+                if (tag === "br" || tag === "br/" || tag.startsWith("br ")) out += "\n";
+                else if (/^\/(p|div|li|h[1-6]|tr)\b/.test(tag)) out += "\n";
+                else if (/^li(\s|$)/.test(tag)) out += "• ";
+                i = close + 1;
+            } else {
+                out += s[i];
+                i += 1;
+            }
+        }
+        return out
+            .replace(/&(nbsp|amp|lt|gt|quot|#39);/gi, (_, name) => HTML_ENTITIES[name.toLowerCase()] ?? "")
             .replace(/\n{3,}/g, "\n\n")
             .trim();
     };
