@@ -921,16 +921,19 @@ fn normalize_match_name(value: &str) -> String {
 
 fn clean_search_title(title: &str) -> String {
     let mut s = title.trim().to_owned();
-    // Strip trailing " - Remastered ..." or " - Single/Radio Edit/Explicit/Clean"
+    // Strip trailing " - Remastered ...", " - From \"Movie\"", or " - Single/Radio Edit/Explicit/Clean"
     if let Some((head, tail)) = s.rsplit_once(" - ") {
         let t = tail.trim().to_ascii_lowercase();
         if t.contains("remaster")
+            || t.starts_with("from ")
+            || t.starts_with("from\"")
+            || t.contains("motion picture soundtrack")
             || matches!(t.as_str(), "single" | "radio edit" | "album version" | "explicit" | "clean")
         {
             s = head.trim().to_owned();
         }
     }
-    // Strip trailing "(feat. ...)" / "[feat. ...]" / "(Remastered ...)"
+    // Strip trailing "(feat. ...)" / "[feat. ...]" / "(From \"Movie\")" / "(Remastered ...)"
     loop {
         let trimmed = s.trim_end();
         let Some((open, close)) = trimmed.chars().last().and_then(|c| match c {
@@ -948,12 +951,18 @@ fn clean_search_title(title: &str) -> String {
             || inner.starts_with("ft ")
             || inner.starts_with("featuring ")
             || inner.starts_with("with ")
+            || inner.starts_with("from ")
+            || inner.starts_with("from\"")
             || inner.contains("remaster")
             || inner.contains("official")
             || inner.contains("radio edit")
             || inner.contains("single version")
             || inner.contains("album version")
-            || matches!(inner.as_str(), "explicit" | "clean" | "mono" | "stereo");
+            || inner.contains("motion picture soundtrack")
+            || matches!(
+                inner.as_str(),
+                "explicit" | "clean" | "mono" | "stereo" | "soundtrack" | "full song" | "full video" | "video song"
+            );
         if !drop_it {
             break;
         }
@@ -1598,7 +1607,7 @@ async fn load_lrclib(
     // recording under alternate albums/capitalization on LRCLIB.
     let clean_title = clean_search_title(title);
     let clean_artist = clean_search_artist(artist);
-    let searched = match reqwest::Url::parse_with_params(
+    let mut searched = match reqwest::Url::parse_with_params(
         "https://lrclib.net/api/search",
         [("track_name", clean_title.as_str()), ("artist_name", clean_artist.as_str())],
     ) {
@@ -1610,6 +1619,30 @@ async fn load_lrclib(
             .and_then(|v| v.as_array().and_then(|arr| pick_lrclib_search(arr, title, match_artists, album, duration_ms))),
         Err(_) => None,
     };
+    // Multi-artist soundtrack credits (common on Indian/Bollywood releases) often list composer + singers + lyricists,
+    // while LRCLIB indexes only one artist or just the track title. Retry once with the primary artist, still strictly
+    // verified against `match_artists` and `duration_ms`.
+    if searched.is_none() {
+        let primary_artist = clean_artist.split([',', ';']).next().unwrap_or("").trim();
+        let fallback_params: Option<[(&str, &str); 2]> = if !primary_artist.is_empty() && primary_artist != clean_artist {
+            Some([("track_name", clean_title.as_str()), ("artist_name", primary_artist)])
+        } else if clean_title != title.trim() {
+            Some([("q", clean_title.as_str()), ("track_name", clean_title.as_str())])
+        } else {
+            None
+        };
+        if let Some(params) = fallback_params {
+            searched = match reqwest::Url::parse_with_params("https://lrclib.net/api/search", params) {
+                Ok(url) => api
+                    .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
+                    .await
+                    .ok()
+                    .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                    .and_then(|v| v.as_array().and_then(|arr| pick_lrclib_search(arr, title, match_artists, album, duration_ms))),
+                Err(_) => None,
+            };
+        }
+    }
     let best = match (exact, searched) {
         (Some(a), Some(b)) => {
             if precision(&b) > precision(&a) { b } else { a }
@@ -2826,5 +2859,14 @@ mod tests {
         .unwrap();
         assert_eq!(upgraded.sync_type, "LINE_SYNCED");
         assert_eq!(upgraded.provider_display_name.as_deref(), Some("LRCLIB"));
+    }
+
+    #[test]
+    fn cleans_bollywood_and_soundtrack_from_suffixes_for_lrclib_matching() {
+        assert_eq!(clean_search_title("Kesariya (From \"Brahmastra\")"), "Kesariya");
+        assert_eq!(clean_search_title("Tum Hi Ho - From \"Aashiqui 2\""), "Tum Hi Ho");
+        assert_eq!(clean_search_title("Apna Bana Le (Original Motion Picture Soundtrack)"), "Apna Bana Le");
+        assert!(titles_compatible("Kesariya (From \"Brahmastra\")", "Kesariya"));
+        assert!(titles_compatible("Tum Hi Ho - From \"Aashiqui 2\"", "Tum Hi Ho"));
     }
 }

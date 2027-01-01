@@ -89,7 +89,7 @@ Mystify uses its own Rust audio pipeline for gapless playback, loudness normaliz
 
 ### Synced Lyrics, Discovery & Listening Stats
 
-Lyrics are fetched concurrently from Spotify, LyricsPlus, BiniLyrics, and an LRCLIB search fallback so more of your library has timing data. Word-by-word highlighting tracks lead lines alongside overlapping vocals and supporting backing vocals, with romanization for Japanese, Korean, and Chinese tracks and a per-song timing offset saved via the clock button (applied in the mini player too).
+Lyrics are fetched concurrently from Spotify, LyricsPlus, BiniLyrics, and an LRCLIB search fallback so more of your library has timing data. Word-by-word highlighting tracks lead lines alongside overlapping vocals and supporting backing vocals, with offline romanization for Japanese, Korean, Chinese, and Indian scripts (Hindi/Devanagari, Punjabi, Bengali, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam) and a per-song timing offset saved via the clock button (applied in the mini player too).
 
 <table>
   <tr>
