@@ -45,10 +45,12 @@ jobs:
       - name: Build Mystify native library
         run: cargo ndk -t arm64-v8a --platform 26 build --release --no-default-features -p mystify
 
-      - name: Stage native library
+      - name: Stage and verify native library
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
           cp target/aarch64-linux-android/release/libmystify.so android/app/src/main/jniLibs/arm64-v8a/libmystify.so
+          test -s android/app/src/main/jniLibs/arm64-v8a/libmystify.so
+          file android/app/src/main/jniLibs/arm64-v8a/libmystify.so
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -57,6 +59,17 @@ jobs:
 
       - name: Assemble debug APK
         run: gradle --no-daemon -p android :app:assembleDebug
+
+      - name: Verify native library is packaged in APK
+        run: |
+          unzip -l android/app/build/outputs/apk/debug/app-debug.apk | tee /tmp/apk-contents.txt
+          grep -E 'lib/arm64-v8a/libmystify\.so        uses: actions/upload-artifact@v4
+        with:
+          name: mystify-android-arm64-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+ /tmp/apk-contents.txt
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
