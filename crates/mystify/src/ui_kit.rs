@@ -1293,6 +1293,7 @@ pub struct Art {
     previous: Option<ImageId>,
     since: f64,
     drift: Drift,
+    has_old: bool,
 }
 fn url_hash(url: &str) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
@@ -1425,6 +1426,9 @@ impl Art {
         *self = Self::default();
     }
     pub fn trim(&mut self, ctx: &mut Context) {
+        if self.bytes <= ART_BUDGET && self.images.len() <= 24 && !self.has_old {
+            return;
+        }
         loop {
             let full = self.bytes > ART_BUDGET || self.images.len() > MAX_ART_IMAGES;
             let len = self.images.len();
@@ -1448,6 +1452,9 @@ impl Art {
             if let Some(blur) = e.blur {
                 ctx.remove_image(blur);
             }
+        }
+        if self.has_old && !self.images.values().any(|e| e.old) {
+            self.has_old = false;
         }
     }
 
@@ -1725,6 +1732,7 @@ impl Desk {
     pub fn set_artwork(&mut self, ctx: &mut Context, quality: ArtworkQuality) {
         self.extra.artwork = quality;
         self.art.images.values_mut().for_each(|e| e.old = true);
+        self.art.has_old = true;
         self.art.trim(ctx);
         self.save();
         ctx.request_repaint()
@@ -2189,6 +2197,7 @@ mod tests {
         assert_eq!((id, born), (art.images[&best].id, f64::NEG_INFINITY));
         // After a change to Low the old picture stays until the small one is there.
         art.images.values_mut().for_each(|e| e.old = true);
+        art.has_old = true;
         for _ in 0..3 {
             ctx.frame += 1;
             art.trim(&mut ctx);
@@ -2212,6 +2221,7 @@ mod tests {
             art.insert(&mut ctx, key.into(), Ok(pixels()));
         }
         art.images.values_mut().for_each(|e| e.old = true);
+        art.has_old = true;
         art.images.get_mut("scrolled away").unwrap().seen = 2;
         art.trim(&mut ctx);
         assert_eq!(art.images.keys().collect::<Vec<_>>(), ["visible"]);
