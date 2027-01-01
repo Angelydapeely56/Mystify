@@ -4,6 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 build = "build.rs"
+autobins = false
 
 [lib]
 name = "mystify"
@@ -13,8 +14,11 @@ crate-type = ["cdylib", "rlib"]
 [[bin]]
 name = "Mystify"
 path = "src/desktop_main.rs"
+required-features = ["desktop"]
 
 [features]
+default = ["desktop"]
+desktop = []
 # Dev only, never in a release: offline fixtures, scripted walks and the runtime tuner.
 lab = ["mystify-player/lab"]
 
