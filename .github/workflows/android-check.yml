@@ -26,6 +26,9 @@ jobs:
           ndk-version: r27c
           add-to-path: true
 
+      - name: Install libclang for bindgen
+        run: sudo apt-get update && sudo apt-get install -y libclang-dev
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
