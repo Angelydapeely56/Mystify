@@ -1221,7 +1221,7 @@ impl App for Mystify {
         true
     }
 }
-fn run_app() -> Result<(), String> {
+fn run_app(run_window: impl FnOnce(Options, Mystify) -> Result<(), String>) -> Result<(), String> {
     #[cfg(windows)]
     if let Some(result) = setup::startup() {
         return result;
@@ -1371,7 +1371,7 @@ fn run_app() -> Result<(), String> {
         mini: mini::MiniWindow::default(),
         idle_trimmed: false,
     };
-    let result = run(
+    let result = run_window(
         Options {
             #[cfg(windows)]
             visible: !app.start_minimized,
@@ -1441,7 +1441,7 @@ pub fn block_on<F: std::future::Future>(fut: F) -> F::Output {
     }
 }
 
-fn main() {
+fn launch(run_window: impl FnOnce(Options, Mystify) -> Result<(), String>) {
     #[cfg(all(feature = "lab", target_os = "macos"))]
     now_playing::lock::preview();
     crash::install();
@@ -1449,10 +1449,21 @@ fn main() {
     rust_glass::hide_unused_nvidia_vulkan();
     native::tune_allocator();
     let _ = i18n::init_for_launch();
-    if let Err(error) = run_app() {
+    if let Err(error) = run_app(run_window) {
         crash::record_error("startup", &error);
         report_startup_error(&error);
     }
+}
+
+#[cfg(not(target_os = "android"))]
+fn main() {
+    launch(|options, app| run(options, app));
+}
+
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub fn android_main(app: rust_glass::winit::platform::android::activity::AndroidApp) {
+    launch(|options, app_state| rust_glass::app::run_android(options, app_state, app));
 }
 
 struct Desk {
