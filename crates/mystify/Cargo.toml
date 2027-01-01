@@ -47,6 +47,7 @@ rquickjs = { version = "0.15", default-features = false, features = ["std"] }
 libc = "0.2"
 # winit 0.30 uses android-activity 0.6; select one entrypoint implementation.
 android-activity = { version = "0.6", features = ["native-activity"] }
+jni = "0.21"
 # Android has no pre-generated rquickjs bindings; generate them for the NDK target.
 rquickjs-sys = { version = "0.15.0", features = ["bindgen"] }
 
