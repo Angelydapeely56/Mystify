@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.provider.DocumentsContract;
 import android.util.Log;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -58,23 +59,29 @@ public final class MainActivity extends NativeActivity {
                     throw new IllegalStateException("Could not create local music folder");
                 }
                 String rootId = DocumentsContract.getTreeDocumentId(treeUri);
-                copyChildren(treeUri, rootId, destination);
+                int copiedFiles = copyChildren(treeUri, rootId, destination);
+                if (copiedFiles == 0) {
+                    throw new IllegalStateException("No supported audio files were found in the selected folder");
+                }
                 onFolderPicked(destination.getAbsolutePath());
+                showImportMessage("Found " + copiedFiles + " audio files. Adding them to Mystify...");
             } catch (Exception error) {
                 Log.e(TAG, "Could not copy selected music folder", error);
                 deleteRecursively(destination);
+                showImportMessage("Couldn't import this folder: " + error.getMessage());
                 onFolderPicked("");
             }
         }, "MystifyFolderImport").start();
     }
 
-    private void copyChildren(Uri treeUri, String parentId, File destination) throws Exception {
+    private int copyChildren(Uri treeUri, String parentId, File destination) throws Exception {
         Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId);
         String[] columns = {
                 DocumentsContract.Document.COLUMN_DOCUMENT_ID,
                 DocumentsContract.Document.COLUMN_DISPLAY_NAME,
                 DocumentsContract.Document.COLUMN_MIME_TYPE
         };
+        int copiedFiles = 0;
         try (Cursor cursor = getContentResolver().query(childrenUri, columns, null, null, null)) {
             if (cursor == null) throw new IllegalStateException("Folder contents are unavailable");
             int idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID);
@@ -87,7 +94,7 @@ public final class MainActivity extends NativeActivity {
                 if (DocumentsContract.Document.MIME_TYPE_DIR.equals(mimeType)) {
                     File child = new File(destination, name);
                     if (!child.mkdirs() && !child.isDirectory()) continue;
-                    copyChildren(treeUri, documentId, child);
+                    copiedFiles += copyChildren(treeUri, documentId, child);
                 } else if (isAudioFile(name)) {
                     Uri documentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId);
                     File output = new File(destination, name);
@@ -106,9 +113,15 @@ public final class MainActivity extends NativeActivity {
                         int count;
                         while ((count = input.read(buffer)) != -1) stream.write(buffer, 0, count);
                     }
+                    copiedFiles++;
                 }
             }
         }
+        return copiedFiles;
+    }
+
+    private void showImportMessage(String message) {
+        runOnUiThread(() -> Toast.makeText(this, message, Toast.LENGTH_LONG).show());
     }
 
     private static String safeName(String name) {
