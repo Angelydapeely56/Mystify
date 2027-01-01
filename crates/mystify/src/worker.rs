@@ -50,7 +50,7 @@ pub enum Event {
     HistoryArt(Vec<String>, Vec<(String, ImageSet)>),
     Changed(Result<Option<String>, &'static str>),
     Picked(Option<String>),
-    Scanned(bool),
+    Scanned(Result<usize, String>),
     CacheBreakdown(CacheBreakdown),
     ArtistYear(String, Option<u32>),
     ArtistDiscography(String, Vec<Track>),
@@ -951,9 +951,10 @@ impl Jobs {
         let j = self.clone();
         tokio::task::spawn_blocking(move || {
             let paths: Vec<_> = dirs.into_iter().map(PathBuf::from).collect();
-            j.send(Event::Scanned(
-                local_files::scan_and_register(&paths).is_ok(),
-            ));
+            let result = local_files::scan_and_register(&paths)
+                .map(|files| files.len())
+                .map_err(|error| error.to_string());
+            j.send(Event::Scanned(result));
         });
     }
     pub fn pick_folder(&self) {
