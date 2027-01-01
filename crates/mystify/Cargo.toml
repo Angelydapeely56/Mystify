@@ -5,10 +5,14 @@ edition.workspace = true
 license.workspace = true
 build = "build.rs"
 
+[lib]
+name = "mystify"
+path = "src/main.rs"
+crate-type = ["cdylib", "rlib"]
+
 [[bin]]
 name = "Mystify"
-path = "src/main.rs"
-crate-type = ["cdylib"]
+path = "src/desktop_main.rs"
 
 [features]
 # Dev only, never in a release: offline fixtures, scripted walks and the runtime tuner.
