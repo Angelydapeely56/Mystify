@@ -150,26 +150,6 @@ impl BindKey {
         }
     }
 
-    pub fn to_key(self) -> Key {
-        match self {
-            Self::Enter => Key::Enter,
-            Self::Tab => Key::Tab,
-            Self::Space => Key::Space,
-            Self::Backspace => Key::Backspace,
-            Self::Delete => Key::Delete,
-            Self::Left => Key::Left,
-            Self::Right => Key::Right,
-            Self::Up => Key::Up,
-            Self::Down => Key::Down,
-            Self::Home => Key::Home,
-            Self::End => Key::End,
-            Self::PageUp => Key::PageUp,
-            Self::PageDown => Key::PageDown,
-            Self::F11 => Key::F11,
-            Self::Char(c) => Key::Char(c),
-        }
-    }
-
     fn label(self) -> String {
         match self {
             Self::Enter => "Enter".into(),
