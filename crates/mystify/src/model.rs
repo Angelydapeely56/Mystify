@@ -1470,6 +1470,9 @@ pub struct Extras {
     /// Separate text size for romanized lyrics (`None` = Normal, `Some(0)` = Small, `Some(2)` = Large).
     #[serde(default)]
     pub lyric_latin_size: Option<usize>,
+    /// Preferred lyrics provider (`Auto` picks the highest-precision source automatically).
+    #[serde(default)]
+    pub lyrics_provider: lyrics::LyricsProvider,
     /// Hide BPM, Camelot key chip, and audio quality indicator in the player bar.
     #[serde(default)]
     pub hide_bar_meta: bool,

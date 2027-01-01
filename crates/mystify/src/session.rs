@@ -415,6 +415,7 @@ impl PreloadedDesk {
             cache: cache.clone(),
             net_online: Arc::new(std::sync::atomic::AtomicBool::new(true)),
         };
+        lyrics::set_preferred_provider(extra.lyrics_provider);
         let manifest = OfflineManifest::default_path();
         // Load themes, offline manifest, and cached Home + Library pages concurrently so
         // frame 1 paints populated content immediately without a loading-spinner flash.

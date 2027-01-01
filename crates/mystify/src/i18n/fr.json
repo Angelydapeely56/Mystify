@@ -1599,5 +1599,7 @@
   "Full-screen text size": "Taille du texte en plein écran",
   "Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app.": "Définissez des tailles de paroles distinctes pour le panneau latéral et le plein écran. Utilisez le niveau de zoom dans Apparence pour redimensionner l’application.",
   "Romanization text size": "Taille du texte de romanisation",
-  "Happy New Year 2027! Thanks for listening with Mystify.": "Bonne année 2027 ! Merci d’écouter votre musique avec Mystify."
+  "Happy New Year 2027! Thanks for listening with Mystify.": "Bonne année 2027 ! Merci d’écouter votre musique avec Mystify.",
+  "Lyrics provider": "Fournisseur de paroles",
+  "Auto picks the highest-precision source (Spotify, LyricsPlus, lrc.red, LRCLIB). Choosing a provider tries it first and falls back automatically if unavailable.": "Auto choisit la source la plus précise (Spotify, LyricsPlus, lrc.red, LRCLIB). Choisir un fournisseur l’essaie d’abord puis bascule automatiquement si indisponible."
 }

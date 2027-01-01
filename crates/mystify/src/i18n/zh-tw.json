@@ -1599,5 +1599,7 @@
   "Full-screen text size": "全螢幕文字大小",
   "Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app.": "可分別為側邊欄與全螢幕播放器設定歌詞字體大小。若要縮放整個應用程式，請在「外觀」中調整縮放比例。",
   "Romanization text size": "羅馬拼音文字大小",
-  "Happy New Year 2027! Thanks for listening with Mystify.": "2027 新年快樂！感謝使用 Mystify 聆聽音樂。"
+  "Happy New Year 2027! Thanks for listening with Mystify.": "2027 新年快樂！感謝使用 Mystify 聆聽音樂。",
+  "Lyrics provider": "歌詞來源",
+  "Auto picks the highest-precision source (Spotify, LyricsPlus, lrc.red, LRCLIB). Choosing a provider tries it first and falls back automatically if unavailable.": "自動模式會選擇同步精準度最高的來源（Spotify、LyricsPlus、lrc.red、LRCLIB）。指定來源後會優先嘗試該來源，無法取得時自動備援。"
 }

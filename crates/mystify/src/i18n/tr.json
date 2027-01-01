@@ -1599,5 +1599,7 @@
   "Full-screen text size": "Tam ekran metin boyutu",
   "Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app.": "Yan panel ve tam ekran oynatıcı için ayrı şarkı sözü boyutları ayarlayın. Uygulamayı boyutlandırmak için Görünüm altındaki Yakınlaştırma düzeyini kullanın.",
   "Romanization text size": "Latin harfli metin boyutu",
-  "Happy New Year 2027! Thanks for listening with Mystify.": "Mutlu Yıllar 2027! Mystify ile dinlediğiniz için teşekkürler."
+  "Happy New Year 2027! Thanks for listening with Mystify.": "Mutlu Yıllar 2027! Mystify ile dinlediğiniz için teşekkürler.",
+  "Lyrics provider": "Şarkı sözü sağlayıcısı",
+  "Auto picks the highest-precision source (Spotify, LyricsPlus, lrc.red, LRCLIB). Choosing a provider tries it first and falls back automatically if unavailable.": "Otomatik en hassas kaynağı seçer (Spotify, LyricsPlus, lrc.red, LRCLIB). Bir sağlayıcı seçildiğinde önce o denenir, bulunamazsa otomatik olarak diğerlerine geçilir."
 }

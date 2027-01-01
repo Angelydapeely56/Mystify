@@ -1599,5 +1599,7 @@
   "Full-screen text size": "Ukuran teks layar penuh",
   "Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app.": "Atur ukuran lirik terpisah untuk panel samping dan pemutar layar penuh. Gunakan tingkat Zoom di Tampilan untuk mengubah ukuran aplikasi.",
   "Romanization text size": "Ukuran teks romanisasi",
-  "Happy New Year 2027! Thanks for listening with Mystify.": "Selamat Tahun Baru 2027! Terima kasih sudah mendengarkan bersama Mystify."
+  "Happy New Year 2027! Thanks for listening with Mystify.": "Selamat Tahun Baru 2027! Terima kasih sudah mendengarkan bersama Mystify.",
+  "Lyrics provider": "Penyedia lirik",
+  "Auto picks the highest-precision source (Spotify, LyricsPlus, lrc.red, LRCLIB). Choosing a provider tries it first and falls back automatically if unavailable.": "Otomatis memilih sumber paling presisi (Spotify, LyricsPlus, lrc.red, LRCLIB). Memilih penyedia akan mencobanya lebih dulu lalu beralih otomatis jika tidak tersedia."
 }

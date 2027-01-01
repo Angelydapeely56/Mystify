@@ -952,6 +952,29 @@ impl Desk {
                     ui.ctx.request_repaint();
                 }
                 setting_hint(ui, tr("Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app."));
+                let b = this.setting(ui, tr("Lyrics provider"));
+                let mut provider_idx = this.extra.lyrics_provider as usize;
+                let provider_labels = lyrics::LyricsProvider::ALL.map(|p| tr(p.label()));
+                if ui
+                    .in_rect("lyrics-provider", b, |ui| {
+                        ui.add(Segmented::new(&mut provider_idx, &provider_labels).width(b.width()))
+                    })
+                    .changed()
+                {
+                    this.extra.lyrics_provider = lyrics::LyricsProvider::ALL[provider_idx];
+                    lyrics::set_preferred_provider(this.extra.lyrics_provider);
+                    this.pages.retain(|r, _| !matches!(r, Route::Lyrics(_)));
+                    this.errors.retain(|r, _| !matches!(r, Route::Lyrics(_)));
+                    this.save();
+                    if let Some(uri) = this.audio.now_playing.as_ref().map(|t| t.uri.clone()) {
+                        this.reload(Route::Lyrics(uri));
+                    }
+                    ui.ctx.request_repaint();
+                }
+                setting_hint(
+                    ui,
+                    tr("Auto picks the highest-precision source (Spotify, LyricsPlus, lrc.red, LRCLIB). Choosing a provider tries it first and falls back automatically if unavailable."),
+                );
                 let b = this.setting(ui, tr("Highlight"));
                 let mut mode = this.extra.lyric_mode as usize;
                 let modes = LyricMode::ALL.map(|(_, label)| tr(label));

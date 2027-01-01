@@ -1599,5 +1599,7 @@
   "Full-screen text size": "フルスクリーンの文字サイズ",
   "Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app.": "サイドパネルとフルスクリーンで別々の歌詞サイズを設定できます。アプリ全体の拡大縮小は「外観」のズームを使用してください。",
   "Romanization text size": "ローマ字表記の文字サイズ",
-  "Happy New Year 2027! Thanks for listening with Mystify.": "2027年あけましておめでとうございます！Mystify で聴いてくれてありがとう。"
+  "Happy New Year 2027! Thanks for listening with Mystify.": "2027年あけましておめでとうございます！Mystify で聴いてくれてありがとう。",
+  "Lyrics provider": "歌詞プロバイダー",
+  "Auto picks the highest-precision source (Spotify, LyricsPlus, lrc.red, LRCLIB). Choosing a provider tries it first and falls back automatically if unavailable.": "自動では最も精度の高いソース（Spotify、LyricsPlus、lrc.red、LRCLIB）を選びます。プロバイダーを指定すると優先的に取得し、見つからない場合は自動でフォールバックします。"
 }
