@@ -1455,7 +1455,7 @@ fn launch(run_window: impl FnOnce(Options, Mystify) -> Result<(), String>) {
     }
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(all(not(target_os = "android"), feature = "desktop"))]
 pub fn desktop_main() {
     launch(|options, app| run(options, app));
 }
