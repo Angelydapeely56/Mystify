@@ -136,6 +136,8 @@ fn run_multi_dialog_filtered(
 }
 
 pub fn pick_folder() -> Option<String> {
+    #[cfg(target_os = "android")]
+    return crate::android_picker::pick_folder();
     #[cfg(windows)]
     return run_dialog(FOS_PICKFOLDERS);
     #[cfg(target_os = "macos")]
@@ -143,7 +145,7 @@ pub fn pick_folder() -> Option<String> {
         r#"choose folder with prompt "{}""#,
         crate::i18n::tr("Choose a music folder")
     ));
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     run_dialog(&["--file-selection", "--directory"], &["--getexistingdirectory", "."])
 }
 
