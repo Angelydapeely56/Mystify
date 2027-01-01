@@ -80,7 +80,7 @@ impl Desk {
             Event::Changed(result) => self.finish_change(ctx, result),
             Event::Picked(Some(path)) => self.add_folder(path),
             Event::Picked(None) => (),
-            Event::Scanned(ok) => self.scanned(ctx, ok),
+            Event::Scanned(result) => self.scanned(ctx, result),
             Event::CacheBreakdown(bd) => {
                 self.v.cache_breakdown = Some(bd);
                 self.v.cache_bytes = Some(bd.total());
@@ -782,11 +782,15 @@ impl Desk {
         }
     }
 
-    fn scanned(&mut self, ctx: &mut Context, ok: bool) {
+    fn scanned(&mut self, ctx: &mut Context, result: Result<usize, String>) {
         self.v.scanning = false;
         if std::mem::take(&mut self.v.rescan) {
             self.scan()
-        } else if ok {
+        } else if let Ok(count) = result {
+            if count == 0 {
+                ctx.toast(Some(Icon::Warning), "No supported music files were found in the selected folders.");
+                return;
+            }
             self.art.clear_local_failures();
             if let Some(liked) = self
                 .pages
@@ -799,12 +803,9 @@ impl Desk {
                 self.remember_likes(&liked);
             }
             self.reload(Route::Files);
-            ctx.toast(Some(Icon::Check), tr("Local files updated"))
-        } else {
-            ctx.toast(
-                Some(Icon::Warning),
-                tr("Scan failed. Check your music folders."),
-            )
+            ctx.toast(Some(Icon::Check), format!("Local files updated: {count} tracks"))
+        } else if let Err(error) = result {
+            ctx.toast(Some(Icon::Warning), format!("Local music scan failed: {error}"));
         }
     }
 
