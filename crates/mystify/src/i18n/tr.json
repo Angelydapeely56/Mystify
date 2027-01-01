@@ -1578,5 +1578,6 @@
   "Require double-clicking a track row to start playback; single clicks select the row instead.": "Oynatmayı başlatmak için şarkı satırına çift tıklama gerekir; tek tıklama satırı seçer.",
   "Save to Liked Songs": "Beğenilen Şarkılara Kaydet",
   "Show the widget on the desktop": "Araç takımını masaüstünde göster",
-  "Drag it anywhere. It shows the song, lyrics, queue, and playlists while Mystify runs.": "İstediğiniz yere sürükleyin. Mystify çalışırken şarkıyı, sözleri, sırayı ve çalma listelerini gösterir."
+  "Drag it anywhere. It shows the song, lyrics, queue, and playlists while Mystify runs.": "İstediğiniz yere sürükleyin. Mystify çalışırken şarkıyı, sözleri, sırayı ve çalma listelerini gösterir.",
+  "Drag onto a button, or onto … to add/remove": "Bir düğmeye veya eklemek/kaldırmak için … üzerine sürükleyin"
 }

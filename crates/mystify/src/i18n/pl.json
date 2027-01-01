@@ -1578,5 +1578,6 @@
   "Require double-clicking a track row to start playback; single clicks select the row instead.": "Wymagaj podwójnego kliknięcia wiersza, aby uruchomić odtwarzanie; pojedyncze kliknięcie zaznacza utwór.",
   "Save to Liked Songs": "Zapisz w Polubionych utworach",
   "Show the widget on the desktop": "Pokaż widżet na biurku",
-  "Drag it anywhere. It shows the song, lyrics, queue, and playlists while Mystify runs.": "Przeciągnij go w dowolne miejsce. Pokazuje utwór, tekst, kolejkę i playlisty, gdy Mystify działa."
+  "Drag it anywhere. It shows the song, lyrics, queue, and playlists while Mystify runs.": "Przeciągnij go w dowolne miejsce. Pokazuje utwór, tekst, kolejkę i playlisty, gdy Mystify działa.",
+  "Drag onto a button, or onto … to add/remove": "Przeciągnij na przycisk lub na …, aby dodać/usunąć"
 }

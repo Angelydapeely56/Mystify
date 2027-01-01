@@ -1578,5 +1578,6 @@
   "Require double-clicking a track row to start playback; single clicks select the row instead.": "Запускать воспроизведение двойным кликом по строке трека; одиночный клик просто выделяет строку.",
   "Save to Liked Songs": "Сохранить в «Любимые треки»",
   "Show the widget on the desktop": "Показывать виджет на рабочем столе",
-  "Drag it anywhere. It shows the song, lyrics, queue, and playlists while Mystify runs.": "Перетащите его куда угодно. Показывает трек, текст, очередь и плейлисты, пока Mystify запущен."
+  "Drag it anywhere. It shows the song, lyrics, queue, and playlists while Mystify runs.": "Перетащите его куда угодно. Показывает трек, текст, очередь и плейлисты, пока Mystify запущен.",
+  "Drag onto a button, or onto … to add/remove": "Перетащите на кнопку или на …, чтобы добавить/убрать"
 }
