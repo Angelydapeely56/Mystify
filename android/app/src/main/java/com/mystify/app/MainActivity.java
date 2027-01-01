@@ -146,7 +146,7 @@ public final class MainActivity extends NativeActivity {
         if (name == null || name.trim().isEmpty() || name.equals(".") || name.equals("..")) {
             return "Music";
         }
-        return name.replace('/', '_').replace('\\\\', '_').replace('\0', '_');
+        return name.replace('/', '_').replace('\\', '_').replace('\0', '_');
     }
 
     private static String audioFileName(String name, String mimeType) {
