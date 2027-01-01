@@ -623,20 +623,15 @@ impl Jobs {
                 _ => Page::List(load_playlist_for(&sp, api, u, user).await?),
             },
             Route::User(u) => {
-                let (profile, follow) = tokio::join!(
-                    load_user_profile(&sp, u),
-                    actions::is_following_users(api, std::slice::from_ref(u))
-                );
-                let mut profile = profile?;
-                if let Ok(f) = follow {
-                    if let Some((_, on)) = f.first() {
-                        profile.is_following = *on;
+                let mut profile = load_user_profile(&sp, u).await?;
+                if !profile.is_current_user {
+                    if let Ok(f) = actions::is_following_users(api, std::slice::from_ref(u)).await {
+                        if let Some((_, on)) = f.first() {
+                            profile.is_following = *on;
+                        }
                     }
-                }
-                if profile.is_current_user {
-                    if let Ok(top) = load_user_top_artists(&pf, 10).await {
-                        profile.top_artists = top;
-                    }
+                } else if let Ok(top) = load_user_top_artists(&pf, 10).await {
+                    profile.top_artists = top;
                 }
                 Page::User(profile)
             }

@@ -471,6 +471,9 @@ impl Desk {
     }
     /// The line being sung and the ones after it. A press opens all of them.
     pub fn lyrics_card(&mut self, ui: &mut Ui, song: &Track) {
+        if self.extra.hide_lyrics_preview {
+            return;
+        }
         let Some(page) = self.lyrics_of(song) else { return };
         let Page::Lyrics(l) = &*page else { return };
         if l.lines.iter().all(|line| line.words.trim().is_empty()) {

@@ -213,7 +213,7 @@ impl Movie {
             return;
         }
         let active = playing
-            && ui.ctx.input.focused
+            && (ui.ctx.input.focused || self.external)
             && !ui.ctx.theme.reduce_motion
             && ui.ctx.quality != Quality::Low;
         if active {

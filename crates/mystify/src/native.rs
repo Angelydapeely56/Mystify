@@ -162,6 +162,21 @@ pub fn pick_image() -> Option<String> {
     )
 }
 
+pub fn pick_lyrics_file() -> Option<String> {
+    #[cfg(windows)]
+    return run_dialog_filtered(
+        FOS_FILEMUSTEXIST,
+        Some(("Lyrics files", "*.lrc;*.txt;*.xml")),
+    );
+    #[cfg(target_os = "macos")]
+    return run_dialog(r#"choose file with prompt "Choose lyrics file""#);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    run_dialog(
+        &["--file-selection", "--file-filter=Lyrics | *.lrc *.txt *.xml"],
+        &["--getopenfilename", ".", "*.lrc *.txt *.xml"],
+    )
+}
+
 pub fn pick_extension() -> Option<String> {
     #[cfg(windows)]
     return run_dialog(FOS_FILEMUSTEXIST);

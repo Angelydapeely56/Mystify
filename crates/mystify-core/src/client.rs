@@ -9,6 +9,14 @@ pub const SPOTIFY_DESKTOP_VERSION: &str = mystify_proto::DESKTOP_VERSION;
 pub const SPOTIFY_USER_AGENT: &str = SPOTIFY_UA;
 
 static ACCEPT_LANGUAGE: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+/// Shared cooldown deadline (Unix ms) for non-PlayPlay requests after an HTTP 429.
+static RATE_LIMIT_UNTIL_MS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn now_unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
 
 /// Sets the `Accept-Language` sent to Spotify, so its labels come back in the UI's language.
 pub fn set_accept_language(value: Option<String>) {
@@ -72,7 +80,7 @@ impl ApiClient {
         F: Fn(&str) -> reqwest::RequestBuilder,
     {
         let token = self.bearer().await?;
-        let resp = build(&token).send().await?;
+        let mut resp = build(&token).send().await?;
         let status = resp.status().as_u16();
         if status == 401 {
             if let Some(session) = &self.session {
@@ -83,10 +91,19 @@ impl ApiClient {
                 }
             }
         } else if status == 429 && !resp.url().path().contains("/playplay/") {
-            let wait = parse_retry_after(&resp).unwrap_or(std::time::Duration::from_secs(2));
-            if wait <= std::time::Duration::from_secs(15) {
+            for attempt in 0..2u32 {
+                if resp.status().as_u16() != 429 {
+                    break;
+                }
+                let default_wait = std::time::Duration::from_secs(if attempt == 0 { 2 } else { 4 });
+                let wait = parse_retry_after(&resp).unwrap_or(default_wait);
+                if wait > std::time::Duration::from_secs(15) {
+                    break;
+                }
+                let until = now_unix_ms().saturating_add(wait.as_millis() as u64);
+                RATE_LIMIT_UNTIL_MS.fetch_max(until, std::sync::atomic::Ordering::Relaxed);
                 tokio::time::sleep(wait).await;
-                return Ok(build(&token).send().await?);
+                resp = build(&token).send().await?;
             }
         }
         Ok(resp)

@@ -491,7 +491,11 @@ impl Engine {
             self.publish();
         }
         if let Some(player) = self.player.take() {
-            player.fade_out(Duration::from_millis(190));
+            if self.pending.is_some() {
+                player.fade_out_fast(Duration::from_millis(60));
+            } else {
+                player.fade_out(Duration::from_millis(190));
+            }
         }
         self.end_blend();
     }
@@ -1083,7 +1087,7 @@ impl Engine {
         self.state.clip = self.sessions.in_clip();
         self.state.from_context = self.sessions.once.is_none() && self.queue.from_context();
         self.state.audio_loading = true;
-        self.state.playing = false;
+        self.state.playing = self.keep_player_for_crossfade && self.player.is_some();
         self.state.paused = false;
         self.state.position_ms = self.pending_seek.unwrap_or_default().min(track.duration_ms);
         self.state.duration_ms = self.display_duration(track, track.duration_ms);

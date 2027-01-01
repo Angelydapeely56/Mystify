@@ -672,19 +672,129 @@ pub fn cover_art_for_path(path: &Path) -> Option<Vec<u8>> {
     None
 }
 
-/// Loads local lyrics for a `spotify:local:` URI from a sibling `.lrc`/`.txt`
-/// file, falling back to embedded lyrics tags (`USLT` / `LYRICS`).
+fn hash_uri_key(uri: &str) -> u64 {
+    uri.trim()
+        .to_lowercase()
+        .bytes()
+        .fold(0xcbf29ce484222325u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x100000001b3))
+}
+
+/// Fallback location inside Mystify's data folder for custom local `.lrc` files
+/// when the audio folder isn't writable or the track file is unavailable.
+pub fn custom_lyrics_path(uri: &str) -> PathBuf {
+    crate::user_data::data_dir()
+        .join("lyrics")
+        .join(format!("{:016x}.lrc", hash_uri_key(uri)))
+}
+
+/// Formats timed/untimed editor lines into standard `.lrc` format (`[mm:ss.xx] text`).
+pub fn format_lrc(lines: &[(Option<u64>, String)]) -> String {
+    let mut out = String::new();
+    for (time, words) in lines {
+        let trimmed = words.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if let Some(ms) = time {
+            let total_cs = ms / 10;
+            let mins = total_cs / 6000;
+            let secs = (total_cs / 100) % 60;
+            let cs = total_cs % 100;
+            out.push_str(&format!("[{mins:02}:{secs:02}.{cs:02}] {trimmed}\n"));
+        } else {
+            out.push_str(trimmed);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Decodes lyrics file bytes (UTF-8, UTF-16, or legacy encodings such as Windows-1251).
+pub fn decode_lyrics_bytes(bytes: &[u8]) -> String {
+    mystify_audio::text::decode(bytes)
+}
+
+/// Parses raw plain text or `.lrc` text into editable `(optional timestamp_ms, line_text)` entries.
+pub fn parse_lrc_editor_lines(raw: &str) -> Vec<(Option<u64>, String)> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let mut rest = line.trim();
+        if rest.is_empty() {
+            continue;
+        }
+        let mut stamp: Option<u64> = None;
+        while let Some(after) = rest.strip_prefix('[') {
+            let Some(close) = after.find(']') else { break };
+            let tag = &after[..close];
+            if let Some((m_s, s_s)) = tag.split_once(':') {
+                if let (Ok(m), Ok(s)) = (m_s.trim().parse::<u64>(), s_s.trim().parse::<f64>()) {
+                    if s.is_finite() && s >= 0.0 && s < 60.0 {
+                        stamp = Some(m.saturating_mul(60_000).saturating_add((s * 1000.0).round() as u64));
+                        rest = after[close + 1..].trim();
+                        continue;
+                    }
+                }
+            }
+            // Skip metadata tags like [ar:...] or [ti:...]
+            if tag.contains(':') {
+                rest = "";
+            }
+            break;
+        }
+        if !rest.is_empty() {
+            out.push((stamp, rest.to_owned()));
+        }
+    }
+    out
+}
+
+/// Saves custom or time-synced `.lrc` lyrics for a local track.
+/// Writes beside the audio file as `<audio>.lrc` when writable; otherwise saves
+/// inside Mystify's data folder (`lyrics/<hash>.lrc`).
+pub fn save_local_lyrics(uri: &str, content: &str) -> Result<PathBuf, String> {
+    if let Some(audio) = path_for_uri(uri) {
+        let sidecar = audio.with_extension("lrc");
+        if let Some(parent) = sidecar.parent() {
+            if parent.is_dir() && fs::write(&sidecar, content.as_bytes()).is_ok() {
+                return Ok(sidecar);
+            }
+        }
+    }
+    let fallback = custom_lyrics_path(uri);
+    if let Some(parent) = fallback.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("create lyrics dir: {e}"))?;
+    }
+    fs::write(&fallback, content.as_bytes()).map_err(|e| format!("write lyrics: {e}"))?;
+    Ok(fallback)
+}
+
+/// Loads local lyrics for a `spotify:local:` URI from a sibling `.lrc`/`.txt`/`.xml`
+/// file, custom saved `.lrc` in Mystify's data folder, or embedded tags (`USLT` / `LYRICS`).
 pub fn load_local_lyrics(uri: &str) -> Option<crate::lyrics::Lyrics> {
-    let path = path_for_uri(uri)?;
-    let mut parsed = if let Some((timed, bytes)) = lyric_sidecar(&path) {
-        crate::lyrics::parse_lrc(timed, &bytes)
+    let mut parsed = if let Some(path) = path_for_uri(uri) {
+        if let Some((timed, bytes)) = lyric_sidecar(&path) {
+            crate::lyrics::parse_lrc(timed, &bytes)
+        } else {
+            None
+        }
     } else {
         None
     };
     if parsed.is_none() {
-        let text = mystify_audio::local::probe_embedded_lyrics(&path)?;
-        let timed = text.contains('[') && text.contains(':');
-        parsed = crate::lyrics::parse_lrc(timed, text.as_bytes());
+        let custom = custom_lyrics_path(uri);
+        if let Ok(bytes) = fs::read(&custom) {
+            let decoded = mystify_audio::text::decode(&bytes);
+            let timed = decoded.contains('[') && decoded.contains(':');
+            parsed = crate::lyrics::parse_lrc(timed, decoded.as_bytes());
+        }
+    }
+    if parsed.is_none() {
+        if let Some(path) = path_for_uri(uri) {
+            if let Some(text) = mystify_audio::local::probe_embedded_lyrics(&path) {
+                let timed = text.contains('[') && text.contains(':');
+                parsed = crate::lyrics::parse_lrc(timed, text.as_bytes());
+            }
+        }
     }
     parsed.map(|mut l| {
         l.provider_display_name = Some("Local file".into());
@@ -724,6 +834,19 @@ mod tests {
             "spotify:local:A%20B:Alb:T%3A1:1234"
         );
         assert!(is_local_uri("spotify:local:A:Alb:T:1234"));
+    }
+
+    #[test]
+    fn format_and_parse_lrc_editor_lines_roundtrip() {
+        let sample = vec![
+            (Some(12_340), "First line".to_owned()),
+            (Some(75_050), "Second line".to_owned()),
+            (None, "Untimed note".to_owned()),
+        ];
+        let lrc = format_lrc(&sample);
+        assert_eq!(lrc, "[00:12.34] First line\n[01:15.05] Second line\nUntimed note\n");
+        let parsed = parse_lrc_editor_lines(&format!("[ar:Artist]\n{lrc}"));
+        assert_eq!(parsed, sample);
     }
 
     #[test]

@@ -81,6 +81,9 @@ impl Desk {
             let now = ctx.time;
             self.updater.dismiss(now);
             ctx.set_focus(None)
+        } else if self.v.local_lyrics_editor.is_some() {
+            self.v.local_lyrics_editor = None;
+            ctx.set_focus(None)
         } else if self.v.credits.is_some() {
             if let Some(m) = self.v.credits.as_mut() {
                 if m.closing.is_none() {
@@ -180,12 +183,28 @@ impl Desk {
         if !ctx.input.keys.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(30));
         }
-        let command = |ctx: &mut Context, k: Key| {
-            let keys = &mut ctx.input.keys;
-            let count = keys.len();
-            keys.retain(|(key, m)| !(*key == k && m.command && !m.shift && !m.alt));
-            keys.len() != count
-        };
+        if let Some(action) = self.v.capturing_keybind {
+            if let Some((key, mods)) = ctx.input.keys.first().copied() {
+                ctx.input.keys.clear();
+                if key == Key::Escape {
+                    self.v.capturing_keybind = None;
+                } else if matches!(key, Key::Backspace | Key::Delete)
+                    && !mods.command
+                    && !mods.alt
+                    && !mods.shift
+                {
+                    self.extra.set_keybind(action, None);
+                    self.v.capturing_keybind = None;
+                    self.save();
+                } else if let Some(kb) = keybinds::Keybind::from_input(key, mods) {
+                    self.extra.set_keybind(action, Some(kb));
+                    self.v.capturing_keybind = None;
+                    self.save();
+                }
+                ctx.request_repaint();
+            }
+            return;
+        }
         if (self.editing_mix() || self.mixer.confirm.is_some()) && css::spotify() {
             self.mix_keys(ctx);
             return;
@@ -197,13 +216,14 @@ impl Desk {
         }
         if self.updater.visible()
             || self.dj.editing
+            || self.v.local_lyrics_editor.is_some()
             || self.v.artist_modal.is_some()
             || self.v.credits.is_some()
             || self.editing_mix()
         {
             return;
         }
-        if ctx.input.take_key(Key::F11) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::FullScreen)) {
             ctx.close_popups();
             self.full_screen()
         }
@@ -235,7 +255,7 @@ impl Desk {
             self.v.settings_find.next(ctx.input.modifiers.shift);
             return;
         }
-        if command(ctx, Key::Char('f')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::FindInPage)) {
             if self.can_find() {
                 self.open_playlist_find(ctx);
             } else {
@@ -246,7 +266,7 @@ impl Desk {
                 }
             }
         }
-        if command(ctx, Key::Char('k')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::Search)) {
             self.v.focus_search = true;
             self.v.expanded = false;
             if self.v.fullscreen {
@@ -256,81 +276,67 @@ impl Desk {
         if self.v.editing {
             return;
         }
-        if command(ctx, Key::Char('j')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::JumpToCurrent)) {
             self.jump_to_playing(ctx);
             return;
         }
-        if command(ctx, Key::Char('h')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::History)) {
             self.go(Route::Listening);
             return;
         }
-        if command(ctx, Key::Char('z')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::Undo)) {
             if !self.undo_song_removal(ctx) { self.undo_playback(ctx); }
             return;
         }
         if self.can_mini_player() {
-            let before = ctx.input.keys.len();
-            ctx.input.keys.retain(|(key, m)| !(*key == Key::Char('m') && m.command && m.shift));
-            if ctx.input.keys.len() != before {
+            if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::MiniPlayer)) {
                 self.v.mini_requested = true;
                 return;
             }
-            let before_l = ctx.input.keys.len();
-            ctx.input.keys.retain(|(key, m)| !(*key == Key::Char('l') && m.command && m.shift));
-            if ctx.input.keys.len() != before_l {
+            if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::FloatingLyrics)) {
                 self.v.mini_lyrics_bar_requested = true;
                 return;
             }
         }
-        let shift = |ctx: &mut Context, k: Key| {
-            let keys = &mut ctx.input.keys;
-            let count = keys.len();
-            keys.retain(|(key, m)| !(*key == k && m.shift && !m.command));
-            keys.len() != count
-        };
-        let seconds = 5 * (shift(ctx, Key::Right) as i64 - shift(ctx, Key::Left) as i64);
+        let seek_back = keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::SeekBack));
+        let seek_fwd = keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::SeekForward));
+        let seconds = 5 * (seek_fwd as i64 - seek_back as i64);
         self.seek_by(ctx, seconds * 1000);
-        if ctx.input.take_key(Key::Space) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::PlayPause)) {
             self.toggle()
         }
         // The DJ decides the order of its set.
         if self.audio.context_uri != mystify_core::dj::URI {
-            if command(ctx, Key::Char('s')) {
+            if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::Shuffle)) {
                 self.toggle_shuffle_active()
             }
-            if command(ctx, Key::Char('r')) {
+            if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::Repeat)) {
                 self.cycle_repeat_active()
             }
         }
-        let plain = |ctx: &mut Context, k: Key| {
-            let keys = &mut ctx.input.keys;
-            let count = keys.len();
-            keys.retain(|(key, m)| !(*key == k && !m.command && !m.alt && !m.shift));
-            keys.len() != count
-        };
-        if plain(ctx, Key::Char('l')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::Lyrics)) {
             if self.v.expanded {
                 self.show_mode(if self.v.stage.mode == 1 { 0 } else { 1 })
             } else {
                 self.flip(Pane::Lyrics)
             }
         }
-        if plain(ctx, Key::Char('q')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::Queue)) {
             self.flip(Pane::Queue)
         }
-        if command(ctx, Key::Left) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::PreviousTrack)) {
             self.skip(-1)
         }
-        if command(ctx, Key::Right) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::NextTrack)) {
             self.skip(1)
         }
-        if command(ctx, Key::Up) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::VolumeUp)) {
             self.set_volume_active((self.audio.volume + 0.05).min(1.))
         }
-        if command(ctx, Key::Down) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::VolumeDown)) {
             self.set_volume_active((self.audio.volume - 0.05).max(0.))
         }
-        if plain(ctx, Key::Char('m')) {
+        if keybinds::take_action(ctx, self.extra.keybind(keybinds::ShortcutAction::Mute)) {
             self.mute()
         }
         ctx.input.keys.retain(|(key, m)| !self.extensions.key(*key, *m));
@@ -980,6 +986,7 @@ impl Desk {
         self.menu(ctx);
         self.credits_modal(ctx);
         self.artist_modal(ctx);
+        self.local_lyrics_modal(ctx);
         if !css::spotify() {
             self.mix_editor(ctx);
         } else {

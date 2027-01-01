@@ -3,24 +3,8 @@ use super::*;
 use std::cell::Cell;
 use menus::Menu;
 
-const SHORTCUTS: [(&str, &str); 20] = [
-    ("Space", "Play or pause"),
-    ("Ctrl ← →", "Previous or next"),
-    ("Shift ← →", "5 seconds back or ahead"),
-    ("Ctrl S", "Shuffle"),
-    ("Ctrl R", "Repeat"),
-    ("Ctrl ↑ ↓", "Volume"),
-    ("M", "Mute"),
-    ("Ctrl K", "Search"),
-    ("Ctrl J", "Jump to current song"),
-    ("Ctrl H", "Listening history"),
-    ("Ctrl Z", "Undo removal or playback change"),
+const FIXED_SHORTCUTS: [(&str, &str); 4] = [
     ("Alt ← →", "Back or forward"),
-    ("L", "Lyrics"),
-    ("Q", "Queue"),
-    ("Ctrl+Shift+M", "Mini player"),
-    ("Ctrl+Shift+L", "Floating lyrics bar"),
-    ("F11", "Full screen"),
     ("Esc", "Close"),
     ("Ctrl + −", "Zoom"),
     ("Ctrl 0", "Default size"),
@@ -390,6 +374,7 @@ impl Desk {
                     && this.extra.no_connect
                     && !this.extra.canvas
                     && this.extra.hide_bar_meta
+                    && this.extra.hide_lyrics_preview
                     && this.extra.compact_header_menu
                     && !this.extra.discord_rpc;
                 let preset_row = row(ui, 36.);
@@ -407,6 +392,7 @@ impl Desk {
                     this.extra.no_connect = true;
                     this.extra.canvas = false;
                     this.extra.hide_bar_meta = true;
+                    this.extra.hide_lyrics_preview = true;
                     this.extra.compact_header_menu = true;
                     this.extra.discord_rpc = false;
                     this.extra.pitch_semitones = 0.0;
@@ -437,6 +423,7 @@ impl Desk {
                     this.extra.features = Features::default();
                     this.extra.no_connect = false;
                     this.extra.hide_bar_meta = false;
+                    this.extra.hide_lyrics_preview = false;
                     this.extra.compact_header_menu = false;
                     this.connect.enable(true);
                     this.v.found = Default::default();
@@ -1239,6 +1226,41 @@ impl Desk {
                     this.extra.hide_lyric_buttons ^= true;
                     this.save()
                 }
+                if this.setting_switch(ui, tr("Show lyrics preview in Details tab"), !this.extra.hide_lyrics_preview) {
+                    this.extra.hide_lyrics_preview ^= true;
+                    this.save()
+                }
+                let mut inactive_pct = (this.extra.lyric_inactive_opacity.unwrap_or(0.43) * 100.).round();
+                let op_rect = this.setting(ui, tr("Inactive line opacity"));
+                let op_w = (op_rect.width() - 56.).max(80.);
+                let op_r = ui.in_rect("lyric-inactive-opacity", sub(op_rect, 0., 2., op_w, 32.), |ui| {
+                    ui.add(Slider::new(&mut inactive_pct, 10.0..=80.0).step(1.0).width(op_w).scale(0.59).tint(accent_color()))
+                });
+                right(ui, sub(op_rect, op_rect.width() - 52., 0., 52., 34.), &format!("{inactive_pct:.0}%"), 13., Weight::Medium, MUTED);
+                if op_r.changed() {
+                    this.extra.lyric_inactive_opacity = Some((inactive_pct / 100.).clamp(0.10, 0.80));
+                    if op_r.held {
+                        this.v.color_dirty = true;
+                    } else {
+                        this.save();
+                    }
+                }
+                let mut glow_pct = (this.extra.lyric_active_glow * 100.).round();
+                let gl_rect = this.setting(ui, tr("Active line glow"));
+                let gl_w = (gl_rect.width() - 56.).max(80.);
+                let gl_r = ui.in_rect("lyric-active-glow", sub(gl_rect, 0., 2., gl_w, 32.), |ui| {
+                    ui.add(Slider::new(&mut glow_pct, 0.0..=100.0).step(5.0).width(gl_w).scale(0.59).tint(accent_color()))
+                });
+                let glow_lbl = if glow_pct <= 0.5 { tr("Off").to_owned() } else { format!("{glow_pct:.0}%") };
+                right(ui, sub(gl_rect, gl_rect.width() - 52., 0., 52., 34.), &glow_lbl, 13., Weight::Medium, MUTED);
+                if gl_r.changed() {
+                    this.extra.lyric_active_glow = (glow_pct / 100.).clamp(0.0, 1.0);
+                    if gl_r.held {
+                        this.v.color_dirty = true;
+                    } else {
+                        this.save();
+                    }
+                }
                 let b = this.setting(ui, tr("Timing adjustment"));
                 if icon(
                     ui,
@@ -1393,10 +1415,66 @@ impl Desk {
                     }
                 }
                 if this.fold(ui, "keyboard", tr("Keyboard shortcuts"), "") {
-                    this.fold_body(ui, |_this, ui| {
+                    this.fold_body(ui, |this, ui| {
+                        setting_hint(
+                            ui,
+                            tr("Click a shortcut to rebind, press Backspace to clear, or Esc to cancel."),
+                        );
+                        if this.extra.has_custom_keybinds() {
+                            let bar = row(ui, 34.);
+                            let rst_w = button_width(ui, tr("Reset shortcuts"), 12.5, 28., 136.);
+                            if pill(ui, "reset-all-keybinds", sub(bar, 0., 0., rst_w, 30.), tr("Reset shortcuts"), Some(Icon::Repeat), false) {
+                                this.extra.reset_keybinds();
+                                this.v.capturing_keybind = None;
+                                this.save();
+                            }
+                            ui.space(4.);
+                        }
+                        for action in keybinds::ShortcutAction::ALL {
+                            let a = row(ui, 32.);
+                            let capturing = this.v.capturing_keybind == Some(action);
+                            let custom = this.extra.is_keybind_custom(action);
+                            let bind_text = if capturing {
+                                tr("Press a key…").to_owned()
+                            } else if let Some(kb) = this.extra.keybind(action) {
+                                kb.label()
+                            } else {
+                                tr("Unbound").to_owned()
+                            };
+                            let reset_room = if custom { 34. } else { 0. };
+                            let pill_w = (ui.ctx.measure(&bind_text, 12.5, Weight::Semibold).x + 26.).max(92.);
+                            let label_w = (a.width() - pill_w - reset_room - 12.).max(80.);
+                            text(ui, sub(a, 0., 0., label_w, 32.), tr(action.label()), 13.5, Weight::Regular, WHITE);
+                            if pill(
+                                ui,
+                                ("keybind", action.label()),
+                                sub(a, a.width() - pill_w - reset_room, 2., pill_w, 28.),
+                                &bind_text,
+                                None,
+                                capturing,
+                            ) {
+                                this.v.capturing_keybind = if capturing { None } else { Some(action) };
+                                ui.ctx.request_repaint();
+                            }
+                            if custom && icon(
+                                ui,
+                                ("keybind-reset", action.label()),
+                                sub(a, a.width() - 30., 1., 30., 30.),
+                                Icon::Repeat,
+                                tr("Reset"),
+                                false,
+                            ) {
+                                this.extra.reset_keybind(action);
+                                if capturing {
+                                    this.v.capturing_keybind = None;
+                                }
+                                this.save();
+                            }
+                        }
+                        ui.space(8.);
                         let columns = if ui.available_width() < 540. { 1 } else { 2 };
                         let half = ui.available_width() / columns as f32;
-                        for pair in SHORTCUTS.chunks(columns) {
+                        for pair in FIXED_SHORTCUTS.chunks(columns) {
                             let a = row(ui, 26.);
                             for (n, (key, what)) in pair.iter().enumerate() {
                                 let x = n as f32 * half;

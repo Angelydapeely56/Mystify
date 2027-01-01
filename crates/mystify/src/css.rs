@@ -141,6 +141,11 @@ pub struct CustomTheme {
     pub gap: Option<f32>,
     pub row_height: Option<f32>,
     pub cover_size: Option<f32>,
+    pub lyric_active_color: Option<Color>,
+    pub lyric_inactive_color: Option<Color>,
+    pub lyric_inactive_opacity: Option<f32>,
+    pub lyric_glow_color: Option<Color>,
+    pub lyric_glow_opacity: Option<f32>,
 }
 
 /// What lies below the listener's own `custom.css`.
@@ -236,7 +241,8 @@ impl CustomTheme {
         }
         hues!(bg_top bg_bottom bg_glow accent text muted faint ink button_bg button_bg_bottom button_hover_bg button_color
             button_border button_active_bg button_active_bg_bottom button_active_color play_bg play_bg_bottom play_color
-            icon_color icon_hover_bg surface_bg surface_bg_bottom surface_border panel panel_border raised hover popup)
+            icon_color icon_hover_bg surface_bg surface_bg_bottom surface_border panel panel_border raised hover popup
+            lyric_active_color lyric_inactive_color lyric_glow_color)
     }
     /// These colors, and those of `base` where there are none.
     pub fn over(self, base: Self) -> Self {
@@ -248,7 +254,8 @@ impl CustomTheme {
             button_active_bg button_active_bg_bottom button_active_color play_bg play_bg_bottom play_color
             icon_color icon_hover_bg surface_bg surface_bg_bottom surface_border surface_opacity
             glass_tint glass_opacity blur panel panel_border raised hover popup
-            panel_radius card_radius button_radius cover_radius gap row_height cover_size)
+            panel_radius card_radius button_radius cover_radius gap row_height cover_size
+            lyric_active_color lyric_inactive_color lyric_inactive_opacity lyric_glow_color lyric_glow_opacity)
     }
 }
 
@@ -975,6 +982,36 @@ fn apply_var(t: &mut CustomTheme, name: &str, val: &str) -> bool {
         "--ink" | "--ink-color" => {
             if let Some(c) = parse_color(val) {
                 t.ink = Some(c);
+                return true;
+            }
+        }
+        "--lyric-active-color" => {
+            if let Some(c) = parse_color(val) {
+                t.lyric_active_color = Some(c);
+                return true;
+            }
+        }
+        "--lyric-inactive-color" => {
+            if let Some(c) = parse_color(val) {
+                t.lyric_inactive_color = Some(c);
+                return true;
+            }
+        }
+        "--lyric-inactive-opacity" => {
+            if let Some(v) = parse_opacity(val) {
+                t.lyric_inactive_opacity = Some(v.clamp(0.05, 1.0));
+                return true;
+            }
+        }
+        "--lyric-glow-color" => {
+            if let Some(c) = parse_color(val) {
+                t.lyric_glow_color = Some(c);
+                return true;
+            }
+        }
+        "--lyric-glow-opacity" => {
+            if let Some(v) = parse_opacity(val) {
+                t.lyric_glow_opacity = Some(v.clamp(0.0, 1.0));
                 return true;
             }
         }
@@ -1848,5 +1885,18 @@ mod tests {
         assert!(is_css_file(Path::new("theme.CSS")));
         assert!(!is_css_file(Path::new("last-crash.log")));
         assert!(!is_css_file(Path::new("folder")));
+    }
+
+    #[test]
+    fn lyric_css_variables_parse_and_merge() {
+        let (parsed, _) = parse_css_with_stats(
+            ":root { --lyric-active-color: #ffeeaa; --lyric-inactive-color: #8899aa; --lyric-inactive-opacity: 0.3; --lyric-glow-color: #77ccff; --lyric-glow-opacity: 0.65; }",
+        );
+        let merged = parsed.over(CustomTheme::default());
+        assert_eq!(merged.lyric_active_color, Some(Color::hex(0xffeeaa)));
+        assert_eq!(merged.lyric_inactive_color, Some(Color::hex(0x8899aa)));
+        assert_eq!(merged.lyric_inactive_opacity, Some(0.3));
+        assert_eq!(merged.lyric_glow_color, Some(Color::hex(0x77ccff)));
+        assert_eq!(merged.lyric_glow_opacity, Some(0.65));
     }
 }

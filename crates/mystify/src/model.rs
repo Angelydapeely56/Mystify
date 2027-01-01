@@ -1556,6 +1556,18 @@ pub struct Extras {
     /// No search, copy, timing and script buttons below the lyrics.
     #[serde(default)]
     pub hide_lyric_buttons: bool,
+    /// Hide the Lyrics preview card inside the right-side Details tab.
+    #[serde(default)]
+    pub hide_lyrics_preview: bool,
+    /// Opacity for inactive synced lyric lines (`None` uses the layout default).
+    #[serde(default)]
+    pub lyric_inactive_opacity: Option<f32>,
+    /// Soft glow intensity behind the active synced lyric line (`0.0..=1.0`).
+    #[serde(default)]
+    pub lyric_active_glow: f32,
+    /// User-customized in-app keyboard shortcuts.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub keybinds: HashMap<crate::keybinds::ShortcutAction, Option<crate::keybinds::Keybind>>,
     /// From before there were modes. [`Desk::new`] turns it into one.
     #[serde(skip_serializing)]
     pub no_sweep: bool,
@@ -2070,6 +2082,8 @@ pub struct View {
     pub ext_install_url: String,
     pub theme_install_url: String,
     pub ext_cover_image: Option<(String, ImageSet)>,
+    pub local_lyrics_editor: Option<crate::local_lyrics_ui::LocalLyricsEditor>,
+    pub capturing_keybind: Option<crate::keybinds::ShortcutAction>,
     /// When the cache was last measured for Settings, in `Context::time`.
     pub cache_at: f64,
     pub scanning: bool,

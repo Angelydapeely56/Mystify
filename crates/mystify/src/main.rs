@@ -29,6 +29,7 @@ mod friends_panel;
 mod home;
 mod hidden_tracks;
 mod hotkeys;
+mod keybinds;
 mod i18n;
 mod instance;
 #[cfg(feature = "lab")]
@@ -55,6 +56,7 @@ mod jam;
 mod library;
 mod local_fixer;
 mod local_foryou;
+mod local_lyrics_ui;
 #[cfg(target_os = "macos")]
 mod menubar;
 mod menus;

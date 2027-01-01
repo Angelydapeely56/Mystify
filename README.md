@@ -13,7 +13,7 @@
 [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
 [![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0102) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
+[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0107) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
 
 </div>
 
@@ -37,7 +37,7 @@ Everything you expect from a daily music player lives in one native window: your
 1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
 2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
    ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.6-Setup.exe'
+   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.7-Setup.exe'
    ```
 3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
 
@@ -120,12 +120,13 @@ Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, o
 
 ---
 
-## What's New in 0.10.6
+## What's New in 0.10.7
 
-- **Full UI & subsystem debloat in Liquid Glass and Mystify:** Expanded **Settings → General → Features & Debloat** with organized toggles for **Main UI & Navigation** (compact sidebar/header icons, What's New, History & stats, Local files, Quick discover, Podcasts & Audiobooks across Home/Library/Search, and Playlist recommendations), **Player Bar & Playback** (Pitch & Key shifter, BPM/key/quality metadata, Playlist Mix, Canvas), and **Social, Extensions & Remote** (Extensions, Friend Activity, DJ X, Spotify Connect, Discord Rich Presence), plus a 1-click **Minimal Mode** preset that strips the main UI and unloads unused background services.
-- **Spicetify theme importer:** Import themes straight from your Spicetify `Themes` folder or a standalone `color.ini` file under **Settings → Appearance → Themes** (available in both Liquid Glass and Mystify layouts), with multi-scheme `color.ini` conversion, `user.css` color/font extraction, and `.ini` drag-and-drop.
-- **Playback bar sync fix (#240) & Playlist Mix backup (#215):** Compensated Spotify Connect remote playback for PC-to-server clock offset (`Cluster.server_timestamp_ms`) and paused bar advancement while buffering; skipped Mix transitions while shuffle is on and added **Copy mix JSON** / **Paste mix JSON** backup buttons in the Mix editor.
-- **Idle RAM & GPU cleanup + Discord RPC tip:** Added idle memory trimming for artwork, background track caches, Listening History, and `rust-glass` buffers while keeping Liquid Glass visuals untouched, added a Discord duplicate-status tip in settings, and synced all 14 non-English translations.
+- **Details tab lyrics preview toggle:** Hide or show the **Lyrics preview** card in the right-side Details tab via **Settings → Audio → Lyrics** (also applied by **Minimal Mode**).
+- **Smoother song switching (#247) & external cover videos (PR #249):** Faster track-switch fade-out (`~20 ms`) with duplicate-click protection and no false playing-state blink during manual crossfade; external extension cover videos now keep playing when Mystify loses focus.
+- **Profile rate-limit fix (#246):** Loads user profiles sequentially instead of bursting 4 parallel calls, skips follower/following fetches when counts are zero, caches visited profiles on disk, and backs off cleanly on HTTP 429.
+- **Lyrics customization (#248), local `.lrc` sync editor (#250) & customizable keybinds (#251):** Added **Inactive line opacity** and **Active line glow** sliders plus `--lyric-*` CSS variables; built-in **Local lyrics & sync** editor with clipboard paste, `.lrc`/`.txt` import, and tap-to-sync timing (`Enter` / `±0.1s`); and rebindable in-app keyboard shortcuts under **Settings → Controls**.
+- **Clean Mystify-only releases:** Stopped packaging legacy `Stopify-*-Portable.exe` artifacts and added a release workflow guard so only Mystify binaries are uploaded.
 
 See [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases) for earlier versions.
 

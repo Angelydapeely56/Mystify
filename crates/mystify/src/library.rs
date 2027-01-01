@@ -1658,10 +1658,10 @@ impl Desk {
         if ts.get(idx).is_none_or(|t| !t.is_playable() || self.track_blocked(t)) {
             return;
         }
+        if self.v.recent_start.as_ref().is_some_and(|(uri, at)| uri == &ts[idx].uri && now - *at < 0.45) {
+            return;
+        }
         if self.is_here(u, &ts[idx], idx) {
-            if self.v.recent_start.as_ref().is_some_and(|(uri, at)| uri == &ts[idx].uri && now - *at < 0.45) {
-                return;
-            }
             self.toggle()
         } else {
             self.v.recent_start = Some((ts[idx].uri.clone(), now));
@@ -2639,10 +2639,10 @@ impl Desk {
                         let q = q.clone();
                         self.extra.remember(&q);
                         self.remember_history(recent_item_from_track(t));
+                        if self.v.recent_start.as_ref().is_some_and(|(uri, at)| uri == &t.uri && ui.ctx.time - *at < 0.45) {
+                            continue;
+                        }
                         if self.current(&t.uri) {
-                            if self.v.recent_start.as_ref().is_some_and(|(uri, at)| uri == &t.uri && ui.ctx.time - *at < 0.45) {
-                                continue;
-                            }
                             self.toggle();
                         } else {
                             self.v.recent_start = Some((t.uri.clone(), ui.ctx.time));

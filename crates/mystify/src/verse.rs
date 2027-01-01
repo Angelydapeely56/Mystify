@@ -395,7 +395,15 @@ impl Desk {
                 search.offset_input = format_offset_input(song_offset);
                 ui.ctx.request_repaint();
             }
-            if synced && search.offset_open {
+            let offset_open = search.offset_open;
+            if local_files::is_local_uri(&song.uri) {
+                let edit_x = if synced { 102. } else { 68. };
+                if icon(ui, "edit-local-lyrics", sub(foot, edit_x, 0., 34., 36.), Icon::Pencil, tr("Edit / Sync lyrics"), false) {
+                    self.open_local_lyrics_editor(song, Some(l));
+                    ui.ctx.request_repaint();
+                }
+            }
+            if synced && offset_open {
                 self.song_offset_popup(ui, song, offset_btn);
             }
             return false;
@@ -542,7 +550,24 @@ impl Desk {
                 return;
             }
             center(ui, a, tr("Lyrics unavailable"), 21., Weight::Bold, WHITE);
-            if has_lyrics_source
+            if is_local {
+                let row_y = a.center().y + 36.;
+                let add_w = button_width(ui, tr("Add / Sync lyrics"), 13., 40., 148.);
+                let imp_w = button_width(ui, tr("Import .lrc"), 13., 40., 116.);
+                let retry_w = button_width(ui, tr("Retry"), 13., 40., 96.);
+                let total_w = add_w + imp_w + retry_w + 16.;
+                let x0 = a.center().x - total_w * 0.5;
+                if pill(ui, "add-local-lyrics", rect(x0, row_y, add_w, 36.), tr("Add / Sync lyrics"), Some(Icon::Pencil), true) {
+                    self.open_local_lyrics_editor(song, None);
+                    ui.ctx.request_repaint();
+                }
+                if pill(ui, "import-local-lrc", rect(x0 + add_w + 8., row_y, imp_w, 36.), tr("Import .lrc"), Some(Icon::Upload), false) {
+                    self.import_local_lyrics_file(ui.ctx, song);
+                }
+                if pill(ui, "retry", rect(x0 + add_w + imp_w + 16., row_y, retry_w, 36.), tr("Retry"), Some(Icon::Repeat), false) {
+                    self.reload(key)
+                }
+            } else if has_lyrics_source
                 && pill(
                     ui,
                     "retry",
@@ -594,6 +619,20 @@ impl Desk {
         let (furigana, latin) = readings::wanted(l.lines.iter().map(|l| l.words.as_str()));
         let b = rect(a.center().x - width * 0.5, a.top(), width, (a.height() - if self.extra.hide_lyric_buttons { 0. } else { 40. }).max(1.));
         if !l.lines.is_empty() && self.find_lyrics(ui, b, song, l, synced) { return; }
+        let theme_css = css::active();
+        let custom_active_color = theme_css.lyric_active_color;
+        let custom_inactive_color = theme_css.lyric_inactive_color;
+        let inactive_opacity = theme_css
+            .lyric_inactive_opacity
+            .or(self.extra.lyric_inactive_opacity)
+            .map(|v| v.clamp(0.05, 1.0));
+        let active_glow = theme_css
+            .lyric_glow_opacity
+            .unwrap_or(self.extra.lyric_active_glow)
+            .clamp(0.0, 1.0);
+        let active_glow_color = theme_css
+            .lyric_glow_color
+            .unwrap_or_else(|| accent_color().lerp(Color::WHITE, 0.5));
         let done = ui.in_rect(("verse", &song.uri, big), b, |ui| {
             let offset = self.extra.effective_lyric_offset(&song.uri);
             let now = clock(ui, pos, playing).saturating_add_signed(offset);
@@ -695,16 +734,25 @@ impl Desk {
                     let distance = ((r.center().y - b.center().y) / b.height()).abs();
                     let shade = |sung: bool, h: f32| {
                         if !synced {
-                            WHITE
+                            custom_active_color.unwrap_or(WHITE)
                         } else if flat {
-                            match (sung, dark) {
-                                (true, _) => Color::white(0.7),
-                                (_, true) => Color::white(0.42),
-                                _ => Color::black(0.62),
-                            }
-                            .lerp(WHITE, h)
+                            let base_alpha = inactive_opacity.unwrap_or(match (sung, dark) {
+                                (true, _) => 0.7,
+                                (_, true) => 0.42,
+                                _ => 0.62,
+                            });
+                            let base = match (custom_inactive_color, sung, dark) {
+                                (Some(c), _, _) => c.fade(if sung { (base_alpha * 1.15).min(1.0) } else { base_alpha }),
+                                (None, true, _) => Color::white(if inactive_opacity.is_some() { (base_alpha * 1.25).min(0.95) } else { base_alpha }),
+                                (None, _, true) => Color::white(base_alpha),
+                                (None, _, false) => Color::black(base_alpha),
+                            };
+                            base.lerp(custom_active_color.unwrap_or(WHITE), h)
                         } else {
-                            tint.fade((0.43 - distance * 0.78).clamp(0.16, 0.43)).lerp(WHITE, h * 0.24)
+                            let top = inactive_opacity.unwrap_or(0.43);
+                            let floor = (top * 0.37).clamp(0.05, top);
+                            let fade = (top - distance * (top * 1.8)).clamp(floor, top);
+                            custom_inactive_color.unwrap_or(tint).fade(fade).lerp(custom_active_color.unwrap_or(WHITE), h * 0.24)
                         }
                     };
                     // Lines grow from here.
@@ -751,8 +799,18 @@ impl Desk {
                     let sung = !on && (active.is_some_and(|x| n < x) || (synced && now >= line.until));
                     let base_dim = shade(sung, h);
                     let dim = if standalone_bg { base_dim.fade(0.78) } else { base_dim };
-                    let peak = if standalone_bg { WHITE.fade(0.84) } else { WHITE };
+                    let peak_color = custom_active_color.unwrap_or(WHITE);
+                    let peak = if standalone_bg { peak_color.fade(0.84) } else { peak_color };
                     let bright = dim.lerp(peak, if on { 1. } else { lit.max(if flat { 0. } else { h * 0.5 }) });
+                    if synced && active_glow > 0.01 && lit > 0.05 && !standalone_bg {
+                        let glow_w = main.size.x * scale;
+                        let glow_h = main.size.y * scale;
+                        let glow_x = origin.x - glow_w * if centered { 0.5 } else if l.is_rtl { 1. } else { 0. };
+                        let inner = rect(glow_x - 14., r.center().y - glow_h * 0.5 - 6., glow_w + 28., glow_h + 12.);
+                        let outer = inner.expand(12.);
+                        ui.painter().fill(outer, 20., active_glow_color.fade(0.08 * active_glow * lit));
+                        ui.painter().fill(inner, 14., active_glow_color.fade(0.16 * active_glow * lit));
+                    }
                     // The last letters settle while the next line begins.
                     if synced && mode != LyricMode::Line && (on || lit > 0.01) {
                         let glow = peak.fade(if on { 1. } else { lit });

@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const FADE_SECS: f32 = 0.12;
+const FAST_FADE_SECS: f32 = 0.02;
 
 // A missing explicit endpoint must never quietly start playing through
 // the default speakers when the listener has enabled protection.
@@ -177,6 +178,7 @@ struct FullInner {
     src_rate: u32,
     position: Arc<AtomicU64>,
     playing: Arc<AtomicBool>,
+    fast_fade: Arc<AtomicBool>,
     finished: Arc<AtomicBool>,
     volume: Arc<AtomicU32>,
     gain: Arc<AtomicU32>,
@@ -531,6 +533,7 @@ struct StreamShared {
     handovers: AtomicU64,
     mixing: AtomicBool,
     playing: AtomicBool,
+    fast_fade: AtomicBool,
     finished: AtomicBool,
     volume: AtomicU32,
     gain: AtomicU32,
@@ -990,16 +993,19 @@ impl Player {
         let ratio = src_rate as f64 / out_rate as f64;
         let position = Arc::new(AtomicU64::new(0));
         let playing = Arc::new(AtomicBool::new(true));
+        let fast_fade = Arc::new(AtomicBool::new(false));
         let finished = Arc::new(AtomicBool::new(false));
         let volume = Arc::new(AtomicU32::new(initial_volume.clamp(0., 1.5).to_bits()));
         let gain = Arc::new(AtomicU32::new(0.0f32.to_bits()));
         let pos = position.clone();
         let plying = playing.clone();
+        let fast_f = fast_fade.clone();
         let fin = finished.clone();
         let vol = volume.clone();
         let gain_state = gain.clone();
         let eq_rt = eq;
         let fade_step = 1.0 / (FADE_SECS * out_rate.max(1) as f32).max(1.0);
+        let fast_fade_step = 1.0 / (FAST_FADE_SECS * out_rate.max(1) as f32).max(1.0);
         let mut fx = EqRuntime::new(eq_rt, out_rate as f32, out_channels as usize);
         let mut level = initial_volume.clamp(0., 1.5);
         let mut splice = Splice::new(out_channels as usize, out_rate);
@@ -1009,6 +1015,7 @@ impl Player {
             let frames = output.len() / out_channels as usize;
             let out_ch = out_channels as usize;
             let playing_now = plying.load(Ordering::Relaxed);
+            let down_step = if !playing_now && fast_f.load(Ordering::Relaxed) { fast_fade_step } else { fade_step };
             let mut fade = f32::from_bits(gain_state.load(Ordering::Relaxed));
             let volume = f32::from_bits(vol.load(Ordering::Relaxed));
             if !playing_now && fade <= 0.0001 {
@@ -1028,7 +1035,7 @@ impl Player {
                 if fade < target {
                     fade = (fade + fade_step).min(target);
                 } else if fade > target {
-                    fade = (fade - fade_step).max(target);
+                    fade = (fade - down_step).max(target);
                 }
                 if frame >= total_out_frames {
                     fin.store(true, Ordering::Relaxed);
@@ -1072,6 +1079,7 @@ impl Player {
                 src_rate,
                 position,
                 playing,
+                fast_fade,
                 finished,
                 volume,
                 gain,
@@ -1156,6 +1164,7 @@ impl Player {
             handovers: AtomicU64::new(0),
             mixing: AtomicBool::new(false),
             playing: AtomicBool::new(playing),
+            fast_fade: AtomicBool::new(false),
             finished: AtomicBool::new(false),
             volume: AtomicU32::new(initial_volume.clamp(0., 1.5).to_bits()),
             gain: AtomicU32::new(0.0f32.to_bits()),
@@ -1163,6 +1172,7 @@ impl Player {
         });
         let sh = shared.clone();
         let fade_step = 1.0 / (FADE_SECS * out_rate.max(1) as f32).max(1.0);
+        let fast_fade_step = 1.0 / (FAST_FADE_SECS * out_rate.max(1) as f32).max(1.0);
         let eq_rt = shared.eq.clone();
         let level_eq = eq_rt.clone();
         let mut fx = EqRuntime::new(eq_rt, out_rate as f32, out_ch);
@@ -1176,6 +1186,7 @@ impl Player {
             fx.begin_buffer();
             let frames = output.len() / out_ch;
             let playing_now = sh.playing.load(Ordering::Relaxed);
+            let step = if !playing_now && sh.fast_fade.load(Ordering::Relaxed) { fast_fade_step } else { fade_step };
             let mut fade = f32::from_bits(sh.gain.load(Ordering::Relaxed));
             let volume = f32::from_bits(sh.volume.load(Ordering::Relaxed));
             if !playing_now && fade <= 0.0001 {
@@ -1188,7 +1199,7 @@ impl Player {
             let wanted = if playing_now {
                 frames
             } else {
-                frames.min((fade / fade_step).ceil() as usize)
+                frames.min((fade / step).ceil() as usize)
             };
             let Ok(mut mix) = sh.mix.lock() else {
                 output.fill(0.);
@@ -1213,7 +1224,7 @@ impl Player {
                 fade = if playing_now {
                     (fade + fade_step).min(target)
                 } else {
-                    (fade - fade_step).max(target)
+                    (fade - step).max(target)
                 };
                 level += (volume - level).clamp(-fade_step, fade_step);
                 fx.process_frame(frame, crate::eq::perceptual_volume(level) * fade);
@@ -1595,11 +1606,17 @@ impl Player {
         let now = match &self.inner {
             PlayerInner::Full(f) => {
                 let now = !f.playing.load(Ordering::Relaxed);
+                if now {
+                    f.fast_fade.store(false, Ordering::Relaxed);
+                }
                 f.playing.store(now, Ordering::Relaxed);
                 now
             }
             PlayerInner::Stream(s) => {
                 let now = !s.shared.playing.load(Ordering::Relaxed);
+                if now {
+                    s.shared.fast_fade.store(false, Ordering::Relaxed);
+                }
                 s.shared.playing.store(now, Ordering::Relaxed);
                 now
             }
@@ -1618,10 +1635,25 @@ impl Player {
 
     pub fn resume(&self) {
         match &self.inner {
-            PlayerInner::Full(f) => f.playing.store(true, Ordering::Relaxed),
-            PlayerInner::Stream(s) => s.shared.playing.store(true, Ordering::Relaxed),
+            PlayerInner::Full(f) => {
+                f.fast_fade.store(false, Ordering::Relaxed);
+                f.playing.store(true, Ordering::Relaxed);
+            }
+            PlayerInner::Stream(s) => {
+                s.shared.fast_fade.store(false, Ordering::Relaxed);
+                s.shared.playing.store(true, Ordering::Relaxed);
+            }
         }
         self.stream().set_paused(false);
+    }
+
+    /// Fades out quickly (~20 ms) when switching directly to another track.
+    pub fn fade_out_fast(&self, wait: Duration) {
+        match &self.inner {
+            PlayerInner::Full(f) => f.fast_fade.store(true, Ordering::Relaxed),
+            PlayerInner::Stream(s) => s.shared.fast_fade.store(true, Ordering::Relaxed),
+        }
+        self.fade_out(wait);
     }
 
     /// Fades the current output to silence without cutting the waveform, then
@@ -2161,6 +2193,26 @@ mod blends {
         player.seek_ms(100).unwrap();
         assert!(!player.is_mixing());
         assert_eq!(player.position_ms(), 100);
+    }
+
+    #[test]
+    fn fade_out_fast_reaches_silence_quickly() {
+        let tone = wav(RATE, 1, (0..RATE * 2).map(|_| 0.8));
+        let player = Player::play_decoder(
+            tone,
+            2000,
+            None,
+            Arc::new(EqShared::new()),
+            1.0,
+            "fast-fade-test",
+        )
+        .unwrap();
+        let PlayerInner::Stream(s) = &player.inner else { panic!("expected stream player") };
+        wait("song ready", || s.shared.mix.lock().unwrap().song.queue.lock().unwrap().is_ready());
+        wait("gain risen", || f32::from_bits(s.shared.gain.load(Ordering::Relaxed)) > 0.2);
+        player.fade_out_fast(Duration::from_millis(80));
+        let final_gain = f32::from_bits(s.shared.gain.load(Ordering::Relaxed));
+        assert!(final_gain <= 0.001, "expected fast fade to reach silence, got {final_gain}");
     }
 }
 

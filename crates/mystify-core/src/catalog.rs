@@ -4355,8 +4355,9 @@ pub async fn load_user_top_artists(
     Ok(parse_top_artists(&v))
 }
 
-/// Loads a public Spotify profile (header, public playlists, followers and
-/// following shelves) via spclient `/user-profile-view/v3`.
+/// Loads a public Spotify profile (header, public playlists, and optionally
+/// followers/following shelves) via spclient `/user-profile-view/v3`.
+/// Requests run sequentially and only when counts are non-zero to avoid 429 bursts.
 pub async fn load_user_profile(
     sp: &crate::SpClient,
     user_uri_or_name: &str,
@@ -4364,24 +4365,28 @@ pub async fn load_user_profile(
     let username = user_uri_or_name
         .strip_prefix("spotify:user:")
         .unwrap_or(user_uri_or_name);
-    let (view, followers, following) = tokio::join!(
-        sp.profile_view_proto(username, 12, 12, 0),
-        sp.profile_followers_proto(username),
-        sp.profile_following_proto(username)
-    );
-    let mut view = parse_profile_view(&view?)?;
+    let view_bytes = sp.profile_view_proto(username, 12, 12, 0).await?;
+    let mut view = parse_profile_view(&view_bytes)?;
     if view.username.is_empty() {
         view.username = username.to_string();
     }
     if view.uri.is_empty() {
         view.uri = format!("spotify:user:{username}");
     }
-    view.followers_list = followers
-        .map(|b| parse_profile_people(&b))
-        .unwrap_or_default();
-    view.following_list = following
-        .map(|b| parse_profile_people(&b))
-        .unwrap_or_default();
+    if view.followers > 0 {
+        view.followers_list = sp
+            .profile_followers_proto(username)
+            .await
+            .map(|b| parse_profile_people(&b))
+            .unwrap_or_default();
+    }
+    if view.following > 0 {
+        view.following_list = sp
+            .profile_following_proto(username)
+            .await
+            .map(|b| parse_profile_people(&b))
+            .unwrap_or_default();
+    }
     Ok(view)
 }
 
