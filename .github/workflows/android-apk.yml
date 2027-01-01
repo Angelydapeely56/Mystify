@@ -48,7 +48,7 @@ jobs:
       - name: Stage native library
         run: |
           mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp target/aarch64-linux-android/release/libmystify.so android/app/src/main/jniLibs/arm64-v8a/libMystify.so
+          cp target/aarch64-linux-android/release/libmystify.so android/app/src/main/jniLibs/arm64-v8a/libmystify.so
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
