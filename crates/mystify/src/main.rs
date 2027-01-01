@@ -563,8 +563,22 @@ impl Mystify {
                 }
                 // One lost request must not throw away a code that is still valid.
                 Err(e) if login::poll_retryable(&e) => (),
-                Err(_) => {
-                    return Auth::Start(tr("Couldn't verify this code. Check your connection."))
+                Err(e) => {
+                    let kind = match &e {
+                        mystify_core::SpotifyError::Status { status, .. } => {
+                            format!("http_{status}")
+                        }
+                        mystify_core::SpotifyError::Http(e) if e.is_timeout() => "timeout".into(),
+                        mystify_core::SpotifyError::Http(e) if e.is_connect() => "connect".into(),
+                        mystify_core::SpotifyError::Http(_) => "http_error".into(),
+                        mystify_core::SpotifyError::Json(_) => "invalid_json".into(),
+                        mystify_core::SpotifyError::Io(_) => "io_error".into(),
+                        mystify_core::SpotifyError::MissingToken => "missing_token".into(),
+                        mystify_core::SpotifyError::UnknownQuery(_) => "unexpected_error".into(),
+                    };
+                    // Record only the error category/status. Never write response bodies or tokens.
+                    crash::record_error("auth", format!("device_poll_failed kind={kind}"));
+                    return Auth::Start(tr("Couldn't verify this code. Check your connection."));
                 }
             }
         }
