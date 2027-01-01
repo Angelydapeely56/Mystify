@@ -212,7 +212,7 @@ impl Movie {
         if self.frames.is_empty() {
             return;
         }
-        let active = playing
+        let active = playing && (ui.ctx.input.focused || self.external);
             && ui.ctx.input.focused
             && !ui.ctx.theme.reduce_motion
             && ui.ctx.quality != Quality::Low;
