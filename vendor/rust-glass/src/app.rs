@@ -1203,11 +1203,34 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     }
 
     fn resumed(&mut self, el: &ActiveEventLoop) {
-        if self.live.is_some() || self.parked.is_some() {
+        if self.live.is_some() {
             return;
         }
-        // Android may destroy the native window/surface while the activity is in
-        // the background. A resumed activity needs a completely new GPU surface.
+        // Reuse the GPU device and renderer when Android recreates the native
+        // window. This keeps uploaded artwork textures alive across backgrounding.
+        if self.parked.is_some() {
+            self.reopen(el);
+            if self.live.is_none() {
+                // If Android cannot reuse the old device, fall back to a fresh one.
+                self.parked = None;
+            } else {
+                self.was_idle = false;
+                self.idle_since = None;
+                self.present = true;
+                self.redraw = true;
+                self.last_data = (0, 0);
+                self.frame();
+                if let Some(l) = &self.live
+                    && self.options.visible
+                {
+                    l.window.set_visible(true);
+                }
+                self.redraw = true;
+                self.run_commands(el);
+                return;
+            }
+        }
+        // No reusable renderer is available, so create a fresh graphics context.
         self.was_idle = false;
         self.idle_since = None;
         self.present = true;
@@ -1248,11 +1271,16 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
     fn suspended(&mut self, _: &ActiveEventLoop) {
         #[cfg(target_os = "android")]
         {
-            // Android invalidates the native window when the activity is paused.
-            // Drop the old surface/device instead of trying to present to it later.
+            // Android invalidates the native surface when the activity is paused.
+            // Keep the GPU device and renderer parked so uploaded artwork survives.
             self.enter_idle();
-            if self.live.take().is_some() {
+            if let Some(Live { window, gpu, config, renderer, .. }) = self.live.take() {
+                if window.fullscreen().is_none() {
+                    let size = window.inner_size().to_logical(window.scale_factor());
+                    self.options.size = (size.width, size.height);
+                }
                 self.app.window_dropped();
+                self.parked = Some(Parked { gpu, config, renderer });
             }
             self.events = abandoned_input();
             self.ctx.set_accessibility(false);
