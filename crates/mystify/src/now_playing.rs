@@ -671,6 +671,7 @@ pub fn sync(desk: Option<&mut Desk>) {
             tray::song(None);
             close_popover()
         }
+        clear_widget_snapshot();
         lock::sync(false);
         return place_island(false);
     };
@@ -728,6 +729,12 @@ pub fn sync(desk: Option<&mut Desk>) {
         }
         tray::song(name.as_deref().map(|n| (if ROOM.get().0 { n } else { "" }, cover)));
         SHOWN.set(name);
+        if uri.is_empty() {
+            clear_widget_snapshot();
+        } else {
+            let (title, artist) = NOW.with_borrow(|n| (n.title.clone(), n.artist.clone()));
+            write_widget_snapshot(&title, &artist, playing);
+        }
         show_song()
     } else if name.is_some() && ROOM.get().0 && ROOM.get().1.elapsed() > Duration::from_secs(1) && tray::crowded_out() {
         // macOS hides an icon that is too wide for the menu bar, so only the cover stays.
@@ -735,10 +742,72 @@ pub fn sync(desk: Option<&mut Desk>) {
         tray::song(Some(("", NOW.with_borrow(|n| n.cover.clone()))))
     }
     if uri.is_empty() {
+        clear_widget_snapshot();
         close_popover()
     }
     place_island(d.extra.notch && !uri.is_empty());
     lock::sync(d.extra.lock_screen)
+}
+
+const WIDGET_GROUP_ID: &str = "group.io.github.angelydapeely56.mystify";
+
+thread_local! {
+    // Starts true so a stale snapshot from a previous run is removed once when idle or signed out.
+    static WIDGET_HAS_FILE: Cell<bool> = const { Cell::new(true) };
+}
+
+fn widget_snapshot_path() -> Option<std::path::PathBuf> {
+    let home = std::env::var_os("HOME")?;
+    Some(
+        std::path::PathBuf::from(home)
+            .join("Library")
+            .join("Group Containers")
+            .join(WIDGET_GROUP_ID)
+            .join("now-playing.json"),
+    )
+}
+
+fn clip_utf8(s: &str, max_chars: usize) -> &str {
+    match s.char_indices().nth(max_chars) {
+        Some((idx, _)) => &s[..idx],
+        None => s,
+    }
+}
+
+fn write_widget_snapshot(title: &str, artist: &str, is_playing: bool) {
+    let Some(path) = widget_snapshot_path() else { return };
+    let Some(dir) = path.parent() else { return };
+    if std::fs::create_dir_all(dir).is_err() {
+        return;
+    }
+    let updated_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs_f64())
+        .unwrap_or(0.0);
+    let body = serde_json::json!({
+        "title": clip_utf8(title, 200),
+        "artist": clip_utf8(artist, 200),
+        "isPlaying": is_playing,
+        "updatedAt": updated_at,
+    })
+    .to_string();
+    let tmp = dir.join(".now-playing.json.tmp");
+    if std::fs::write(&tmp, body.as_bytes()).is_ok() && std::fs::rename(&tmp, &path).is_ok() {
+        WIDGET_HAS_FILE.set(true);
+    }
+}
+
+fn clear_widget_snapshot() {
+    if !WIDGET_HAS_FILE.get() {
+        return;
+    }
+    if let Some(path) = widget_snapshot_path() {
+        match std::fs::remove_file(path) {
+            Ok(()) => WIDGET_HAS_FILE.set(false),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => WIDGET_HAS_FILE.set(false),
+            Err(_) => {}
+        }
+    }
 }
 thread_local! {
     static SHOWN: RefCell<Option<String>> = const { RefCell::new(None) };

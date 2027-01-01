@@ -4,14 +4,18 @@
 #   scripts/package-macos.sh target/release/Mystify
 #   scripts/package-macos.sh target/{aarch64,x86_64}-apple-darwin/release/Mystify
 #
-# The signature is ad hoc: on another Mac, macOS asks before it opens the app for the first time.
+# CI builds ad hoc test images. Distribution requires an installed Developer ID
+# Application identity and a notarytool keychain profile on a trusted Mac.
 set -euo pipefail
 [ $# -gt 0 ] || { echo "usage: $0 <Mystify binary>..." >&2; exit 2; }
 root=$(cd "$(dirname "$0")/.." && pwd)
 version=$(sed -n 's/^version = "\(.*\)"$/\1/p' "$root/Cargo.toml" | head -1)
 out="$root/dist/macos"
 app="$out/Mystify.app"
-rm -rf "$out"
+if [[ -e "$out" ]]; then
+    previous=$(mktemp -d "$root/dist/macos-previous.XXXXXX")
+    mv "$out" "$previous/"
+fi
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 
 lipo -create "$@" -output "$app/Contents/MacOS/Mystify"
@@ -42,15 +46,66 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>LSMinimumSystemVersion</key><string>12.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>CFBundleURLTypes</key><array><dict>
+<key>CFBundleURLName</key><string>io.github.angelydapeely56.mystify.open</string>
+<key>CFBundleURLSchemes</key><array><string>mystify</string></array>
+</dict></array>
 <key>NSLocalNetworkUsageDescription</key><string>Mystify looks for Cast, Sonos and DLNA speakers on your network.</string>
 <key>NSBonjourServices</key><array><string>_googlecast._tcp</string></array>
 </dict></plist>
 PLIST
 plutil -lint "$app/Contents/Info.plist"
 
-codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+identity=${MYSTIFY_SIGN_IDENTITY:-}
+profile=${MYSTIFY_NOTARY_PROFILE:-}
+if [[ -n "$identity" || -n "$profile" ]]; then
+    [[ "$identity" == "Developer ID Application: "* && -n "$profile" ]] || {
+        echo "Set both Developer ID Application identity and notarytool profile" >&2
+        exit 2
+    }
+    signing=(--sign "$identity" --timestamp --options runtime)
+else
+    echo "Ad hoc test build only. No Gatekeeper distribution verification." >&2
+    signing=(--sign -)
+fi
 
-zip="$out/Mystify-$version-macos-$archs.zip"
-ditto -c -k --keepParent "$app" "$zip"
-(cd "$out" && shasum -a 256 "$(basename "$zip")" | tee SHA256SUMS.txt)
+# Sign nested code before signing the containing bundle.
+widget="$app/Contents/PlugIns/MystifyWidget.appex"
+build_widget() {
+    mkdir -p "$app/Contents/PlugIns"
+    bash "$root/packaging/macos/widget/build.sh" "$widget"
+    plutil -lint "$widget/Contents/Info.plist"
+    if [[ -n "$profile" ]]; then
+        cp "${MYSTIFY_APP_PROFILE:?Missing host provisioning profile}" "$app/Contents/embedded.provisionprofile"
+        cp "${MYSTIFY_WIDGET_PROFILE:?Missing widget provisioning profile}" "$widget/Contents/embedded.provisionprofile"
+    fi
+    plutil -lint "$root/packaging/macos/Mystify.entitlements" "$root/packaging/macos/widget/MystifyWidget.entitlements"
+    codesign --force "${signing[@]}" --entitlements "$root/packaging/macos/widget/MystifyWidget.entitlements" "$widget"
+}
+build_widget
+codesign --force "${signing[@]}" --entitlements "$root/packaging/macos/Mystify.entitlements" "$app"
+codesign --verify --deep --strict --verbose=2 "$app"
+
+base="$out/Mystify-$version-macos-$archs"
+stage=$(mktemp -d)
+if [[ -n "$profile" ]]; then
+    ditto -c -k --keepParent "$app" "$stage/submit.zip"
+    xcrun notarytool submit "$stage/submit.zip" --keychain-profile "$profile" --wait
+    xcrun stapler staple "$app"
+    xcrun stapler validate "$app"
+    spctl --assess --type execute --verbose=4 "$app"
+fi
+ditto -c -k --keepParent "$app" "$base.zip"
+mkdir "$stage/image"
+ditto "$app" "$stage/image/Mystify.app"
+ln -s /Applications "$stage/image/Applications"
+hdiutil create -volname Mystify -srcfolder "$stage/image" -format UDZO "$base.dmg"
+if [[ -n "$profile" ]]; then
+    codesign --sign "$identity" --timestamp "$base.dmg"
+    xcrun notarytool submit "$base.dmg" --keychain-profile "$profile" --wait
+    xcrun stapler staple "$base.dmg"
+    xcrun stapler validate "$base.dmg"
+    spctl --assess --type open --context context:primary-signature --verbose=4 "$base.dmg"
+fi
+hdiutil verify "$base.dmg"
+(cd "$out" && shasum -a 256 ./*.zip ./*.dmg | tee SHA256SUMS.txt)

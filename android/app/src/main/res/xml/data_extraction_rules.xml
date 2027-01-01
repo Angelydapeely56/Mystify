@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="mystify.session.xml" />
+        <exclude domain="sharedpref" path="mystify_auth.xml" />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="file" path="auth/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="mystify.session.xml" />
+        <exclude domain="sharedpref" path="mystify_auth.xml" />
+        <exclude domain="file" path="datastore/" />
+        <exclude domain="file" path="auth/" />
+    </device-transfer>
+</data-extraction-rules>

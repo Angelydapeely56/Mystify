@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Mystify</string>
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_close">Close</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_previous">Previous track</string>
+    <string name="cd_next">Next track</string>
+    <string name="cd_shuffle">Toggle shuffle</string>
+    <string name="cd_repeat">Cycle repeat mode</string>
+    <string name="cd_like">Toggle liked</string>
+    <string name="cd_devices">Select playback device</string>
+    <string name="cd_lyrics">Show lyrics</string>
+    <string name="cd_queue">Show queue</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_search">Search</string>
+    <string name="cd_more">More options</string>
+    <string name="cd_pip">Pop out mini player</string>
+    <string name="cd_profile">Custom profile</string>
+    <string name="cd_edit_playlist">Customize playlist</string>
+    <string name="widget_name">Mystify Player</string>
+    <string name="widget_description">Control Mystify playback from your home screen</string>
+    <string name="widget_idle_subtitle">Tap to open Mystify</string>
+</resources>
