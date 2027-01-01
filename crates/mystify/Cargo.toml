@@ -8,6 +8,7 @@ build = "build.rs"
 [[bin]]
 name = "Mystify"
 path = "src/main.rs"
+crate-type = ["cdylib"]
 
 [features]
 # Dev only, never in a release: offline fixtures, scripted walks and the runtime tuner.
