@@ -908,7 +908,7 @@ impl Desk {
                 }
                 x += if flat { step } else { 44. };
             }
-            if uri.starts_with("spotify:playlist:") || is_liked(uri) {
+            if uri.starts_with("spotify:playlist:") || uri.starts_with("spotify:album:") || is_liked(uri) {
                 let key = mystify_core::downloads::canonical_uri_str(uri);
                 let downloading = self.is_downloading(key);
                 let downloaded = self.is_downloaded(key);
@@ -2835,4 +2835,3 @@ fn playlist_filter_matches_title_artist_album_and_multiword() {
     assert!(track_matches_filter(&t, "beauty midnight"));
     assert!(!track_matches_filter(&t, "chase nonexistent"));
 }
-
