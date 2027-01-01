@@ -1,6 +1,6 @@
 //! JNI bridge for Android's Storage Access Framework folder picker.
 use jni::{
-    objects::{GlobalRef, JClass, JObject, JString},
+    objects::{GlobalRef, JObject, JClass, JString},
     JNIEnv, JavaVM,
 };
 use std::{
@@ -13,19 +13,30 @@ static ACTIVITY: OnceLock<GlobalRef> = OnceLock::new();
 static PENDING: OnceLock<Mutex<Option<mpsc::Sender<Option<String>>>>> = OnceLock::new();
 
 pub fn initialize(state: &android_activity::OnCreateState) {
-    let Ok(vm) = (unsafe { JavaVM::from_raw(state.vm_as_ptr().cast()) }) else {
-        log::error!("Could not initialize Android folder picker JavaVM");
-        return;
+    let vm = match unsafe { JavaVM::from_raw(state.vm_as_ptr().cast()) } {
+        Ok(vm) => vm,
+        Err(error) => {
+            log::error!("Could not initialize Android folder picker JavaVM: {error}");
+            return;
+        }
     };
-    let activity_ptr = state.activity_as_ptr() as jni::sys::jobject;
-    let Ok(activity) = vm.attach_current_thread(|env| -> jni::errors::Result<GlobalRef> {
-        // The Activity reference is valid for the duration of android_on_create.
-        let activity = unsafe { env.as_cast_raw::<JObject>(&activity_ptr)? };
-        env.new_global_ref(activity)
-    }) else {
-        log::error!("Could not retain Android folder picker Activity");
-        return;
+
+    let mut env = match vm.attach_current_thread() {
+        Ok(env) => env,
+        Err(error) => {
+            log::error!("Could not attach Android folder picker thread: {error}");
+            return;
+        }
     };
+    let activity = unsafe { JObject::from_raw(state.activity_as_ptr().cast()) };
+    let activity = match env.new_global_ref(activity) {
+        Ok(activity) => activity,
+        Err(error) => {
+            log::error!("Could not retain Android folder picker Activity: {error}");
+            return;
+        }
+    };
+
     let _ = VM.set(vm);
     let _ = ACTIVITY.set(activity);
 }
@@ -35,11 +46,10 @@ fn request_picker() -> Result<(), String> {
     let activity = ACTIVITY
         .get()
         .ok_or_else(|| "Android Activity is unavailable".to_string())?;
-    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
-        env.call_method(activity.as_obj(), "requestFolderPicker", "()V", &[])?;
-        Ok(())
-    })
-    .map_err(|error| error.to_string())
+    let mut env = vm.attach_current_thread().map_err(|error| error.to_string())?;
+    env.call_method(activity.as_obj(), "requestFolderPicker", "()V", &[])
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 pub fn pick_folder() -> Option<String> {
