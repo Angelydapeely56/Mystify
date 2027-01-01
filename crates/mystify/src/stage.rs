@@ -159,9 +159,12 @@ impl Desk {
     pub fn show_mode(&mut self, mode: usize) {
         self.v.stage.mode = mode;
         if mode == 1 {
-            if let Some(t) = &self.audio.now_playing {
+            if let Some(t) = self.audio.now_playing.clone() {
                 let key = Route::Lyrics(t.uri.clone());
-                if t.uri.starts_with("spotify:track:") && self.errors.contains_key(&key) {
+                if (verse::supports_online_lyrics(&t) || local_files::is_local_uri(&t.uri))
+                    && self.errors.contains_key(&key)
+                {
+                    self.remember_lyric_track(&t);
                     self.reload(key);
                 }
             }
@@ -184,8 +187,15 @@ impl Desk {
     }
     fn stage_has_lyrics(&mut self, song: &Track) -> bool {
         let key = Route::Lyrics(song.uri.clone());
-        if song.uri.starts_with("spotify:track:") {
-            self.ensure(&key);
+        let is_local = local_files::is_local_uri(&song.uri);
+        if (verse::supports_online_lyrics(song) || is_local) && (is_local || !self.v.offline) {
+            if !self.pages.contains_key(&key)
+                && !self.loading.contains_key(&key)
+                && !self.errors.contains_key(&key)
+            {
+                self.remember_lyric_track(song);
+                self.ensure(&key);
+            }
         }
         self.stage_lyrics_ready_or_loading(song)
     }

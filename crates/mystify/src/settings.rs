@@ -1184,8 +1184,9 @@ impl Desk {
                     this.pages.retain(|r, _| !matches!(r, Route::Lyrics(_)));
                     this.errors.retain(|r, _| !matches!(r, Route::Lyrics(_)));
                     this.save();
-                    if let Some(uri) = this.audio.now_playing.as_ref().map(|t| t.uri.clone()) {
-                        this.reload(Route::Lyrics(uri));
+                    if let Some(track) = this.audio.now_playing.clone() {
+                        this.remember_lyric_track(&track);
+                        this.reload(Route::Lyrics(track.uri));
                     }
                     ui.ctx.request_repaint();
                 }

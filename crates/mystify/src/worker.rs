@@ -558,7 +558,14 @@ impl Jobs {
                         | Route::Lyrics(_)
                 ) || match r {
                     Route::Search(q) => !q.is_empty(),
-                    Route::Lyrics(u) => !local_files::is_local_uri(u),
+                    Route::Lyrics(u) => {
+                        !local_files::is_local_uri(u)
+                            || matches!(
+                                &page,
+                                Page::Lyrics(l)
+                                    if l.provider_display_name.as_deref() != Some("Local file")
+                            )
+                    }
                     _ => false,
                 };
                 if used_network {
@@ -649,19 +656,45 @@ impl Jobs {
             ),
             Route::Lyrics(u) if local_files::is_local_uri(u) => {
                 let uri = u.clone();
-                let found = tokio::task::spawn_blocking(move || local_files::load_local_lyrics(&uri))
-                    .await
-                    .ok()
-                    .flatten();
-                match found {
-                    Some(l) => Page::Lyrics(l),
-                    None => {
+                let (found, local_file) = tokio::task::spawn_blocking(move || {
+                    let file = local_files::file_for_uri(&uri);
+                    let lyrics = local_files::load_local_lyrics_with_file(&uri, file.as_ref());
+                    (lyrics, file)
+                })
+                .await
+                .unwrap_or((None, None));
+                if let Some(l) = found {
+                    Page::Lyrics(l)
+                } else if !self.net_online.load(Ordering::Acquire) {
+                    return Err(SpotifyError::Status {
+                        status: 404,
+                        body: "no local lyrics".into(),
+                    });
+                } else {
+                    let hint = self.tracks.lock().ok().and_then(|m| m.get(u).cloned());
+                    let Some(meta) = local_files::resolve_local_track_metadata(
+                        u,
+                        hint.as_ref(),
+                        local_file.as_ref(),
+                    ) else {
                         return Err(SpotifyError::Status {
                             status: 404,
                             body: "no local lyrics".into(),
                         });
-                    }
+                    };
+                    Page::Lyrics(lyrics::load_community_lyrics_for_track(api, &meta).await?)
                 }
+            }
+            Route::Lyrics(u) if u.starts_with("spotify:episode:") => {
+                let hint = self.tracks.lock().ok().and_then(|m| m.get(u).cloned());
+                let Some(track) = hint.filter(mystify_core::cloud_import::is_cloud_local_episode)
+                else {
+                    return Err(SpotifyError::Status {
+                        status: 404,
+                        body: "no episode lyrics".into(),
+                    });
+                };
+                Page::Lyrics(lyrics::load_community_lyrics_for_track(api, &track).await?)
             }
             Route::Lyrics(u) => {
                 let hint = self.tracks.lock().ok().and_then(|m| m.get(u).cloned());
