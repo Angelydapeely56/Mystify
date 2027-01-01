@@ -1246,6 +1246,16 @@ impl App for Mystify {
         }
     }
     fn close_requested(&mut self, ctx: &mut Context) -> bool {
+        #[cfg(target_os = "android")]
+        if let Some(d) = self.desk.as_mut() {
+            // Android's system Back arrives as a close request. Navigate the app's
+            // existing page history before allowing the activity to close.
+            if d.v.expanded || !d.v.past.is_empty() {
+                d.history_back();
+                ctx.request_repaint();
+                return false;
+            }
+        }
         if self.mini.active()
             && !tray::exiting()
             && self.desk.as_ref().is_none_or(|d| !d.updater.installed && !d.updater.restarting())
