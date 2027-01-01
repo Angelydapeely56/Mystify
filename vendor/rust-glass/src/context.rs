@@ -835,6 +835,11 @@ impl Context {
     /// Releases transient frame buffers when the window is hidden or minimized.
     pub fn trim_idle(&mut self) {
         self.paint.trim_idle();
+        self.drawn.clear();
+        self.drawn.shrink_to_fit();
+        if self.morphs.is_empty() {
+            self.morphs.shrink_to_fit();
+        }
     }
 
     /// Asks for another frame as soon as possible. Call it every frame while
@@ -1661,6 +1666,10 @@ impl Context {
     /// Puts `text` on the clipboard.
     pub fn copy_text(&mut self, text: impl Into<String>) {
         self.host_commands.push(HostCommand::Copy(text.into()));
+    }
+    /// Reads plain text from the system clipboard if available.
+    pub fn clipboard_text(&self) -> Option<String> {
+        arboard::Clipboard::new().ok()?.get_text().ok()
     }
 
     /// Returns the size of `text` in one line at `size` points.

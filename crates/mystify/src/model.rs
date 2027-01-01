@@ -1279,6 +1279,36 @@ impl CoverShape {
     ];
 }
 
+/// Optional subsystems that can be turned off under Settings → General → Features & Debloat
+/// to declutter the UI and free RAM, CPU, and network usage.
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Features {
+    /// Shut down the QuickJS extension runtime and hide Extensions navigation.
+    pub disable_extensions: bool,
+    /// Disable playlist Mix transitions, BPM/key fetching, and beat-grid caching.
+    pub disable_mix: bool,
+    /// Hide Friend Activity and stop polling friend status.
+    pub disable_friends: bool,
+    /// Hide DJ X controls and skip DJ background requests.
+    pub disable_dj: bool,
+}
+
+impl Features {
+    pub fn minimal() -> Self {
+        Self {
+            disable_extensions: true,
+            disable_mix: true,
+            disable_friends: true,
+            disable_dj: true,
+        }
+    }
+
+    pub fn is_minimal(&self) -> bool {
+        self.disable_extensions && self.disable_mix && self.disable_friends && self.disable_dj
+    }
+}
+
 #[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct Extras {
@@ -1479,9 +1509,15 @@ pub struct Extras {
     /// Collapse top-right utility icons into the profile avatar menu.
     #[serde(default)]
     pub compact_header_menu: bool,
-    /// One-time flag for the January 1, 2027 New Year greeting toast.
+    /// One-time flag for the January 1, 2027 New Year greeting toast (legacy v0.10.4).
     #[serde(default)]
     pub new_year_2027_shown: bool,
+    /// One-time flag for the celebratory Jan 1–2, 2027 New Year welcome card.
+    #[serde(default)]
+    pub new_year_2027_card_seen: bool,
+    /// Controllable subsystem toggles for decluttering the UI and reducing RAM/CPU usage.
+    #[serde(default)]
+    pub features: Features,
     pub offset: i32,
     /// Per-track lyric timing adjustments in milliseconds, keyed by track URI (added to global `offset`).
     #[serde(default, skip_serializing_if = "HashMap::is_empty")]
@@ -2023,6 +2059,8 @@ pub struct View {
     pub finished: u64,
     pub saved_at: f64,
     pub snapshot_ready: bool,
+    /// Celebratory Jan 1–2, 2027 welcome card open state (transient, dismissed permanently via `extra.new_year_2027_card_seen`).
+    pub new_year_card: bool,
     /// Parts of the settings that are open.
     pub unfolded: HashSet<&'static str>,
     pub pending_play: Option<Route>,
@@ -2335,16 +2373,17 @@ pub(crate) fn civil_from_days(z: i64) -> (i64, i64, i64) {
     (y + i64::from(m <= 2), m, d)
 }
 
-/// True ONLY on local calendar date January 1, 2027 (one-day New Year greeting).
+/// True ONLY on local calendar dates January 1 or January 2, 2027.
 pub(crate) fn is_new_year_2027(day: i64) -> bool {
-    civil_from_days(day) == (2027, 1, 1)
+    matches!(civil_from_days(day), (2027, 1, 1) | (2027, 1, 2))
 }
 
 #[test]
-fn new_year_2027_matches_only_january_first() {
+fn new_year_2027_matches_only_jan_1_and_2() {
     assert!(!is_new_year_2027(days_from_civil(2026, 12, 31)));
     assert!(is_new_year_2027(days_from_civil(2027, 1, 1)));
-    assert!(!is_new_year_2027(days_from_civil(2027, 1, 2)));
+    assert!(is_new_year_2027(days_from_civil(2027, 1, 2)));
+    assert!(!is_new_year_2027(days_from_civil(2027, 1, 3)));
 }
 
 fn ago_key(lang: Language, n: i64, unit: &str) -> String {

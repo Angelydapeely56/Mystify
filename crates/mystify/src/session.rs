@@ -2355,22 +2355,22 @@ fn evict_page_map(
             self.v.seek = None
         }
         self.sync_tray();
-        if ctx.time > 0.25 {
+        if self.extra.features.disable_extensions {
+            self.extensions.stop_all();
+        } else if ctx.time > 0.25 {
             self.extensions_step(Some(ctx));
         } else if !self.v.hotkeys_tried || !self.v.media_tried || !self.extra.extensions.is_empty() || self.themes.find(self.effective_theme()).is_some_and(|t| t.script.is_some()) {
             ctx.request_repaint_after(Duration::from_millis(260));
         }
         if ctx.time > 0.5 {
             self.v.snapshot_ready = true;
-            if !self.extra.new_year_2027_shown && !cfg!(any(test, feature = "lab")) {
-                if is_new_year_2027(listening::local_time().0) {
-                    self.extra.new_year_2027_shown = true;
-                    self.save();
-                    ctx.toast(
-                        Some(Icon::Sparkles),
-                        tr("Happy New Year 2027! Thanks for listening with Mystify."),
-                    );
-                }
+            if !self.extra.new_year_2027_card_seen
+                && !self.v.new_year_card
+                && !cfg!(any(test, feature = "lab"))
+                && is_new_year_2027(listening::local_time().0)
+            {
+                self.v.new_year_card = true;
+                ctx.request_repaint();
             }
         }
         self.start_late_jobs(ctx.time);

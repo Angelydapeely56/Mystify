@@ -466,6 +466,18 @@ impl Extensions {
             self.spicetify_scan = None;
         }
     }
+    /// Stops every running QuickJS extension thread and clears transient runtime buffers.
+    pub fn stop_all(&mut self) {
+        if !self.runs.is_empty() {
+            self.runs.clear();
+            self.runs.shrink_to_fit();
+        }
+        self.later.clear();
+        self.told = None;
+        self.menu = None;
+        self.pending_lyrics.clear();
+        self.shown = Default::default();
+    }
     pub fn reload_all(&mut self) {
         self.runs.clear();
         self.scanned = None;

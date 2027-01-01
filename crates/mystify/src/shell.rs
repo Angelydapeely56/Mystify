@@ -985,6 +985,7 @@ impl Desk {
         } else {
             self.mix_dialog(ctx);
         }
+        self.new_year_2027_modal(ctx);
         if show_news {
             if self.news.as_mut().is_some_and(|news| news.show(ctx)) {
                 self.news = None;
@@ -1521,6 +1522,79 @@ impl Desk {
             }
         }
     }
+    /// Celebratory glass welcome card shown once on Jan 1 or Jan 2, 2027 to users who haven't seen it yet.
+    fn new_year_2027_modal(&mut self, ctx: &mut Context) {
+        if !self.v.new_year_card {
+            return;
+        }
+        let screen = ctx.screen;
+        let w = (screen.width() - 48.).min(460.).max(300.);
+        let h = 292.;
+        let area = Rect::from_center_size(screen.center(), vec2(w, h));
+        let scrim = ctx.layer(Id::new("new-year-2027-scrim"), Order::Modal);
+        ctx.interact(Id::new("new-year-2027-block"), screen, screen, scrim, Sense::Click);
+        ctx.painter(scrim, screen).fill(screen, 0., Color::black(0.58));
+
+        let mut dismiss = ctx.input.take_key(Key::Escape) || ctx.pressed_outside(area);
+        let accent = accent_color();
+        Panel::new("new-year-2027-card", area)
+            .order(Order::Popup)
+            .padding(24.)
+            .corner(24.)
+            .show(ctx, |ui| {
+                ui.spacing = 0.;
+                let av = ui.available();
+                // Subtle warm celebration glow behind the emblem.
+                let halo = Rect::from_center_size(vec2(av.center().x, av.top() + 34.), Vec2::splat(72.));
+                ui.painter().fill(halo, Corner::Capsule, accent.fade(0.18));
+                ui.painter().stroke(halo, Corner::Capsule, 1.5, accent.fade(0.45));
+                ui.painter().icon(halo.center(), 30., Icon::Sparkles, accent.lerp(WHITE, 0.35));
+
+                ui.space(82.);
+                let badge_text = "2027";
+                let bw = ui.ctx.measure(badge_text, 12., Weight::Bold).x + 22.;
+                let brow = row(ui, 24.);
+                let brect = Rect::from_center_size(brow.center(), vec2(bw, 22.));
+                ui.painter().fill(brect, Corner::Capsule, accent.fade(0.22));
+                center(ui, brect, badge_text, 12., Weight::Bold, accent.lerp(WHITE, 0.45));
+
+                ui.space(8.);
+                let title_r = row(ui, 34.);
+                center(ui, title_r, tr("Happy New Year 2027!"), 24., Weight::Bold, WHITE);
+
+                ui.space(8.);
+                let body = tr("Thank you for listening with Mystify and being part of the community. Wishing you great music and an amazing 2027 ahead!");
+                let style = TextStyle::new(14.)
+                    .weight(Weight::Regular)
+                    .wrap((av.width() - 12.).max(180.))
+                    .align(TextAlign::Center);
+                let laid = ui.layout_text(body, &style);
+                let body_r = row(ui, laid.size.y.max(40.));
+                ui.painter().text(
+                    vec2(body_r.center().x - laid.size.x * 0.5, body_r.top()),
+                    &laid,
+                    muted_color().lerp(text_color(), 0.35),
+                );
+
+                ui.space(18.);
+                let btn_label = tr("Start listening");
+                let btn_w = button_width(ui, btn_label, 14., 48., 168.);
+                let btn_row = row(ui, 40.);
+                let btn_rect = Rect::from_center_size(btn_row.center(), vec2(btn_w, 40.));
+                if pill(ui, "new-year-2027-dismiss", btn_rect, btn_label, Some(Icon::Sparkles), true) {
+                    dismiss = true;
+                }
+            });
+
+        if dismiss {
+            self.v.new_year_card = false;
+            self.extra.new_year_2027_card_seen = true;
+            self.extra.new_year_2027_shown = true;
+            self.save();
+            ctx.request_repaint();
+        }
+    }
+
     /// The listener's picture, which opens the settings. Right-click toggles Private session.
     pub fn me(&mut self, ui: &mut Ui, a: Rect) {
         let label = if self.extra.private_session {

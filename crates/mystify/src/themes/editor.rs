@@ -94,6 +94,42 @@ impl Desk {
         if let Some(theme) = self.themes.find(&on).cloned() {
             self.theme_schemes_and_settings(ui, &theme);
         }
+        // Spicetify theme importer is available in both Liquid Glass and Mystify layouts.
+        let spice_row = row(ui, 34.);
+        let spice_w = button_width(ui, tr("Import from Spicetify"), 12.5, 42., 162.);
+        let ini_w = button_width(ui, tr("Import color.ini…"), 12.5, 40., 146.);
+        if pill(
+            ui,
+            "theme-import-spicetify",
+            sub(spice_row, 0., 0., spice_w, 32.),
+            tr("Import from Spicetify"),
+            Some(Icon::Folder),
+            self.themes.spicetify_open,
+        ) {
+            self.themes.spicetify_open ^= true;
+            if self.themes.spicetify_open {
+                let dir = super::spicetify::spicetify_themes_dir();
+                let items = dir
+                    .as_deref()
+                    .filter(|d| d.is_dir())
+                    .map(super::spicetify::scan_spicetify_themes_folder)
+                    .unwrap_or_default();
+                self.themes.spicetify_scan = Some((dir, items));
+            }
+        }
+        if pill(
+            ui,
+            "theme-import-ini",
+            sub(spice_row, spice_w + 8., 0., ini_w, 32.),
+            tr("Import color.ini…"),
+            Some(Icon::Download),
+            false,
+        ) {
+            self.jobs.pick_theme();
+        }
+        if self.themes.spicetify_open {
+            self.spicetify_theme_import_panel(ui);
+        }
         if !css::spotify() {
             if let Some(theme) = self.themes.find(&on).cloned() {
                 let a = row(ui, 42.);
@@ -382,5 +418,188 @@ impl Desk {
             next.set("--font", &format!("\"{font}\""));
         }
         settings::setting_hint(ui, tr("The name of a font installed on this computer. Leave it empty for the usual one."));
+    }
+
+    /// Inline Spicetify theme scanner & 1-click converter (`color.ini` + `user.css` -> native Mystify `.css`).
+    fn spicetify_theme_import_panel(&mut self, ui: &mut Ui) {
+        let scan = self.themes.spicetify_scan.clone();
+        let installed: HashSet<String> = self
+            .themes
+            .list
+            .iter()
+            .map(|t| t.name.to_lowercase())
+            .collect();
+        let mut import_one: Option<super::spicetify::SpicetifyTheme> = None;
+        let mut import_all = false;
+        let mut rescan = false;
+        let mut close_panel = false;
+
+        ui.space(4.);
+        let head = row(ui, 30.);
+        let close_w = button_width(ui, tr("Close"), 12., 28., 66.);
+        let scan_w = button_width(ui, tr("Rescan"), 12., 34., 80.);
+        let remaining = scan.as_ref().map_or(0, |(_, items)| {
+            items
+                .iter()
+                .filter(|it| !installed.contains(&it.name.to_lowercase()))
+                .count()
+        });
+        let batch_label = if remaining > 0 {
+            format!("{} ({})", tr("Import all"), remaining)
+        } else {
+            String::new()
+        };
+        let batch_w = if remaining > 0 {
+            button_width(ui, &batch_label, 12., 36., 112.)
+        } else {
+            0.
+        };
+        let mut rx = head.width();
+        rx -= close_w;
+        if pill(ui, "spicetify-theme-close", sub(head, rx, 0., close_w, 28.), tr("Close"), None, false) {
+            close_panel = true;
+        }
+        rx -= scan_w + 6.;
+        if pill(ui, "spicetify-theme-rescan", sub(head, rx, 0., scan_w, 28.), tr("Rescan"), Some(Icon::Repeat), false) {
+            rescan = true;
+        }
+        if remaining > 0 {
+            rx -= batch_w + 6.;
+            if pill(
+                ui,
+                "spicetify-theme-import-all",
+                sub(head, rx, 0., batch_w, 28.),
+                &batch_label,
+                Some(Icon::Download),
+                true,
+            ) {
+                import_all = true;
+            }
+        }
+        text(
+            ui,
+            sub(head, 0., 0., (rx - 8.).max(100.), 28.),
+            tr("Spicetify Themes"),
+            14.5,
+            Weight::Bold,
+            WHITE,
+        );
+
+        match scan.as_ref() {
+            None => {
+                settings::setting_hint(ui, tr("Scanning Spicetify themes folder…"));
+            }
+            Some((dir, items)) if items.is_empty() => {
+                let path_note = dir
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "spicetify/Themes".into());
+                settings::setting_hint(
+                    ui,
+                    &tf(
+                        "No Spicetify themes were found in {path}. You can still pick any color.ini file using Import color.ini…",
+                        &[("path", &path_note)],
+                    ),
+                );
+            }
+            Some((dir, items)) => {
+                if let Some(p) = dir {
+                    let sub_r = row(ui, 18.);
+                    text(ui, sub_r, &p.display().to_string(), 11.5, Weight::Regular, MUTED);
+                }
+                settings::setting_hint(
+                    ui,
+                    tr("Converts color.ini palettes (including all color schemes) and --spice-* variables from user.css into native Mystify themes."),
+                );
+                for it in items {
+                    let is_installed = installed.contains(&it.name.to_lowercase());
+                    let r = row(ui, 44.);
+                    ui.painter().fill(r, 10., tone(0.04));
+                    ui.painter().stroke(r, 10., 1., tone(0.08));
+
+                    let act_label = if is_installed { tr("Imported") } else { tr("Import") };
+                    let act_w = button_width(ui, act_label, 12., 28., 82.);
+                    let btn_rect = sub(r, r.width() - act_w - 8., 8., act_w, 28.);
+                    if !is_installed
+                        && pill(ui, ("spicetify-theme-import", &it.name), btn_rect, act_label, None, true)
+                    {
+                        import_one = Some(it.clone());
+                    } else if is_installed {
+                        ui.painter().fill(btn_rect, Corner::Capsule, tone(0.08));
+                        center(ui, btn_rect, act_label, 12., Weight::Medium, MUTED);
+                    }
+
+                    let text_w = (btn_rect.left() - r.left() - 20.).max(80.);
+                    text(ui, sub(r, 12., 5., text_w, 18.), &it.name, 13., Weight::Semibold, WHITE);
+                    let detail = if !it.schemes.is_empty() {
+                        let shown = it.schemes.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+                        let base = if it.schemes.len() > 4 {
+                            format!("{shown} +{}", it.schemes.len() - 4)
+                        } else {
+                            shown
+                        };
+                        if it.has_user_css_vars {
+                            format!("{base} · user.css")
+                        } else {
+                            base
+                        }
+                    } else {
+                        tr("user.css colors").to_owned()
+                    };
+                    text(ui, sub(r, 12., 24., text_w, 16.), &detail, 11.5, Weight::Regular, MUTED);
+                }
+            }
+        }
+        ui.space(4.);
+
+        if close_panel {
+            self.themes.spicetify_open = false;
+        } else if rescan {
+            let dir = super::spicetify::spicetify_themes_dir();
+            let items = dir
+                .as_deref()
+                .filter(|d| d.is_dir())
+                .map(super::spicetify::scan_spicetify_themes_folder)
+                .unwrap_or_default();
+            self.themes.spicetify_scan = Some((dir, items));
+        } else if let Some(it) = import_one {
+            if let Some(css) = super::spicetify::convert_discovered_theme(&it) {
+                match self.themes.create_from(&folder(), &it.name, css) {
+                    Ok(id) => {
+                        self.set_theme(ui.ctx, &id);
+                        ui.ctx.toast(
+                            Some(Icon::Check),
+                            tf("Imported Spicetify theme {name}", &[("name", &it.name)]),
+                        );
+                    }
+                    Err(_) => ui.ctx.toast(Some(Icon::Warning), tr("Could not save imported theme")),
+                }
+            }
+        } else if import_all {
+            if let Some((_, items)) = self.themes.spicetify_scan.clone() {
+                let mut count = 0usize;
+                let mut last_id = None;
+                for it in items {
+                    if installed.contains(&it.name.to_lowercase()) {
+                        continue;
+                    }
+                    if let Some(css) = super::spicetify::convert_discovered_theme(&it) {
+                        if let Ok(id) = self.themes.create_from(&folder(), &it.name, css) {
+                            count += 1;
+                            last_id = Some(id);
+                        }
+                    }
+                }
+                if let Some(id) = last_id {
+                    self.set_theme(ui.ctx, &id);
+                }
+                if count > 0 {
+                    ui.ctx.toast(
+                        Some(Icon::Check),
+                        tf("Imported {count} Spicetify themes.", &[("count", &count.to_string())]),
+                    );
+                }
+            }
+        }
     }
 }

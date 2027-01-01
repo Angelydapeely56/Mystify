@@ -178,11 +178,11 @@ pub fn pick_theme() -> Option<String> {
     #[cfg(windows)]
     return run_dialog(FOS_FILEMUSTEXIST);
     #[cfg(target_os = "macos")]
-    return run_dialog(r#"choose file with prompt "Choose theme (.css)""#);
+    return run_dialog(r#"choose file with prompt "Choose theme (.css or color.ini)""#);
     #[cfg(not(any(windows, target_os = "macos")))]
     run_dialog(
-        &["--file-selection", "--file-filter=Themes | *.css"],
-        &["--getopenfilename", ".", "*.css"],
+        &["--file-selection", "--file-filter=Themes | *.css *.ini"],
+        &["--getopenfilename", ".", "*.css *.ini"],
     )
 }
 

@@ -238,6 +238,7 @@ impl Desk {
         let show = |target: SettingsTab| tab == SettingsTab::All || tab == target;
         if show(SettingsTab::General) {
             self.general_settings(ui);
+            self.features_debloat_settings(ui);
             self.connect_settings(ui);
             self.discord_settings(ui);
             self.listening_settings(ui);
@@ -377,6 +378,116 @@ impl Desk {
     }
 
     /// The language, and what the window does.
+    /// Language, startup, and window behavior.
+    fn features_debloat_settings(&mut self, ui: &mut Ui) {
+        self.settings_card(
+            ui,
+            "features-debloat",
+            tr("Features & Debloat"),
+            tr("Turn off optional features to simplify the interface and save RAM and CPU"),
+            |this, ui| {
+                let is_minimal = this.extra.features.is_minimal()
+                    && this.extra.no_connect
+                    && !this.extra.canvas;
+                let preset_row = row(ui, 36.);
+                let min_w = button_width(ui, tr("Minimal Mode"), 13., 40., 132.);
+                let rst_w = button_width(ui, tr("Restore defaults"), 13., 40., 148.);
+                if pill(
+                    ui,
+                    "debloat-minimal",
+                    sub(preset_row, 0., 1., min_w, 34.),
+                    tr("Minimal Mode"),
+                    Some(Icon::Sparkles),
+                    is_minimal,
+                ) {
+                    this.extra.features = Features::minimal();
+                    this.extra.no_connect = true;
+                    this.extra.canvas = false;
+                    this.extra.hide_bar_meta = true;
+                    this.extra.compact_header_menu = true;
+                    this.connect.enable(false);
+                    this.extensions.stop_all();
+                    this.mixer.clear_cache();
+                    this.movie.release_video(ui.ctx);
+                    if this.v.pane == Pane::Friends {
+                        this.v.pane = Pane::None;
+                    }
+                    this.save();
+                    ui.ctx.toast(Some(Icon::Check), tr("Minimal Mode enabled"));
+                }
+                if pill(
+                    ui,
+                    "debloat-restore",
+                    sub(preset_row, min_w + 8., 1., rst_w, 34.),
+                    tr("Restore defaults"),
+                    Some(Icon::Repeat),
+                    false,
+                ) {
+                    this.extra.features = Features::default();
+                    this.extra.no_connect = false;
+                    this.extra.hide_bar_meta = false;
+                    this.extra.compact_header_menu = false;
+                    this.connect.enable(true);
+                    this.save();
+                    ui.ctx.toast(Some(Icon::Check), tr("Default features restored"));
+                }
+                setting_hint(
+                    ui,
+                    tr("Disabled subsystems are completely paused or unloaded so they use zero background RAM or network."),
+                );
+                if this.setting_switch(
+                    ui,
+                    tr("Extensions (JavaScript runtime)"),
+                    !this.extra.features.disable_extensions,
+                ) {
+                    this.extra.features.disable_extensions ^= true;
+                    if this.extra.features.disable_extensions {
+                        this.extensions.stop_all();
+                    }
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("Playlist Mix & BPM/Key analysis"),
+                    !this.extra.features.disable_mix,
+                ) {
+                    this.extra.features.disable_mix ^= true;
+                    if this.extra.features.disable_mix {
+                        this.mixer.clear_cache();
+                    }
+                    this.save();
+                }
+                if this.setting_switch(
+                    ui,
+                    tr("Friend Activity"),
+                    !this.extra.features.disable_friends,
+                ) {
+                    this.extra.features.disable_friends ^= true;
+                    if this.extra.features.disable_friends && this.v.pane == Pane::Friends {
+                        this.v.pane = Pane::None;
+                    }
+                    this.save();
+                }
+                if this.setting_switch(ui, tr("DJ X"), !this.extra.features.disable_dj) {
+                    this.extra.features.disable_dj ^= true;
+                    this.save();
+                }
+                if this.setting_switch(ui, tr("Spotify Connect"), !this.extra.no_connect) {
+                    this.extra.no_connect ^= true;
+                    this.connect.enable(!this.extra.no_connect);
+                    this.save();
+                }
+                if this.setting_switch(ui, tr("Canvas in Now Playing"), this.extra.canvas) {
+                    this.extra.canvas ^= true;
+                    if !this.extra.canvas {
+                        this.movie.release_video(ui.ctx);
+                    }
+                    this.save();
+                }
+            },
+        );
+    }
+
     fn general_settings(&mut self, ui: &mut Ui) {
         self.settings_card(
             ui,

@@ -862,7 +862,9 @@ impl App for Mystify {
             d.poll_remote_ab_minimized(&a);
             d.local = a.clone();
             d.sync_upnp_playback();
-            d.mix_tick();
+            if !d.extra.features.disable_mix {
+                d.mix_tick();
+            }
             if let Some(media) = &mut d.media {
                 d.v.media_error = media.sync(&a).is_err();
             }
@@ -873,7 +875,9 @@ impl App for Mystify {
             d.tick_output_profile();
             d.sleep_poll(None);
             d.sync_tray();
-            d.extensions_step(None);
+            if !d.extra.features.disable_extensions {
+                d.extensions_step(None);
+            }
         }
         #[cfg(target_os = "macos")]
         now_playing::sync(self.desk.as_mut(), None);

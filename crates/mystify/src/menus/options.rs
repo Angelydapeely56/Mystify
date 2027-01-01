@@ -55,12 +55,28 @@ impl Desk {
             }
             ProfileMenu => {
                 list.push(Entry::new(Icon::Gear, tr("Settings"), Do::Open(Route::Settings)));
-                list.push(
-                    Entry::new(Icon::User, tr("Listening activity"), Do::ToggleFriends)
-                        .divider(),
-                );
-                list.push(Entry::new(Icon::Layers, tr("Extensions"), Do::Open(Route::extensions())));
-                list.push(Entry::new(Icon::Sparkles, tr("What's New"), Do::Open(Route::Releases)));
+                let mut need_div = true;
+                if !self.extra.features.disable_friends {
+                    let mut e = Entry::new(Icon::User, tr("Listening activity"), Do::ToggleFriends);
+                    if need_div {
+                        e = e.divider();
+                        need_div = false;
+                    }
+                    list.push(e);
+                }
+                if !self.extra.features.disable_extensions {
+                    let mut e = Entry::new(Icon::Layers, tr("Extensions"), Do::Open(Route::extensions()));
+                    if need_div {
+                        e = e.divider();
+                        need_div = false;
+                    }
+                    list.push(e);
+                }
+                let mut wn = Entry::new(Icon::Sparkles, tr("What's New"), Do::Open(Route::Releases));
+                if need_div {
+                    wn = wn.divider();
+                }
+                list.push(wn);
                 list.push(Entry::new(Icon::Folder, tr("Local files"), Do::Open(Route::Files)));
                 list.push(Entry::new(Icon::Clock, tr("History"), Do::Open(Route::Listening)));
                 list.push(

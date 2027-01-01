@@ -763,7 +763,7 @@ impl Desk {
         self.dj.anchor = a.shrink(2.);
     }
     pub fn dj_panel(&mut self, ctx: &mut Context) {
-        if self.dj_access != Some(true) {
+        if self.dj_access != Some(true) || self.extra.features.disable_dj {
             return;
         }
         let id = Id::new("dj-chat");

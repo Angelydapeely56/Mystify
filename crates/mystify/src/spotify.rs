@@ -451,31 +451,38 @@ impl Desk {
             let mut x = w - 44.;
             self.me(ui, sub(a, x, 16., 32., 32.));
             if !self.extra.compact_header_menu {
-                x -= 40.;
-                if icon(
-                    ui,
-                    "friends-toggle",
-                    sub(a, x, 14., 36., 36.),
-                    Icon::User,
-                    tr("Listening activity"),
-                    self.v.pane == Pane::Friends,
-                ) {
-                    self.flip(Pane::Friends)
+                if !self.extra.features.disable_friends {
+                    x -= 40.;
+                    if icon(
+                        ui,
+                        "friends-toggle",
+                        sub(a, x, 14., 36., 36.),
+                        Icon::User,
+                        tr("Listening activity"),
+                        self.v.pane == Pane::Friends,
+                    ) {
+                        self.flip(Pane::Friends)
+                    }
                 }
-                for (i, label, route, on) in [
-                    (Icon::Layers, "Extensions", Route::extensions(), matches!(self.route, Route::Extensions(_))),
-                    (Icon::Sparkles, "What's New", Route::Releases, self.route == Route::Releases),
-                    (Icon::Folder, "Local files", Route::Files, self.route == Route::Files),
-                    (Icon::Clock, "History", Route::Listening, self.route == Route::Listening),
+                for (i, label, route, on, visible) in [
+                    (Icon::Layers, "Extensions", Route::extensions(), matches!(self.route, Route::Extensions(_)), !self.extra.features.disable_extensions),
+                    (Icon::Sparkles, "What's New", Route::Releases, self.route == Route::Releases, true),
+                    (Icon::Folder, "Local files", Route::Files, self.route == Route::Files, true),
+                    (Icon::Clock, "History", Route::Listening, self.route == Route::Listening, true),
                 ] {
+                    if !visible {
+                        continue;
+                    }
                     x -= 40.;
                     if icon(ui, label, sub(a, x, 14., 36., 36.), i, tr(label), on) {
                         self.visit(route)
                     }
                 }
             }
-            x -= 42.;
-            self.dj_button(sub(a, x, 14., 36., 36.));
+            if !self.extra.features.disable_dj {
+                x -= 42.;
+                self.dj_button(sub(a, x, 14., 36., 36.));
+            }
             // As many as fit next to the search. All of them are in the menu of the player as well.
             for b in self.extensions.buttons().into_iter().filter(|b| b.place == extensions::Place::Topbar) {
                 x -= 40.;

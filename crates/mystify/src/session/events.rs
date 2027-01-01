@@ -683,7 +683,10 @@ impl Desk {
         });
         self.pages.shrink_to_fit();
         self.v.online_library = None;
+        self.v.right_targets.clear();
+        self.v.right_targets.shrink_to_fit();
         self.extensions.clear_spicetify_scan();
+        self.themes.clear_spicetify_scan();
         let sent = &self.mixer.sent;
         let editor = &self.mixer.editor;
         self.mixer.grids.retain(|u, _| {
@@ -691,6 +694,15 @@ impl Desk {
                 || editor.as_ref().is_some_and(|e| e.songs.iter().any(|t| t.uri == *u))
         });
         self.mixer.grids.shrink_to_fit();
+        if let Ok(mut tracks) = self.jobs.tracks.lock() {
+            let now_uri = self.audio.now_playing.as_ref().map(|t| t.uri.as_str());
+            let local_uri = self.local.now_playing.as_ref().map(|t| t.uri.as_str());
+            tracks.retain(|u, _| Some(u.as_str()) == now_uri || Some(u.as_str()) == local_uri);
+            tracks.shrink_to_fit();
+        }
+        if self.route != Route::Listening {
+            self.v.listening.unload_if_idle(Instant::now());
+        }
     }
 
     fn remember_likes(&mut self, list: &PlaylistPage) {

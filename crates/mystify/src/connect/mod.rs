@@ -252,6 +252,9 @@ pub struct RemotePlayerView {
     pub next: Vec<RemoteTrackView>,
     pub index_track: u32,
     pub timestamp_ms: i64,
+    /// `local_now_ms - server_timestamp_ms` captured when the cluster packet arrived,
+    /// so local PC clock skew does not push remote playback position ahead or behind.
+    pub clock_offset_ms: i64,
     pub position_ms: i64,
     pub duration_ms: i64,
     pub playback_speed: f64,
@@ -268,12 +271,13 @@ pub struct RemotePlayerView {
 
 impl RemotePlayerView {
     pub fn is_active_playing(&self) -> bool {
-        self.is_playing && !self.is_paused
+        self.is_playing && !self.is_paused && !self.is_buffering
     }
     pub fn position_at(&self, now_ms: u64) -> u64 {
         let mut pos = self.position_ms.max(0) as f64;
         if self.is_active_playing() && self.playback_speed > 0. {
-            let elapsed = now_ms as i64 - self.timestamp_ms;
+            let server_now = (now_ms as i64).saturating_sub(self.clock_offset_ms);
+            let elapsed = server_now - self.timestamp_ms;
             if elapsed > 0 && elapsed < 86_400_000 {
                 pos += elapsed as f64 * self.playback_speed;
             }
@@ -340,7 +344,7 @@ fn restrictions(r: &Restrictions) -> RemoteRestrictions {
     }
 }
 
-fn remote_player(p: &RemoteState) -> RemotePlayerView {
+fn remote_player(p: &RemoteState, clock_offset_ms: i64) -> RemotePlayerView {
     let opts = &p.options;
     RemotePlayerView {
         context_uri: p.context_uri.clone(),
@@ -358,6 +362,7 @@ fn remote_player(p: &RemoteState) -> RemotePlayerView {
         next: p.next_tracks.iter().map(remote_track).collect(),
         index_track: p.index.track,
         timestamp_ms: p.timestamp,
+        clock_offset_ms,
         position_ms: p.position_as_of_timestamp,
         duration_ms: p.duration,
         playback_speed: if p.playback_speed <= 0. {
@@ -417,9 +422,14 @@ fn cluster_view(c: &Cluster, local_id: &str) -> ClusterView {
             .then_with(|| a.is_offline.cmp(&b.is_offline))
             .then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase()))
     });
+    let clock_offset_ms = if c.server_timestamp_ms > 0 {
+        (now_ms() as i64).saturating_sub(c.server_timestamp_ms)
+    } else {
+        0
+    };
     ClusterView {
         active_device_id: c.active_device_id.clone(),
-        player: remote_player(&c.player_state),
+        player: remote_player(&c.player_state, clock_offset_ms),
         devices,
         changed_timestamp_ms: c.changed_timestamp_ms,
     }
@@ -1039,6 +1049,7 @@ fn optimistic_command(tx: &watch::Sender<ConnectState>, target: &str, cmd: &Valu
                 let pos = p.position_at(now);
                 p.position_ms = pos.min(i64::MAX as u64) as i64;
                 p.timestamp_ms = now as i64;
+                p.clock_offset_ms = 0;
                 let paused = endpoint == "pause";
                 p.is_paused = paused;
                 p.is_playing = !paused;
@@ -1047,6 +1058,7 @@ fn optimistic_command(tx: &watch::Sender<ConnectState>, target: &str, cmd: &Valu
                 if let Some(ms) = cmd["value"].as_u64().or_else(|| cmd["position"].as_u64()) {
                     p.position_ms = ms.min(p.duration_ms.max(0) as u64) as i64;
                     p.timestamp_ms = now as i64;
+                    p.clock_offset_ms = 0;
                 }
             }
             "set_shuffling_context" => {
@@ -2130,5 +2142,28 @@ mod tests {
         assert_eq!(cluster.devices[0].name, "Live PC");
         assert_eq!(cluster.devices[1].id, "echo-1");
         assert_eq!(cluster.devices[1].name, "Living Room Echo");
+    }
+
+    #[test]
+    fn clock_skew_and_buffering_do_not_push_remote_position_ahead() {
+        // Local PC clock is 5,000 ms ahead of Spotify's server clock.
+        let mut p = RemotePlayerView {
+            timestamp_ms: 1_000_000,
+            clock_offset_ms: 5_000,
+            position_ms: 30_000,
+            duration_ms: 200_000,
+            playback_speed: 1.0,
+            is_playing: true,
+            is_paused: false,
+            is_buffering: false,
+            ..Default::default()
+        };
+        // At local time 1_006_500 (1.5 s after server timestamp 1_000_000), position must be 31_500, not 36_500.
+        assert_eq!(p.position_at(1_006_500), 31_500);
+
+        // While buffering, position must hold steady instead of racing ahead.
+        p.is_buffering = true;
+        assert!(!p.is_active_playing());
+        assert_eq!(p.position_at(1_015_000), 30_000);
     }
 }

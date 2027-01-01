@@ -279,6 +279,9 @@ pub struct Library {
     scanned: Option<Instant>,
     /// When the theme with this id was changed in Settings and is not in its file yet.
     unsaved: Option<(String, Instant)>,
+    /// Spicetify Themes importer visibility and cached scan results.
+    pub(super) spicetify_open: bool,
+    pub(super) spicetify_scan: Option<(Option<PathBuf>, Vec<super::spicetify::SpicetifyTheme>)>,
 }
 
 impl Library {
@@ -286,6 +289,11 @@ impl Library {
         let mut all = Self::default();
         all.scan(&folder());
         all
+    }
+    pub fn clear_spicetify_scan(&mut self) {
+        if !self.spicetify_open {
+            self.spicetify_scan = None;
+        }
     }
     /// One of the listener's, or one that comes with the app.
     pub fn find(&self, id: &str) -> Option<&Theme> {
@@ -361,7 +369,7 @@ impl Library {
         self.create_from(dir, title, source)
     }
     /// The same with everything that is in `source`.
-    fn create_from(&mut self, dir: &std::path::Path, title: &str, source: String) -> std::io::Result<String> {
+    pub(super) fn create_from(&mut self, dir: &std::path::Path, title: &str, source: String) -> std::io::Result<String> {
         std::fs::create_dir_all(dir)?;
         let numbered = |usual: &str, between: &str, n: u32| if n == 1 { usual.to_owned() } else { format!("{usual}{between}{n}") };
         let file = (1..).map(|n| numbered("my-theme", "-", n) + ".css").find(|f| !dir.join(f).exists()).expect("numbers do not end");
@@ -446,6 +454,29 @@ impl Desk {
         css::backdrop() && self.extra.graphics != Graphics::Off && !self.extra.plain
     }
     pub fn install_theme(&mut self, ctx: &mut Context, path: &std::path::Path) {
+        if path
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("ini"))
+        {
+            match super::spicetify::convert_theme_from_ini_path(path) {
+                Some((name, css)) => match self.themes.create_from(&folder(), &name, css) {
+                    Ok(id) => {
+                        self.set_theme(ctx, &id);
+                        ctx.toast(
+                            Some(Icon::Check),
+                            tf("Imported Spicetify theme {name}", &[("name", &name)]),
+                        );
+                    }
+                    Err(_) => ctx.toast(Some(Icon::Warning), tr("Could not save imported theme")),
+                },
+                None => ctx.toast(
+                    Some(Icon::Warning),
+                    tr("This file has no Spicetify color.ini palette in it"),
+                ),
+            }
+            return;
+        }
         match self.themes.add(path, &folder()) {
             Some(id) => {
                 self.set_theme(ctx, &id);

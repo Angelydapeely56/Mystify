@@ -231,6 +231,22 @@ impl Drop for Mixer {
         }
     }
 }
+impl Mixer {
+    /// Frees cached tempos, beat grids, and editor state when Mix is disabled.
+    pub fn clear_cache(&mut self) {
+        if let Some(t) = self.ticking.take() {
+            t.abort();
+        }
+        self.tempos.clear();
+        self.tempos.shrink_to_fit();
+        self.grids.clear();
+        self.grids.shrink_to_fit();
+        self.asked.clear();
+        self.sent = None;
+        self.editor = None;
+        self.confirm = None;
+    }
+}
 
 /// The Glass lanes show half an overlap on either side, or enough to fit a short preview.
 /// Times are relative to the start of the overlap, in milliseconds.
@@ -352,7 +368,7 @@ fn mix_button(ui: &mut Ui, a: Rect, on: bool) -> bool {
 
 impl Desk {
     pub fn mixes(&self, list: &str) -> bool {
-        self.extra.mixes.get(list).is_some_and(|m| m.on)
+        !self.extra.features.disable_mix && self.extra.mixes.get(list).is_some_and(|m| m.on)
     }
     pub fn toggle_mix(&mut self, list: &str) {
         let m = self.extra.mixes.entry(list.into()).or_default();
@@ -397,6 +413,9 @@ impl Desk {
     }
     /// Asks once for the tempos of the `len` songs of `list`, and again some time after a failure.
     pub fn want_tempos<'a>(&mut self, list: &str, len: usize, uris: impl Iterator<Item = &'a str>) {
+        if self.extra.features.disable_mix {
+            return;
+        }
         let m = &mut self.mixer;
         if m.asked.iter().any(|(l, n)| l == list && *n == len) || m.retry.is_some_and(|at| at.elapsed() < RETRY) {
             return;
@@ -454,6 +473,16 @@ impl Desk {
     /// Tells the player how the current song goes over into the next. Also runs while the window
     /// is minimized.
     pub fn mix_tick(&mut self) {
+        if self.extra.features.disable_mix {
+            if self.mixer.sent.is_some() || !self.mixer.grids.is_empty() || !self.mixer.tempos.is_empty() {
+                self.mixer.clear_cache();
+                self.player.send(PlayerCommand::SetMix {
+                    context_uri: String::new(),
+                    blends: Default::default(),
+                });
+            }
+            return;
+        }
         while let Ok(loaded) = self.mixer.rx.try_recv() {
             let m = &mut self.mixer;
             match loaded {
@@ -482,10 +511,17 @@ impl Desk {
         // The timer waits for the end of a song, which a mixed one never reaches.
         let whole = matches!(self.v.sleep, Some(SleepTimer::EndOfTrack { .. }));
         // Only the gaps visible in this playlist have transitions. A queued song,
-        // autoplay or repeat wrapping to the first song gets its full duration.
-        let next = audio.upcoming.iter().find(|i| i.track.is_playable())
-            .filter(|i| matches!(i.source, mystify_player::UpcomingSource::Context(n) if n == audio.context_index + 1))
-            .map(|i| &i.track);
+        // shuffled order, autoplay or repeat wrapping to the first song gets its full duration.
+        let next = (!audio.shuffle)
+            .then(|| {
+                audio
+                    .upcoming
+                    .iter()
+                    .find(|i| i.track.is_playable())
+                    .filter(|i| matches!(i.source, mystify_player::UpcomingSource::Context(n) if n == audio.context_index + 1))
+                    .map(|i| &i.track)
+            })
+            .flatten();
         let next = audio.now_playing.as_ref().zip(next).filter(|_| !whole).filter(|(a, b)| self.mixes(&audio.context_uri) && mixable(a) && mixable(b));
         let context = &audio.context_uri;
         let blend = next.and_then(|(a, b)| {
@@ -521,8 +557,12 @@ impl Desk {
 
     /// Turns Mix on and off, next to what else changes the whole list.
     pub fn mix_tools(&mut self, ui: &mut Ui, l: &PlaylistPage, own: bool) {
+        let mix_enabled = !self.extra.features.disable_mix;
         let on = self.mixes(&l.uri);
         if !css::spotify() {
+            if !mix_enabled {
+                return;
+            }
             let a = self.v.head_actions;
             let w = ui.ctx.measure(tr("Mix"), 14., Weight::Semibold).x + 51.;
             if pill(ui, "mix", sub(a, a.width() - w, 1., w, 36.), tr("Mix"), Some(Icon::Sliders), on) {
@@ -532,7 +572,7 @@ impl Desk {
         }
         let a = row(ui, 32.);
         let mut x = 0.;
-        for (n, (i, label, shown)) in [(Icon::Plus, tr("Add"), own), (Icon::Sliders, tr("Mix"), true), (Icon::Pencil, tr("Name & details"), own)].into_iter().enumerate() {
+        for (n, (i, label, shown)) in [(Icon::Plus, tr("Add"), own), (Icon::Sliders, tr("Mix"), mix_enabled), (Icon::Pencil, tr("Name & details"), own)].into_iter().enumerate() {
             if !shown {
                 continue;
             }

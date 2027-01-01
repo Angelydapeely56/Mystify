@@ -1479,6 +1479,9 @@ impl Art {
                 }
             }
         }
+        self.images.shrink_to_fit();
+        self.failed.clear();
+        self.failed.shrink_to_fit();
     }
     #[cfg(test)]
     pub fn insert(
