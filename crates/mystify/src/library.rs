@@ -2992,7 +2992,11 @@ impl Desk {
                 !gone.iter().any(|g| local_files::path_within(&f.path, g))
                     || keep.iter().any(|k| local_files::path_within(&f.path, k))
             });
-            jobs.send(Event::Scanned(local_files::save_registry(&files).is_ok()))
+            let count = files.len();
+            let result = local_files::save_registry(&files)
+                .map(|()| count)
+                .map_err(|error| error.to_string());
+            jobs.send(Event::Scanned(result))
         });
     }
     pub fn setting(&self, ui: &mut Ui, label: &str) -> Rect {
