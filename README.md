@@ -1,235 +1,91 @@
-<div align="center">
+# Mystify for Android
 
-<img src="assets/logo-256.png" width="96" alt="Mystify logo">
+Personal test build • Expo SDK 58 • React Native • TypeScript
 
-# Mystify
+This mobile app is a separate adaptation of [Pushpak1203/Mystify](https://github.com/Pushpak1203/Mystify/tree/f7ddc0e2f5c6e68f11cf763bb4336ad840234be5). It uses the repository's logo and a new mobile interface. The Windows app and its Rust engine are unchanged. No tracks, credentials, signing keys or compiled APK are included.
 
-**A fast, native Spotify client for Windows — GPU-rendered in Rust with no Electron or Chromium.**
+## 1. Try it in Expo Go on Android
 
-[![Latest release](https://img.shields.io/github/v/release/Angelydapeely56/Mystify?style=flat-square&color=b69aff&label=release)](https://github.com/Angelydapeely56/Mystify/releases/latest)
-[![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%2F%2011-3787e5?style=flat-square)](#getting-started)
-[![Built with Rust](https://img.shields.io/badge/built%20with-Rust-dea584?style=flat-square)](#build-from-source)
-[![MIT license](https://img.shields.io/badge/license-MIT-48c6a9?style=flat-square)](LICENSE)
-[![Sponsor on GitHub](https://img.shields.io/badge/Sponsor-GitHub%20Sponsors-ea4aaa?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky)
-[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20Mystify-ff5e5b?style=flat-square&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
+1. Extract the ZIP on Windows. Open the inner **Mystify** folder containing package.json in VS Code. Use Node.js 24 LTS with npm. Open a Command Prompt terminal in this folder.
+2. Install the dependencies and start Metro.
 
-[**Download for Windows**](https://github.com/Angelydapeely56/Mystify/releases/latest) · [**Overview**](#about-mystify) · [**Features**](#core-features) · [**What's new**](#whats-new-in-0107) · [**Customize & Build**](#customize--build) · [**Build from source**](#build-from-source)
+```bat
+npm ci
+npm start
+```
 
-</div>
+3. Put the phone and computer on the same Wi-Fi. Open an SDK 58 compatible [Expo Go for Android](https://expo.dev/go) and scan the QR code. If Windows asks, allow Node on your private network. If your Wi-Fi isolates devices, stop Metro with Ctrl+C and try `npx expo start --go --tunnel`.
+4. Choose **Import** and select two or three audio files you own. Tap a track, try **Queue**, and use **Lyrics → Attach LRC** with your own timestamped file. Minimize the player using the down arrow.
+5. Tap **•••** to edit titles and artists, create a playlist, queue tracks or remove an app copy. The heart saves a local favorite. **Profile** shows local track starts and lets you pause history or change the accent.
 
-<p align="center">
-  <img src="docs/images/home.webp" alt="Mystify Home page in Liquid Glass layout">
-</p>
+The Spotify tab in Expo Go opens searches in Spotify. A signed-in remote needs the APK because Expo Go cannot register this project's OAuth redirect scheme. Use the installed APK for lock-screen and screen-off testing. Expo Go and the APK use different app storage, so import files separately in each.
 
-## About Mystify
+## 2. Make an installable APK
 
-Mystify is an independent desktop client for your Spotify library and local music collection, written from the ground up in Rust. Instead of wrapping a web browser in Electron or Chromium, Mystify draws its interface directly on the GPU using a custom `wgpu` UI toolkit (`rust-glass`). That keeps startup quick, scrolling responsive, and memory and VRAM usage low — even while you leave it open all day alongside games or heavy creative apps.
+Expo Go previews the app. EAS Build runs the Android build in the cloud using your Expo account. From the same directory, with Git installed, run these one at a time.
 
-Everything you expect from a daily music player lives in one native window: your playlists and local audio files, word-by-word synced lyrics, a 6/12-band equalizer with a live spectrum, Friend Activity, a followed-artist **What's New** feed, local listening stats, and casting to network speakers. You can pin your library beside an album, unpin it to auto-hide on hover, resize the side panel, switch between translucent **Liquid Glass** and the flat **Mystify** layout, or shrink down to a compact mini player while you work.
+```bat
+npx eas-cli@latest login
+npx eas-cli@latest init
+npm run build:apk
+```
 
-> [!CAUTION]
-> **Security warning — never run PowerShell commands from strangers:** Automated malware bots on GitHub regularly reply to issues and pull requests pretending to be developers with fake PowerShell "installers" or "fixes". **Mystify has no PowerShell installer or setup script.** Only trust official downloads and replies from [@Angelydapeely56](https://github.com/Angelydapeely56) and [@Livasky](https://github.com/Livasky) on [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases).
+Allow EAS to create or link a project in your account. If prompted to initialize Git, use a new local repository for this extracted folder. For a first personal build, let EAS generate the Android keystore and keep the same project and keystore for updates. The preview profile in eas.json requests an internally distributed APK. Open the build link on your Android phone and download it after the build succeeds. This does not publish to Google Play. EAS may apply account limits or queuing.
 
----
+The preview APK loads independently of Metro. Do not copy a generated android folder into the source bundle. EAS generates it from app.json and the installed Expo plugins.
 
-## Getting Started
+## 3. Connect Spotify in the APK
 
-1. Download **`Mystify-*-Setup.exe`** (Windows installer) or **`Mystify-*-Portable.exe`** (standalone, no install required) from [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases/latest).
-2. *(Optional)* Windows builds are currently unsigned. You can verify your download against **`SHA256SUMS.txt`** on the release page:
-   ```powershell
-   Get-FileHash -Algorithm SHA256 -LiteralPath '.\Mystify-0.10.7-Setup.exe'
-   ```
-3. Launch Mystify, sign in with your Spotify account, and pick **This computer** in **Devices** to play audio natively. *(Features like Lossless/FLAC audio require a compatible Spotify Premium plan.)*
+1. In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) create a personal Web API app. Set this exact redirect address, including capitalization and no trailing slash.
 
-> **Support development:** Mystify is free and open-source, and every feature stays free for everyone. If you use Mystify daily and want to help support development, you can sponsor on GitHub or leave a voluntary tip on Ko-fi:
->
-> [![Sponsor on GitHub](https://img.shields.io/badge/Sponsor%20on-GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/Livasky) [![Support Mystify on Ko-fi](https://img.shields.io/badge/Support%20Mystify%20on-Ko--fi-ff5e5b?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/livasky)
+```text
+com.pushpak.mystify.login://callback
+```
 
----
+2. Save the settings. Add the intended test account if your dashboard requires it. The Android package identifier is `com.pushpak.mystify`.
+3. Install your APK, open **Spotify** and enter your public **Client ID**. Never enter a client secret. Sign in in the browser. The app uses authorization code with PKCE and holds the refresh token in Expo SecureStore. Disconnect removes the stored session. To revoke access, use your Spotify account's connected apps page.
+4. To control playback, use a Premium account and start a track on an available Spotify Connect device first. Use **Devices** or refresh the playback card. A command may affect the active device on another computer or phone.
+5. Search tracks, open playlists, browse Liked Songs and tap a track to request playback. Tap artwork to open Spotify, or **•••** for queue and save actions. Device support, playlists, and available operations depend on Spotify access. Playback status refreshes periodically. Local playback is separate from Spotify playback.
 
-## Core Features
+No client secret, desktop login cookie, unofficial Spotify playback engine or Spotify audio files are used. This app never downloads Spotify audio. The Web API controls an existing Spotify player. It does not turn Mystify into an independent Spotify streaming device.
 
-### Native Performance & Offline Playback
+## Desktop comparison
 
-- **Built directly on the GPU:** Written in Rust with `wgpu`, zero browser processes, fast cached startup, and hardware-accelerated layout and blur shaders.
-- **Light on RAM and VRAM:** Large cached tracks stream from disk instead of sitting in memory, offscreen cover textures release automatically when minimized or sent to the system tray, and background repaints throttle down while the window is unfocused.
-- **Automatic offline mode & downloads:** Mystify detects connectivity drops automatically and switches to your offline playlist downloads and local music files without needing a restart.
-- **Full local music integration:** Scan local folders (MP3, FLAC, OGG, WAV, M4A), play them alongside Spotify tracks, drag them onto **Liked Songs**, and manage liked local tracks right inside your library.
-
----
-
-### Layouts, Liquid Glass & Themes
-
-Switch freely between **Liquid Glass** (frosted translucent surfaces, moving album backgrounds (including **Warp**, a liquid flow of the cover's own colors that follows animated covers), and optional **Desktop behind the glass** translucency) and the flat **Mystify** layout. In **Settings → Appearance**, you can tune **Glass blur** and **Glass opacity** sliders natively, turn on **Dynamic accent from cover art** so controls match the album playing, schedule automatic day/night themes, or browse built-in looks in the **Theme Gallery** (including light and dark presets).
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/spotify.webp" alt="Flat Mystify layout"><br><sub><b>Flat Mystify layout</b> — clean panels, customizable accent colors, and full CSS/JS theming</sub></td>
-    <td width="50%"><img src="docs/images/themes.webp" alt="Built-in Theme Gallery"><br><sub><b>Theme Gallery</b> — ready-made presets, copy/paste sharing, and live-reloading custom themes</sub></td>
-  </tr>
-</table>
-
----
-
-### Audio Engine, Equalizer & Casting
-
-Mystify uses its own Rust audio pipeline for gapless playback, loudness normalization, Lossless/FLAC streaming (Premium), and smart crossfade (up to 12 seconds, automatically avoiding overlaps between consecutive album tracks).
-
-<p align="center">
-  <img src="docs/images/equalizer.webp" alt="Mystify 6 and 12-band Equalizer with live FFT spectrum">
-</p>
-
-- **6-band & 12-band Equalizer + Pitch & Key Shifter:** Switch between Basic and Pro bands, load presets, apply sound effects, watch the live FFT frequency spectrum from either **Settings → Audio** or **Full-Screen Mode** (`F11`), and shift pitch/key in real time (`-12` to `+12` semitones) with an interactive 12-key piano and Camelot notation.
-- **Per-device audio profiles:** Mystify remembers separate volume, normalization, and EQ settings for each output device (headphones, speakers, DACs), and can auto-pause when a device disconnects.
-- **Smarter queue & shuffle:** Right-click Shuffle to pick **Random**, **Balanced** (spreads out artists), **Fresh** (prefers tracks you haven't heard recently), or **Smart shuffle**. Turn on **Keep queue when changing song** in **Settings → Audio → Everyday listening** to hold onto manually queued songs when switching playlists or tracks.
-- **Multi-room & device casting:** Control Mystify remotely over **Spotify Connect**, or cast straight from the **Devices** picker to **Google Cast**, **Sonos** (with speaker groups and artwork), and **DLNA/UPnP** receivers on your local network.
-  - Mystify streams 192 kbps MP3 to Sonos and DLNA/UPnP receivers. Compatible local MP3s play unchanged. Samsung D-series TVs need a complete, seekable file, so playback can take longer to start.
-
----
-
-### Synced Lyrics, Discovery & Listening Stats
-
-Lyrics are fetched concurrently from Spotify, LyricsPlus, BiniLyrics, and an LRCLIB search fallback so more of your library has timing data. Word-by-word highlighting tracks lead lines alongside overlapping vocals and supporting backing vocals, with offline romanization for Japanese, Korean, Chinese, and Indian scripts (Hindi/Devanagari, Punjabi, Bengali, Gujarati, Odia, Tamil, Telugu, Kannada, Malayalam) and a per-song timing offset saved via the clock button (applied in the mini player too).
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/lyrics.webp" alt="Word-by-word synced lyrics"><br><sub><b>Synced lyrics</b> — word-by-word highlighting, overlapping vocals, romanization, and per-song timing offset</sub></td>
-    <td width="50%"><img src="docs/images/sections.webp" alt="Customizing Home page sections"><br><sub><b>Customizable Home</b> — reorder or hide shelves, filter Liked Songs by genre/mood chips, and browse What's New</sub></td>
-  </tr>
-</table>
-
-- **What's New feed:** Click the sparkles button in the header to see recent albums, singles, and EPs from artists you follow, filtered by `All`, `Albums`, or `Singles & EPs`.
-- **Discover Weekly customization:** Use Spotify's genre and mood pills above the tracklist to refresh your recommendations. Click the selected pill again, or choose **All**, to return to the weekly mix. Choices appear when Spotify offers them for your playlist.
-- **Quick discover, User Profiles & Friend Activity:** Sample new music quickly with **Quick discover**, follow what friends are listening to in the side panel, and open your own or friends' Spotify profiles (from Settings, the profile menu, Friend Activity, Search, or playlist owners) to browse their **Followers**, **Following**, and **Public Playlists**, and follow or unfollow users.
-- **Discover Weekly dismissals:** Hover a song and click **X** to hide it from that playlist in Mystify. Hidden songs stay hidden for your account on this computer, including during playlist playback. Use **Restore hidden songs** above the list to bring them back. Hiding does not sync dislikes to Spotify.
-- **Private local listening history:** Press `Ctrl+H` to inspect your play history and listening stats (up to 100,000 plays). History stays strictly on your machine in `%LOCALAPPDATA%\mystify\listening\` and can be paused or cleared anytime under **Settings → General**.
-
----
-
-### Everyday Workflow & Shortcuts
-
-Drag single songs or multi-selections onto sidebar playlists, **Liked Songs**, or the Queue; click a liked track's heart to add or remove it across multiple playlists at once; click any cover art to open a zoomable lightbox (up to 300% zoom with drag-to-pan); use **Play once** or **Snooze song** (1/7/30 days) from track menus; and rely on native multi-monitor DPI scaling and touchscreen support.
-
-| Shortcut | Action | Shortcut | Action |
-| --- | --- | --- | --- |
-| `Ctrl+K` | Global search | `L` / `Q` | Toggle Lyrics / Queue panel |
-| `Ctrl+F` | Filter inside playlist or Settings | `Ctrl+Shift+M` | Toggle compact mini player |
-| `Ctrl+J` | Jump to currently playing track | `Ctrl+Shift+L` | Toggle floating lyrics bar |
-| `Ctrl+H` | Listening history & stats | `F11` | Toggle Full-Screen Mode |
-| `Ctrl+Z` | Undo track removal (within 30 s) | `Esc` | Close modal or overlay |
-
----
-
-## What's New in 0.10.7
-
-- **Details tab lyrics preview toggle:** Hide or show the **Lyrics preview** card in the right-side Details tab via **Settings → Audio → Lyrics** (also applied by **Minimal Mode**).
-- **Smoother song switching (#247) & external cover videos (PR #249):** Faster track-switch fade-out (`~20 ms`) with duplicate-click protection and no false playing-state blink during manual crossfade; external extension cover videos now keep playing when Mystify loses focus.
-- **Profile rate-limit fix (#246):** Loads user profiles sequentially instead of bursting 4 parallel calls, skips follower/following fetches when counts are zero, caches visited profiles on disk, and backs off cleanly on HTTP 429.
-- **Lyrics customization (#248), local `.lrc` sync editor (#250) & customizable keybinds (#251):** Added **Inactive line opacity** and **Active line glow** sliders plus `--lyric-*` CSS variables; built-in **Local lyrics & sync** editor with clipboard paste, `.lrc`/`.txt` import, and tap-to-sync timing (`Enter` / `±0.1s`); and rebindable in-app keyboard shortcuts under **Settings → Controls**.
-- **Clean Mystify-only releases:** Stopped packaging legacy `Stopify-*-Portable.exe` artifacts and added a release workflow guard so only Mystify binaries are uploaded.
-
-See [GitHub Releases](https://github.com/Angelydapeely56/Mystify/releases) for earlier versions.
-
----
-
-## Customize & Build
-
-Mystify is built to be extended and restyled without touching Rust, and structured cleanly if you want to contribute to the app itself:
-
-| Guide | What it covers |
+| Area | Android version |
 | --- | --- |
-| [**Extension Developer Guide**](docs/extensions.md) | Build one-file JavaScript extensions running in Mystify's sandboxed **QuickJS** runtime. Add toolbar buttons, context menus, keyboard shortcuts, settings panels, modals, playlist tools, and webhooks using `Mystify.*` APIs (plus Spicetify compatibility). Drop any `.js` file onto the window to install. |
-| [**Theme & Scripting Guide**](docs/themes.md) | Author custom `.css` themes with variables, fonts, custom wallpapers, and panel/player-bar repositioning, plus optional `<script>` blocks that react to album colors or time of day. Save your file and watch Mystify reload live. |
-| [**App Architecture & Contributing**](docs/app.md) | Workspace crate map (`mystify`, `mystify-core`, `mystify-player`, `mystify-audio`, `rust-glass`), state and playback architecture, build/test commands, adding translations across all 12 languages, and crash/debug diagnostics. |
+| Library | User-selected local copies, multiple selection, search, favorites, playlists, recent and most played |
+| Metadata | Basic ID3v2.3/2.4 titles, artist and embedded JPEG/PNG covers in supported tags up to 3 MB. Other files use their names or manual edits |
+| Playback | Native queue, seek, shuffle, repeat, previous/next, speed, volume, mini player, Android media controls configured |
+| Lyrics | Local line-timed LRC import and tap to seek. No online lyric service or word-level synchronization |
+| Spotify | APK login, browse/search, save tracks, queue requests, controls and device transfer through Spotify Web API |
+| Appearance | Dark interface with four accent colors. Desktop shaders, CSS and extensions are absent |
+| Missing | Desktop DSP and EQ, crossfade, independent Spotify playback, Spotify offline downloads, Friend Activity, Jam, native Google Cast, Sonos and DLNA |
 
-Browse the documentation index in [`docs/`](docs/README.md) or explore starter scripts in [`crates/mystify/src/extensions/examples`](crates/mystify/src/extensions/examples).
+## Storage and limits
 
----
+Import copies audio into the app's private documents directory and may need temporary free space for the picker cache. Files with identical names and byte sizes are treated as duplicates. Removing a track deletes the app copy, embedded cover copy and associated LRC. Uninstalling can erase your imports and playlists. Keep your originals. No automatic whole-device scan runs. Codec support varies by device. Playlists, favorites and history persist. The live queue and position reset when the app process exits. Counts track starts observed by the app, not verified full plays.
 
-## Build from Source
+## Verification
 
-All source builds require **[Rust](https://rustup.rs) 1.90 or newer**.
+Run these in a clean checkout with Node 24.
 
-### Windows
-
-Install the **Visual Studio C++ Build Tools** alongside Rust, then build:
-
-```bash
-git clone https://github.com/Angelydapeely56/Mystify.git
-cd Mystify
-cargo build --locked --release -p mystify
+```bat
+npm ci
+npm test
+npm run typecheck
+npx expo-doctor@latest
+npx expo export --platform android
 ```
 
-Cargo outputs the binary to `target/release/Mystify.exe`.
+The last command creates an Android JavaScript bundle, not an APK. To inspect the native project locally, run `npx expo prebuild --platform android --no-install` in a spare copy.
 
-### Linux, macOS & Mobile (Android / iOS)
+Before relying on this build, test on a real phone. Start a queue, turn the screen off for five minutes and try headset controls. Restart and check the library. Test Spotify login, cancellation and disconnect, changing devices, airplane mode and restoring connectivity. Never assume an export proves these work on your device.
 
-> [!NOTE]
-> **Platform support:** Official prebuilt releases are **Windows-only**, and we aren't planning official releases for other operating systems right now. Mystify is still evolving and our focus is getting performance and features rock-solid on Windows first. I'm a high school student and don't have macOS hardware to test on, and maintaining official Linux packages across different NVIDIA/Vulkan driver setups adds extra overhead. That said, you're always welcome to clone the repo, build and tweak Mystify locally on Linux or macOS, and open issues or pull requests.
->
-> **Android & iOS:** A mobile version is not planned anytime soon. Between desktop being the priority, the mobile UI/background-audio work required, and stricter Google Android sideloading / developer verification rules (plus Apple's App Store and signing restrictions), Mystify is staying desktop-only for the foreseeable future.
+## References and credits
 
-<details>
-<summary><b>Linux build steps (Ubuntu/Debian, Fedora, Arch)</b></summary>
+- [Desktop source and license](https://github.com/Pushpak1203/Mystify) and [original upstream](https://github.com/Angelydapeely56/Mystify). The original MIT notice is preserved in LICENSE. The logo is from assets/logo-256.png at the linked revision. This is an independent adaptation.
+- [Expo Audio](https://docs.expo.dev/versions/v58.0.0/sdk/audio/) • [OAuth redirects](https://docs.expo.dev/guides/authentication/) • [EAS APK builds](https://docs.expo.dev/build-reference/apk/)
+- [Spotify redirects](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri) • [Playback requirements](https://developer.spotify.com/documentation/web-api/reference/start-a-users-playback) • [Developer policy](https://developer.spotify.com/policy)
 
-Requires Rust 1.90+, a C compiler, and audio/SSL/D-Bus/windowing development headers. Vulkan is used when available; when it is not, Mystify falls back to its CPU renderer automatically:
+Spotify is a trademark of Spotify AB. This project is independent of Spotify. Check the applicable policies and branding rights before any wider distribution.
 
-```bash
-# Ubuntu / Debian
-sudo apt install build-essential pkg-config libasound2-dev libpulse-dev libssl-dev libdbus-1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev
-
-# Fedora
-sudo dnf install gcc pkgconf-pkg-config alsa-lib-devel pulseaudio-libs-devel openssl-devel dbus-devel libxkbcommon-devel wayland-devel libX11-devel libxcb-devel
-
-# Arch Linux
-sudo pacman -S base-devel pkgconf alsa-lib libpulse openssl dbus libxkbcommon wayland libx11 libxcb
-```
-
-Clone and run:
-
-```bash
-git clone https://github.com/Angelydapeely56/Mystify.git
-cd Mystify
-cargo run --locked --release -p mystify
-```
-
-Mystify runs on Vulkan when a working GPU driver is available. If Vulkan is missing or no usable adapter is found, it falls back to CPU rendering and still starts.
-
-If Wayland misbehaves on your GPU driver, try launching with `WINIT_UNIX_BACKEND=x11`.
-
-On Fedora, `packaging/fedora/build-rpm.sh` builds an RPM from a checkout (`sudo dnf install rpm-build` first; the `-devel` packages above are needed too). The package lands in `dist/fedora/`.
-
-`packaging/linux/build-binary.sh` builds a portable Linux binary tarball from a checkout. The result lands in `dist/linux/` as `Mystify-<version>-linux-<arch>.tar.gz` with `SHA256SUMS.txt`; unpack it and run `./Mystify`, or follow `INSTALL.txt` to add the launcher entry and icon.
-
-</details>
-
-<details>
-<summary><b>macOS build steps & running tests</b></summary>
-
-Install Xcode Command Line Tools (`xcode-select --install`) and Rust 1.90+, then:
-
-```bash
-git clone https://github.com/Angelydapeely56/Mystify.git
-cd Mystify
-cargo run --locked --release -p mystify
-```
-
-**Run the full test suite (all platforms):**
-
-```bash
-cargo test --locked --workspace
-cargo test --locked --manifest-path vendor/rust-glass/Cargo.toml
-```
-
-</details>
-
----
-
-## Feedback, Disclaimer & License
-
-- **Bug reports & feature requests:** Search [GitHub Issues](https://github.com/Angelydapeely56/Mystify/issues) first before opening a new one. For bugs or crashes, open **Settings → System → About → Copy debug info** (collects system info, recent sanitized errors, and any crash summary without account, song, or file names). If Mystify crashed, click **Open logs folder** there and attach `last-crash.log` after reviewing it.
-- **Independent project:** Mystify is an unofficial client and is not affiliated with, endorsed by, or sponsored by Spotify AB. Spotify and its logo are trademarks of their respective owners. Spotify's terms apply when using its service. All artists, songs, and album covers shown in screenshots are fictional placeholders.
-- **License:** [MIT License](LICENSE). Bundled third-party resources with separate terms:
-  - [PlayPlay resources](crates/mystify-core/src/playplay/data/NOTICE.md) (CC BY-NC-SA 4.0, non-commercial)
-  - [Lyrics reading dictionaries](crates/mystify-core/src/readings/data/NOTICE.md)
-  - [Google Cast sign-in](crates/mystify-core/src/cast/NOTICE.md) (MIT, adapted from Spotifast)
