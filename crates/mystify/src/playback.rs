@@ -566,9 +566,12 @@ impl Desk {
         self.v.expanded ^= true;
         if !self.v.expanded {
             self.v.fullscreen = false
-        } else if self.v.lyrics_open || self.v.pane == Pane::Lyrics {
-            // The lyrics that were open move into the big player.
-            self.show_mode(1)
+        } else {
+            self.v.forward_expanded = false;
+            if self.v.lyrics_open || self.v.pane == Pane::Lyrics {
+                // The lyrics that were open move into the big player.
+                self.show_mode(1)
+            }
         }
     }
     /// How far the change to the current track has come, from 0 to 1.
@@ -808,8 +811,11 @@ impl Desk {
         }
         self.v.right_targets.push((a, Menu::track(t.clone(), None)));
         let (r, h) = hit(ui, "title", top, name(&t));
+        if library::can_drag_track(&t) {
+            self.maybe_start_song_drag(ui.ctx, r.id, || vec![t.clone()]);
+        }
         text(ui, top, name(&t), size, Weight::Semibold, text_color().lerp(accent_color(), h));
-        if r.clicked() && !self.open_song_release(&t) {
+        if r.clicked() && ui.ctx.dragged::<library::DraggedSongs>().is_none() && !self.open_song_release(&t) {
             self.expand_player()
         }
         let low = if t.explicit {
@@ -1359,7 +1365,7 @@ impl Desk {
         let anchor = self.v.more.translate(vec2(0., -42.));
         let interactive = ctx.popup_open(id);
         let visible: Vec<BarTool> = self.visible_bar_tools(width, width < COMPACT_BAR).to_vec();
-        rust_glass::widgets::popup::popup(ctx, id, anchor, 254., |ui| {
+        rust_glass::widgets::popup::popup(ctx, id, anchor, 284., |ui| {
             ui.enabled &= interactive;
             if !expanded {
                 let hint = row(ui, 24.);

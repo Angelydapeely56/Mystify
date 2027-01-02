@@ -1686,5 +1686,7 @@
   "{what} in your library for “{q}”": "搜尋「{q}」時，你的音樂庫目前{what}",
   "{what} in your library yet": "你的音樂庫目前{what}",
   "“{name}” has stopped. Settings shows why.": "「{name}」已停止運作。可前往「設定」查看原因。",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← 跳過　↑ 完整播放　→ 按讚　Esc 停止"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← 跳過　↑ 完整播放　→ 按讚　Esc 停止",
+  "Hide scrollbars": "隱藏捲軸",
+  "Requires Canvas to be enabled in your Spotify account settings (Content and display → Canvas).": "需在 Spotify 帳號設定中啟用 Canvas（內容與顯示 → Canvas）。"
 }

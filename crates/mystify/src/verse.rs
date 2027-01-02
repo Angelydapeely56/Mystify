@@ -268,7 +268,7 @@ pub(crate) fn supports_online_lyrics(song: &Track) -> bool {
 
 impl Desk {
     /// A panel above its button that moves the lines of one song. The setting stays as it is for the others.
-    fn song_offset_popup(&mut self, ui: &mut Ui, song: &Track, offset_btn: Rect) {
+    fn song_offset_popup(&mut self, ui: &mut Ui, song: &Track, offset_btn: Rect, big: bool) {
         let song_offset = self.extra.track_offset(&song.uri);
         let global_offset = self.extra.offset;
         let screen = ui.ctx.screen.shrink(12.);
@@ -282,7 +282,7 @@ impl Desk {
         let mut close_popup = false;
         let mut new_offset: Option<i32> = None;
         let mut editing_now = false;
-        Panel::new(("lyric-offset-popup", &song.uri), popup_rect)
+        Panel::new(("lyric-offset-popup", big, &song.uri), popup_rect)
             .order(Order::Popup)
             .padding(14.)
             .corner(18.)
@@ -364,12 +364,13 @@ impl Desk {
         }
         if close_popup {
             self.v.collection_tools.lyrics.offset_open = false;
+            self.v.collection_tools.lyrics.offset_owner = None;
             ui.ctx.set_focus(None);
             ui.ctx.request_repaint();
         }
     }
     /// Find in the current lyrics only. Never fetch a second copy or submit the query.
-    fn find_lyrics(&mut self, ui: &mut Ui, b: Rect, song: &Track, l: &lyrics::Lyrics, synced: bool) -> bool {
+    fn find_lyrics(&mut self, ui: &mut Ui, b: Rect, song: &Track, l: &lyrics::Lyrics, synced: bool, big: bool) -> bool {
         let search = &mut self.v.collection_tools.lyrics;
         if search.song != song.uri {
             *search = collection_tools::LyricSearch { song: song.uri.clone(), ..Default::default() };
@@ -384,6 +385,7 @@ impl Desk {
                 search.open = true;
                 search.focus = true;
                 search.offset_open = false;
+                search.offset_owner = None;
                 ui.ctx.request_repaint();
             }
             if has_copyable_lyrics(l)
@@ -394,13 +396,15 @@ impl Desk {
             }
             let song_offset = self.extra.track_offset(&song.uri);
             let offset_btn = sub(foot, 68., 0., 34., 36.);
-            if synced && icon(ui, "lyric-offset", offset_btn, Icon::Clock, tr("Song lyric offset"), search.offset_open || song_offset != 0) {
-                search.offset_open ^= true;
+            let offset_here = search.offset_open && search.offset_owner == Some(big);
+            if synced && icon(ui, "lyric-offset", offset_btn, Icon::Clock, tr("Song lyric offset"), offset_here || song_offset != 0) {
+                search.offset_open = !offset_here;
+                search.offset_owner = search.offset_open.then_some(big);
                 search.offset_focus = search.offset_open;
                 search.offset_input = format_offset_input(song_offset);
                 ui.ctx.request_repaint();
             }
-            let offset_open = search.offset_open;
+            let show_offset = search.offset_open && search.offset_owner == Some(big);
             if local_files::is_local_uri(&song.uri) {
                 let edit_x = if synced { 102. } else { 68. };
                 if icon(ui, "edit-local-lyrics", sub(foot, edit_x, 0., 34., 36.), Icon::Pencil, tr("Edit / Sync lyrics"), false) {
@@ -408,8 +412,8 @@ impl Desk {
                     ui.ctx.request_repaint();
                 }
             }
-            if synced && offset_open {
-                self.song_offset_popup(ui, song, offset_btn);
+            if synced && show_offset {
+                self.song_offset_popup(ui, song, offset_btn, big);
             }
             return false;
         }
@@ -632,7 +636,7 @@ impl Desk {
         });
         let (furigana, latin) = readings::wanted(l.lines.iter().map(|l| l.words.as_str()));
         let b = rect(a.center().x - width * 0.5, a.top(), width, (a.height() - if self.extra.hide_lyric_buttons { 0. } else { 40. }).max(1.));
-        if !l.lines.is_empty() && self.find_lyrics(ui, b, song, l, synced) { return; }
+        if !l.lines.is_empty() && self.find_lyrics(ui, b, song, l, synced, big) { return; }
         let theme_css = css::active();
         let custom_active_color = theme_css.lyric_active_color;
         let custom_inactive_color = theme_css.lyric_inactive_color;
@@ -687,7 +691,28 @@ impl Desk {
             // The first line stands at the top until the song has got far enough to scroll.
             // Dots take no room before and after their time.
             let height = |n: usize| if laid.0[n].line.is_some() || active == Some(n) { laid.1[n] * fit } else { 0. };
-            let (lead, tail) = if synced { (size * fit * 0.25, (b.height() - *laid.1.last().unwrap() * fit).max(0.) * 0.5) } else { (0., 0.) };
+            let (lead, tail) = if synced {
+                let first_h = laid
+                    .0
+                    .iter()
+                    .zip(laid.1.iter())
+                    .find(|(r, _)| r.line.is_some())
+                    .map_or(laid.1[0], |(_, &h)| h)
+                    * fit;
+                let lead = if big {
+                    (b.height() - first_h).max(0.) * 0.5
+                } else {
+                    size * fit * 0.25
+                };
+                let tail = (b.height() - *laid.1.last().unwrap() * fit).max(0.) * 0.5;
+                (lead, tail)
+            } else if big {
+                let total_h = laid.1.iter().sum::<f32>() * fit;
+                let lead = ((b.height() - total_h) * 0.5).max(0.);
+                (lead, 0.)
+            } else {
+                (0., 0.)
+            };
             let manual = ui.make_id("manual");
             if ui.ctx.input.scroll.y != 0. && ui.ctx.input.pointer.is_some_and(|p| b.contains(p)) {
                 ui.ctx.set(manual, ui.ctx.time + 3.)

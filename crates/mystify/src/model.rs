@@ -1407,6 +1407,9 @@ pub struct Extras {
     /// Auto-hide the left library sidebar and reveal it as an overlay when hovering the left edge.
     #[serde(default)]
     pub auto_hide_sidebar: bool,
+    /// Hide scrollbars across scrollable lists and panels (wheel/trackpad scrolling still works).
+    #[serde(default)]
+    pub hide_scrollbars: bool,
     pub library_view: LibraryView,
     pub library_sort: LibrarySort,
     /// Width the listener gave the library. 0 is the usual one.
@@ -1921,6 +1924,8 @@ pub struct View {
     pub recent_start: Option<(String, f64)>,
     pub past: Vec<Route>,
     pub forward: Vec<Route>,
+    /// True after backing out of fullscreen Now Playing so Forward (Mouse Button 5) reopens it.
+    pub forward_expanded: bool,
     pub entered: f64,
     pub query: String,
     pub search_at: Option<f64>,

@@ -391,7 +391,7 @@ impl Mix {
         Self { channels, song, next: None, handovers: 0, cuts: 0, edits: 0, reset_filters: false, level: None }
     }
     fn is_mixing(&self) -> bool {
-        self.next.as_ref().is_some_and(|next| next.at > 0)
+        self.next.as_ref().is_some_and(|next| next.at > 0 || next.immediate)
     }
     /// The song a listener would name: the incoming one as soon as it starts playing over the
     /// outgoing one, while the tail of the outgoing one still sounds underneath.
@@ -558,6 +558,45 @@ impl Drop for StreamInner {
     }
 }
 
+/// Half-width (in source frames) of the Blackman-windowed sinc resampler kernel (16 taps total).
+const SINC_HALF: usize = 8;
+
+/// Computes normalized 16-tap Blackman-windowed sinc weights for fractional offset `frac` in `[0, 1)`
+/// and anti-aliasing cutoff `cutoff` in `(0, 1]`.
+fn sinc_kernel(frac: f32, cutoff: f32) -> [f32; SINC_HALF * 2] {
+    use std::f32::consts::PI;
+    let mut weights = [0.0f32; SINC_HALF * 2];
+    let mut sum = 0.0f32;
+    let span = (SINC_HALF * 2) as f32;
+    for (tap, w) in weights.iter_mut().enumerate() {
+        let k = tap as isize - (SINC_HALF as isize - 1);
+        let x = k as f32 - frac;
+        let sinc = if x.abs() < 1e-6 {
+            cutoff
+        } else {
+            let arg = PI * cutoff * x;
+            arg.sin() / (PI * x)
+        };
+        // Blackman window centered over `[-SINC_HALF + 1, SINC_HALF]`.
+        let u = (x + SINC_HALF as f32) / span;
+        let win = if (0.0..=1.0).contains(&u) {
+            0.42 - 0.5 * (2.0 * PI * u).cos() + 0.08 * (4.0 * PI * u).cos()
+        } else {
+            0.0
+        };
+        let val = sinc * win;
+        *w = val;
+        sum += val;
+    }
+    if sum.abs() > 1e-6 {
+        let inv = 1.0 / sum;
+        for w in &mut weights {
+            *w *= inv;
+        }
+    }
+    weights
+}
+
 fn run_stream_producer(
     mut reader: StreamDecoder,
     song: Arc<Song>,
@@ -581,6 +620,8 @@ fn run_stream_producer(
     let mut made = 0;
     let mut phase = 0;
     let mut buf = Vec::new();
+    // Lookbehind source frames for the windowed-sinc resampler (`SINC_HALF` frames).
+    let mut history = vec![0.0f32; SINC_HALF * src_ch];
     let mut chunk = Vec::with_capacity(max_chunk);
     let mut packet = Ok(true);
     let mut staged = None;
@@ -605,6 +646,7 @@ fn run_stream_producer(
             tempo = wanted;
             made = 0;
             buf.clear();
+            history.fill(0.0);
             phase = 0;
             if retiming {
                 staged.get_or_insert_with(|| SampleRing::with_capacity(limit)).clear();
@@ -614,9 +656,10 @@ fn run_stream_producer(
             let from = rebuild.map_or(tempo.from, |(leave, _)| leave);
             packet = reader.seek(from.saturating_mul(src_rate) / dst_rate);
         }
-        // Carry the last source frame and fractional phase across packet boundaries.
-        // Decode and resample outside the callback's queue lock.
-        if matches!(packet, Ok(true)) && phase / one + 1 >= (buf.len() / src_ch) as u64 {
+        // Pull enough decoded source frames for the windowed-sinc lookahead (`SINC_HALF` frames).
+        while matches!(packet, Ok(true))
+            && (phase / one) + (SINC_HALF as u64) + 1 >= (buf.len() / src_ch) as u64
+        {
             buf.extend_from_slice(reader.samples());
             packet = reader.advance();
         }
@@ -625,22 +668,56 @@ fn run_stream_producer(
         let frames = buf.len() / src_ch;
         while chunk.len() < space {
             let i = (phase / one) as usize;
-            if i >= frames || (ready && i + 1 == frames) {
+            if i >= frames || (ready && i + SINC_HALF >= frames) {
                 break;
             }
-            let frac = (phase % one) as f32 / one as f32;
-            for c in 0..dst_ch {
-                let sc = c % src_ch;
-                let a = buf[i * src_ch + sc];
-                let b = buf[(i + 1).min(frames - 1) * src_ch + sc];
-                chunk.push(a + (b - a) * frac);
+            let speed = tempo.speed(made);
+            let frac_u = phase % one;
+            // Bit-exact passthrough when sample rates and speed match 1:1.
+            if src_rate == dst_rate && frac_u == 0 && (speed - 1.0).abs() < 1e-6 {
+                let base = i * src_ch;
+                for c in 0..dst_ch {
+                    chunk.push(buf[base + (c % src_ch)]);
+                }
+            } else {
+                let frac = frac_u as f32 / one as f32;
+                let ratio = (src_rate as f64 / dst_rate as f64) * speed;
+                let cutoff = if ratio > 1.0 { (1.0 / ratio as f32).clamp(0.05, 1.0) } else { 1.0 };
+                let weights = sinc_kernel(frac, cutoff);
+                for c in 0..dst_ch {
+                    let sc = c % src_ch;
+                    let mut acc = 0.0f32;
+                    for (tap, &w) in weights.iter().enumerate() {
+                        let rel = i as isize + (tap as isize - (SINC_HALF as isize - 1));
+                        let sample = if rel < 0 {
+                            let h_idx = (SINC_HALF as isize + rel).max(0) as usize;
+                            history[h_idx * src_ch + sc]
+                        } else {
+                            let b_idx = (rel as usize).min(frames - 1);
+                            buf[b_idx * src_ch + sc]
+                        };
+                        acc += sample * w;
+                    }
+                    chunk.push(acc);
+                }
             }
-            phase += ((src_rate << 16) as f64 * tempo.speed(made)) as u64;
+            phase += ((src_rate << 16) as f64 * speed) as u64;
             made += 1;
         }
-        let used = (phase / one).min(frames as u64);
-        phase -= used * one;
-        buf.drain(..used as usize * src_ch);
+        let used = (phase / one).min(frames as u64) as usize;
+        phase -= used as u64 * one;
+        if used > 0 {
+            // Preserve the last `SINC_HALF` consumed source frames in `history`.
+            if used >= SINC_HALF {
+                let start = (used - SINC_HALF) * src_ch;
+                history.copy_from_slice(&buf[start..used * src_ch]);
+            } else {
+                let keep = (SINC_HALF - used) * src_ch;
+                history.copy_within(used * src_ch.., 0);
+                history[keep..].copy_from_slice(&buf[..used * src_ch]);
+            }
+            buf.drain(..used * src_ch);
+        }
         if rebuilding {
             if let Some(phrase) = &mut phrase {
                 phrase.write(made as usize * dst_ch - chunk.len(), &chunk);
@@ -653,6 +730,7 @@ fn run_stream_producer(
             rebuilding = false;
             made = 0;
             buf.clear();
+            history.fill(0.0);
             phase = 0;
             packet = reader.seek(tempo.from.saturating_mul(src_rate) / dst_rate);
             continue;
@@ -741,18 +819,52 @@ enum Stream {
     #[cfg(target_os = "linux")]
     Server(pulse::Stream),
     Device {
+        #[cfg(target_os = "windows")]
+        stream: Arc<Mutex<cpal::Stream>>,
+        #[cfg(target_os = "windows")]
+        pause_seq: Arc<AtomicU64>,
+        #[cfg(target_os = "windows")]
+        hw_paused: Arc<AtomicBool>,
+        #[cfg(not(target_os = "windows"))]
         _stream: cpal::Stream,
         _device: cpal::Device,
     },
 }
 
 impl Stream {
-    /// A sound server stream is corked while the music is paused, so the device can sleep.
-    #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+    /// Corks or pauses the underlying OS audio stream while paused so the PC can enter idle sleep.
+    #[cfg_attr(not(any(target_os = "linux", target_os = "windows")), allow(unused_variables))]
     fn set_paused(&self, paused: bool) {
         #[cfg(target_os = "linux")]
         if let Self::Server(stream) = self {
             stream.set_paused(paused);
+        }
+        #[cfg(target_os = "windows")]
+        if let Self::Device { stream, pause_seq, hw_paused, .. } = self {
+            let ticket = pause_seq.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
+            if !paused {
+                if hw_paused.swap(false, Ordering::AcqRel) {
+                    if let Ok(s) = stream.lock() {
+                        let _ = s.play();
+                    }
+                }
+            } else {
+                // Wait for the ~600 ms fade-out to reach silence before pausing WASAPI so
+                // pausing stays click-free and releases Windows' active-audio sleep block.
+                let stream = Arc::clone(stream);
+                let seq = Arc::clone(pause_seq);
+                let hw_paused = Arc::clone(hw_paused);
+                thread::spawn(move || {
+                    thread::sleep(Duration::from_millis(650));
+                    if seq.load(Ordering::Acquire) == ticket {
+                        if let Ok(s) = stream.lock() {
+                            if seq.load(Ordering::Acquire) == ticket && s.pause().is_ok() {
+                                hw_paused.store(true, Ordering::Release);
+                            }
+                        }
+                    }
+                });
+            }
         }
     }
 }
@@ -879,6 +991,13 @@ impl Output {
                 };
                 stream.play().map_err(|e| format!("play stream: {e}"))?;
                 Ok(Stream::Device {
+                    #[cfg(target_os = "windows")]
+                    stream: Arc::new(Mutex::new(stream)),
+                    #[cfg(target_os = "windows")]
+                    pause_seq: Arc::new(AtomicU64::new(0)),
+                    #[cfg(target_os = "windows")]
+                    hw_paused: Arc::new(AtomicBool::new(false)),
+                    #[cfg(not(target_os = "windows"))]
                     _stream: stream,
                     _device: device,
                 })
@@ -2127,7 +2246,9 @@ mod blends {
                     q.tempo.position(q.played) * rate as f64 / RATE as f64 % 30_000.
                 };
                 let heard = play(&mut mix, &mut blender, 441)[0] as f64 * 32_767.;
-                if expected < 29_998. && expected > 1. {
+                // Stay clear of the synthetic 30,000->0 sawtooth wrap by the sinc kernel half-width.
+                let guard = SINC_HALF as f64 + 1.;
+                if expected < 30_000. - guard && expected > guard {
                     assert!((heard - expected).abs() < 1., "at {heard}, not at {expected}");
                 }
             }
@@ -2259,6 +2380,44 @@ mod ring_tests {
         assert_eq!(ring.len(), 5);
         assert_eq!(ring.take(&mut rest), 5);
         assert_eq!(&rest[..5], &[8., 9., 10., 11., 12.]);
+    }
+
+    #[test]
+    fn sinc_resampler_preserves_dc_and_high_frequency_amplitude() {
+        // DC gain must be unity across fractional phases.
+        for step in 0..16 {
+            let frac = step as f32 / 16.0;
+            let k = sinc_kernel(frac, 1.0);
+            let sum: f32 = k.iter().sum();
+            assert!((sum - 1.0).abs() < 1e-5, "DC gain drifted at frac={frac}: {sum}");
+        }
+
+        // 15 kHz sine wave resampled from 44.1 kHz to 48 kHz must stay within 0.5 dB
+        // (linear interpolation loses > 3 dB at 15 kHz).
+        let src_rate = 44_100.0f64;
+        let dst_rate = 48_000.0f64;
+        let freq = 15_000.0f64;
+        let src_len = 2048usize;
+        let src: Vec<f32> = (0..src_len)
+            .map(|n| (2.0 * std::f64::consts::PI * freq * n as f64 / src_rate).sin() as f32)
+            .collect();
+
+        let mut peak = 0.0f32;
+        let ratio = src_rate / dst_rate;
+        for out_i in 100..1500 {
+            let pos = out_i as f64 * ratio;
+            let base = pos.floor() as isize;
+            let frac = (pos - base as f64) as f32;
+            let k = sinc_kernel(frac, 1.0);
+            let mut acc = 0.0f32;
+            for (tap, &w) in k.iter().enumerate() {
+                let idx = (base + tap as isize - (SINC_HALF as isize - 1)) as usize;
+                acc += src[idx] * w;
+            }
+            peak = peak.max(acc.abs());
+        }
+        let db = 20.0 * peak.log10();
+        assert!(db > -0.5, "15 kHz attenuation too high: {db:.2} dB (peak={peak:.4})");
     }
 }
 

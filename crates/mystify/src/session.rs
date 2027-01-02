@@ -937,9 +937,11 @@ impl Desk {
             crate::crash::record("route", r.kind_label());
             self.v.past.push(self.route.clone());
             self.v.forward.clear();
+            self.v.forward_expanded = false;
             self.switch(r)
         } else {
             self.v.expanded = false;
+            self.v.forward_expanded = false;
             self.uncover()
         }
     }
@@ -1008,6 +1010,7 @@ fn evict_page_map(
         self.v.playlist_find_matches = None;
         self.v.editing = false;
         self.v.expanded = false;
+        self.v.forward_expanded = false;
         self.uncover();
         // The field may be gone from the next page, and only it could clear this.
         self.v.searching = false;
@@ -1161,6 +1164,7 @@ fn evict_page_map(
         // Now Playing sits above the current route and owns the first Back.
         if self.v.expanded {
             self.close_stage();
+            self.v.forward_expanded = true;
             return;
         }
         let Some(r) = self.v.past.pop() else {
@@ -1192,6 +1196,12 @@ fn evict_page_map(
         self.switch(r);
     }
     pub fn history_forward(&mut self) {
+        if std::mem::take(&mut self.v.forward_expanded) {
+            if self.audio.now_playing.is_some() && !self.v.expanded {
+                self.expand_player();
+                return;
+            }
+        }
         let Some(r) = self.v.forward.pop() else {
             return;
         };

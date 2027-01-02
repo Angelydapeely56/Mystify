@@ -1686,5 +1686,7 @@
   "{what} in your library for “{q}”": "{what} в вашей библиотеке по запросу «{q}»",
   "{what} in your library yet": "{what} в вашей библиотеке",
   "“{name}” has stopped. Settings shows why.": "«{name}» остановлено. Причина указана в настройках.",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Пропустить   ↑ Целиком   → Нравится   Esc Стоп"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Пропустить   ↑ Целиком   → Нравится   Esc Стоп",
+  "Hide scrollbars": "Скрыть полосы прокрутки",
+  "Requires Canvas to be enabled in your Spotify account settings (Content and display → Canvas).": "Требуется включить Canvas в настройках аккаунта Spotify (Контент и отображение → Canvas)."
 }

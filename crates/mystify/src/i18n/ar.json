@@ -1686,5 +1686,7 @@
   "{what} in your library for “{q}”": "{what} في مكتبتك عن «{q}»",
   "{what} in your library yet": "{what} في مكتبتك بعد",
   "“{name}” has stopped. Settings shows why.": "توقّفت «{name}». توضّح الإعدادات السبب.",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← تخطي   ↑ تشغيل كامل   → إعجاب   Esc إيقاف"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← تخطي   ↑ تشغيل كامل   → إعجاب   Esc إيقاف",
+  "Hide scrollbars": "إخفاء أشرطة التمرير",
+  "Requires Canvas to be enabled in your Spotify account settings (Content and display → Canvas).": "يتطلب تفعيل Canvas في إعدادات حساب Spotify (المحتوى والعرض → Canvas)."
 }

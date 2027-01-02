@@ -860,6 +860,38 @@ impl SpClient {
         }
     }
 
+    /// Posts a protobuf request to spclient's `canvaz-cache/v0/canvases` endpoint with desktop
+    /// `Client-Token`, `App-Platform`, and `Spotify-App-Version` headers (retrying once on 401/403).
+    pub(crate) async fn post_canvaz(&self, body: Vec<u8>) -> Result<Vec<u8>, SpotifyError> {
+        let url = format!("{SPCLIENT_BASE}/canvaz-cache/v0/canvases");
+        let client_token = self.client_token_cached().await.ok();
+        match self.send_canvaz(&url, body.clone(), client_token.as_deref()).await {
+            Err(SpotifyError::Status { status: 401 | 403, .. }) if client_token.is_some() => {
+                self.invalidate_client_token();
+                let fresh = self.client_token_cached().await.ok();
+                self.send_canvaz(&url, body, fresh.as_deref()).await
+            }
+            res => res,
+        }
+    }
+
+    async fn send_canvaz(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+        client_token: Option<&str>,
+    ) -> Result<Vec<u8>, SpotifyError> {
+        let mut headers = Vec::with_capacity(5);
+        headers.push(("Content-Type", "application/x-protobuf"));
+        headers.push(("Accept", "application/x-protobuf"));
+        headers.push(("App-Platform", "Win32"));
+        headers.push(("Spotify-App-Version", DESKTOP_VERSION));
+        if let Some(token) = client_token {
+            headers.push(("Client-Token", token));
+        }
+        self.api.post_bytes_with_headers(url, body, &headers).await
+    }
+
     async fn send_metadata_v4(
         &self,
         url: &str,
