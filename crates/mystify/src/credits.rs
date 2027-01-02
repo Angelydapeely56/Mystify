@@ -48,9 +48,27 @@ impl Desk {
             ctx.request_repaint();
         }
         let screen = ctx.screen;
-        let w = (screen.width() - 80.).clamp(480., 680.);
-        let h = (screen.height() - 110.).clamp(420., 640.);
-        let area = Rect::from_center_size(screen.center(), vec2(w, h));
+        #[cfg(target_os = "android")]
+        let (area, pad, corner) = {
+            let (st, sb, sl, sr) = crate::android::safe_insets(ctx.pixels_per_point);
+            let top = st.max(12.);
+            let bot = sb.max(12.);
+            let safe = rect(
+                screen.left() + sl,
+                screen.top() + top,
+                (screen.width() - sl - sr).max(200.),
+                (screen.height() - top - bot).max(240.),
+            );
+            let w = (safe.width() - 28.).clamp(260., 460.);
+            let h = (safe.height() - 48.).clamp(280., 620.);
+            (Rect::from_center_size(safe.center(), vec2(w, h)), 18., 26.)
+        };
+        #[cfg(not(target_os = "android"))]
+        let (area, pad, corner) = {
+            let w = (screen.width() - 80.).clamp(480., 680.);
+            let h = (screen.height() - 110.).clamp(420., 640.);
+            (Rect::from_center_size(screen.center(), vec2(w, h)), 24., 30.)
+        };
         let block = ctx.layer(Id::new("credits-scrim"), Order::Modal);
         ctx.interact(
             Id::new("credits-block"),
@@ -64,7 +82,7 @@ impl Desk {
             if !reduce && t > 0.01 {
                 p.blur(screen, 0., 16. * t);
             }
-            p.fill(screen, 0., Color::black(0.44 * t));
+            p.fill(screen, 0., Color::black(if cfg!(target_os = "android") { 0.56 * t } else { 0.44 * t }));
         }
         let outside = !closing && ctx.pressed_outside(area);
         let escape = ctx.input.take_key(Key::Escape);
@@ -76,8 +94,8 @@ impl Desk {
         Panel::new(("credits-modal", m.opened.to_bits()), panel_rect)
             .presence(t)
             .order(Order::Popup)
-            .padding(24.)
-            .corner(30.)
+            .padding(pad)
+            .corner(corner)
             .show(ctx, |ui| {
                 ui.opacity = t;
                 let full = ui.available();
@@ -164,7 +182,11 @@ impl Desk {
                     );
                     return;
                 }
-                let list_h = (ui.available_height() - 28.).max(120.);
+                let list_h = if cfg!(target_os = "android") {
+                    ui.available_height().max(120.)
+                } else {
+                    (ui.available_height() - 28.).max(120.)
+                };
                 ScrollArea::new()
                     .id("credits-list")
                     .height(list_h)
@@ -176,7 +198,12 @@ impl Desk {
                             let gh = row(ui, 24.);
                             text(ui, gh, &group.name, 12.5, Weight::Bold, accent_color());
                             for (pi, person) in group.people.iter().enumerate() {
-                                let b = row(ui, 38.);
+                                let has_role = !person.role.is_empty();
+                                #[cfg(target_os = "android")]
+                                let rh = if has_role { 50. } else { 42. };
+                                #[cfg(not(target_os = "android"))]
+                                let rh = 38.;
+                                let b = row(ui, rh);
                                 let key = ("credit-row", gi, pi);
                                 let clickable = person
                                     .uri
@@ -189,27 +216,66 @@ impl Desk {
                                 } else {
                                     WHITE
                                 };
-                                text(
-                                    ui,
-                                    sub(b, 12., 0., b.width() * 0.55, 38.),
-                                    &person.name,
-                                    14.5,
-                                    Weight::Semibold,
-                                    name_color,
-                                );
-                                if !person.role.is_empty() {
-                                    let rr =
-                                        sub(b, b.width() * 0.56, 0., b.width() * 0.44 - 12., 38.);
-                                    let l = ui.layout_text(
-                                        &person.role,
-                                        &TextStyle::new(13.5).weight(Weight::Regular),
+                                #[cfg(target_os = "android")]
+                                {
+                                    let inner_w = (b.width() - 20.).max(40.);
+                                    if has_role {
+                                        text(
+                                            ui,
+                                            sub(b, 10., 6., inner_w, 20.),
+                                            &person.name,
+                                            14.5,
+                                            Weight::Semibold,
+                                            name_color,
+                                        );
+                                        text(
+                                            ui,
+                                            sub(b, 10., 26., inner_w, 18.),
+                                            &person.role,
+                                            12.5,
+                                            Weight::Regular,
+                                            MUTED,
+                                        );
+                                    } else {
+                                        text(
+                                            ui,
+                                            sub(b, 10., 0., inner_w, rh),
+                                            &person.name,
+                                            14.5,
+                                            Weight::Semibold,
+                                            name_color,
+                                        );
+                                    }
+                                }
+                                #[cfg(not(target_os = "android"))]
+                                {
+                                    text(
+                                        ui,
+                                        sub(b, 12., 0., b.width() * 0.55, 38.),
+                                        &person.name,
+                                        14.5,
+                                        Weight::Semibold,
+                                        name_color,
                                     );
-                                    let x = (rr.right() - l.size.x).max(rr.left());
-                                    ui.painter().text(
-                                        vec2(x, rr.center().y - l.size.y * 0.5),
-                                        &l,
-                                        MUTED,
-                                    );
+                                    if has_role {
+                                        let rr = sub(
+                                            b,
+                                            b.width() * 0.56,
+                                            0.,
+                                            b.width() * 0.44 - 12.,
+                                            38.,
+                                        );
+                                        let l = ui.layout_text(
+                                            &person.role,
+                                            &TextStyle::new(13.5).weight(Weight::Regular),
+                                        );
+                                        let x = (rr.right() - l.size.x).max(rr.left());
+                                        ui.painter().text(
+                                            vec2(x, rr.center().y - l.size.y * 0.5),
+                                            &l,
+                                            MUTED,
+                                        );
+                                    }
                                 }
                                 if clickable && r.clicked() {
                                     open_uri = person.uri.clone();
@@ -218,18 +284,28 @@ impl Desk {
                         }
                         if !data.sources.is_empty() {
                             ui.space(10.);
-                            let s = row(ui, 24.);
-                            text(
-                                ui,
-                                s,
-                                &tf(
-                                    "Source: {sources}",
-                                    &[("sources", &data.sources.join(" · "))],
-                                ),
-                                12.5,
-                                Weight::Regular,
-                                FAINT,
+                            let src = tf(
+                                "Source: {sources}",
+                                &[("sources", &data.sources.join(" · "))],
                             );
+                            #[cfg(target_os = "android")]
+                            {
+                                let l = clamp(
+                                    ui,
+                                    &src,
+                                    12.5,
+                                    Weight::Regular,
+                                    (ui.available_width() - 4.).max(40.),
+                                    3,
+                                );
+                                let s = row(ui, l.size.y.max(20.));
+                                ui.painter().text(s.min, &l, FAINT);
+                            }
+                            #[cfg(not(target_os = "android"))]
+                            {
+                                let s = row(ui, 24.);
+                                text(ui, s, &src, 12.5, Weight::Regular, FAINT);
+                            }
                         }
                     });
             });

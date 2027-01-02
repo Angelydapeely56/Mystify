@@ -67,6 +67,8 @@ pub use app::{run_android, set_android_ime_handler, set_android_url_opener};
 pub use clipboard::set_android_handlers as set_android_clipboard_handlers;
 #[cfg(target_os = "android")]
 pub use text::set_android_emoji_renderer;
+#[cfg(target_os = "android")]
+pub use widgets::toast::set_android_toast_bottom_inset;
 pub use color::Color;
 pub use context::{Context, Id, Order, Response, Sense, Waker};
 pub use geometry::{Rect, Vec2, rect, vec2};

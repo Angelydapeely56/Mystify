@@ -17,6 +17,7 @@ import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.DocumentsContract;
@@ -33,6 +34,7 @@ import android.window.OnBackInvokedCallback;
 import android.window.OnBackInvokedDispatcher;
 
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -46,10 +48,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
 public class MystifyActivity extends NativeActivity {
+    static {
+        try {
+            System.loadLibrary("mystify");
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static final String TAG = "Mystify";
     private static final int REQ_PICK_AUDIO = 201;
     private static final int REQ_PICK_FOLDER = 202;
     private static final int REQ_PICK_IMAGE = 203;
+    private static final int REQ_PICK_DOWNLOAD_FOLDER = 204;
     private static final int MAX_FOLDER_FILES = 500;
     private static final String[] AUDIO_EXTS = {
             ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".oga", ".wav", ".opus"
@@ -71,9 +81,13 @@ public class MystifyActivity extends NativeActivity {
     private volatile String[] audioResult = new String[0];
     private volatile CountDownLatch folderLatch = null;
     private volatile String folderResult = null;
+    private volatile CountDownLatch downloadFolderLatch = null;
+    private volatile String downloadFolderResult = null;
     private volatile CountDownLatch imageLatch = null;
     private volatile String imageResult = null;
 
+    private volatile boolean canGoBack = false;
+    private boolean backRegistered = false;
     private OnBackInvokedCallback backCallback = null;
 
     @Override
@@ -114,13 +128,10 @@ public class MystifyActivity extends NativeActivity {
                 });
             }
         }
-        // Register Android 13+ predictive back gesture callback.
+        // Prepare Android 13+ predictive back callback (registered at PRIORITY_OVERLAY whenever canGoBack is true).
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backCallback = this::handleBackGesture;
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT,
-                    backCallback
-            );
+            updateBackCallbackRegistration(canGoBack);
         }
         // Reasonable fallback before the first WindowInsets dispatch arrives.
         fallbackInsets();
@@ -133,17 +144,50 @@ public class MystifyActivity extends NativeActivity {
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            updateBackCallbackRegistration(canGoBack);
+        }
+    }
+
+    @Override
     protected void onDestroy() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && backCallback != null) {
-            try {
-                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
-            } catch (Exception ignored) {
-            }
+            updateBackCallbackRegistration(false);
             backCallback = null;
         }
         releaseAllLatches();
         ioExecutor.shutdownNow();
         super.onDestroy();
+    }
+
+    /** Called from Rust via JNI whenever back-navigation availability changes. */
+    public void setCanGoBack(final boolean can) {
+        canGoBack = can;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            mainHandler.post(() -> updateBackCallbackRegistration(can));
+        }
+    }
+
+    private void updateBackCallbackRegistration(boolean shouldIntercept) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || backCallback == null) {
+            return;
+        }
+        try {
+            if (shouldIntercept && !backRegistered) {
+                getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                        OnBackInvokedDispatcher.PRIORITY_OVERLAY,
+                        backCallback
+                );
+                backRegistered = true;
+            } else if (!shouldIntercept && backRegistered) {
+                getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(backCallback);
+                backRegistered = false;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "Failed to update back callback registration", e);
+        }
     }
 
     private void releaseAllLatches() {
@@ -157,6 +201,11 @@ public class MystifyActivity extends NativeActivity {
             folderLatch = null;
             f.countDown();
         }
+        CountDownLatch df = downloadFolderLatch;
+        if (df != null) {
+            downloadFolderLatch = null;
+            df.countDown();
+        }
         CountDownLatch i = imageLatch;
         if (i != null) {
             imageLatch = null;
@@ -165,11 +214,13 @@ public class MystifyActivity extends NativeActivity {
     }
 
     private void handleBackGesture() {
-        boolean canBack = false;
-        try {
-            canBack = nativeCanGoBack();
-        } catch (UnsatisfiedLinkError e) {
-            Log.w(TAG, "nativeCanGoBack unavailable", e);
+        boolean canBack = canGoBack;
+        if (!canBack) {
+            try {
+                canBack = nativeCanGoBack();
+            } catch (UnsatisfiedLinkError e) {
+                Log.w(TAG, "nativeCanGoBack unavailable", e);
+            }
         }
         if (canBack) {
             try {
@@ -282,6 +333,28 @@ public class MystifyActivity extends NativeActivity {
                 startActivity(intent);
             } catch (Exception e) {
                 Log.w(TAG, "Failed to open URL: " + url, e);
+            }
+        });
+    }
+
+    /** Called from Rust via JNI to open Android's native Share sheet. */
+    public void shareText(final String text, final String subject) {
+        if (text == null || text.isEmpty()) {
+            return;
+        }
+        mainHandler.post(() -> {
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(Intent.EXTRA_TEXT, text);
+                if (subject != null && !subject.isEmpty()) {
+                    send.putExtra(Intent.EXTRA_SUBJECT, subject);
+                }
+                Intent chooser = Intent.createChooser(send, "Share");
+                chooser.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(chooser);
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to open share sheet for: " + text, e);
             }
         });
     }
@@ -414,6 +487,124 @@ public class MystifyActivity extends NativeActivity {
         return folderResult;
     }
 
+    /** Called from Rust via JNI on a background thread to pick a writable download folder via SAF. */
+    public String pickDownloadFolder() {
+        CountDownLatch latch;
+        synchronized (pickLock) {
+            if (downloadFolderLatch != null) {
+                return null;
+            }
+            downloadFolderResult = null;
+            latch = new CountDownLatch(1);
+            downloadFolderLatch = latch;
+        }
+        mainHandler.post(() -> {
+            try {
+                Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                intent.addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                                | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION
+                );
+                startActivityForResult(intent, REQ_PICK_DOWNLOAD_FOLDER);
+            } catch (Exception e) {
+                Log.w(TAG, "Failed to launch download folder picker", e);
+                CountDownLatch l = downloadFolderLatch;
+                downloadFolderLatch = null;
+                if (l != null) l.countDown();
+            }
+        });
+        try {
+            latch.await(180, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+            Thread.currentThread().interrupt();
+        }
+        return downloadFolderResult;
+    }
+
+    /** Called from Rust via JNI to get a writable default download directory on Android. */
+    public String getDefaultDownloadDir() {
+        File dir = getExternalFilesDir(Environment.DIRECTORY_MUSIC);
+        if (dir == null) {
+            dir = new File(getFilesDir(), "Downloads");
+        }
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir.getAbsolutePath();
+    }
+
+    /** Called from Rust via JNI to write an exported audio file directly into a SAF tree folder. */
+    public boolean saveFileToTree(
+            final String treeUriStr,
+            final String fileName,
+            final String mimeType,
+            final String srcPath
+    ) {
+        if (treeUriStr == null || fileName == null || srcPath == null) {
+            return false;
+        }
+        try {
+            Uri treeUri = Uri.parse(treeUriStr);
+            String parentDocId = DocumentsContract.getTreeDocumentId(treeUri);
+            ContentResolver cr = getContentResolver();
+            Uri parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDocId);
+
+            // Replace an existing file with the same display name if present.
+            Uri childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentDocId);
+            String[] proj = new String[]{
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
+            };
+            try (Cursor c = cr.query(childrenUri, proj, null, null, null)) {
+                if (c != null) {
+                    while (c.moveToNext()) {
+                        String existingName = c.getString(1);
+                        if (fileName.equals(existingName)) {
+                            String existingId = c.getString(0);
+                            Uri existingUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, existingId);
+                            try {
+                                DocumentsContract.deleteDocument(cr, existingUri);
+                            } catch (Exception ignored) {
+                            }
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+            }
+
+            String mime = (mimeType != null && !mimeType.isEmpty()) ? mimeType : "application/octet-stream";
+            Uri created = DocumentsContract.createDocument(cr, parentDocUri, mime, fileName);
+            if (created == null) {
+                Log.w(TAG, "createDocument returned null for " + fileName + " in " + treeUriStr);
+                return false;
+            }
+            File src = new File(srcPath);
+            try (InputStream in = new FileInputStream(src);
+                 OutputStream out = cr.openOutputStream(created, "w")) {
+                if (out == null) {
+                    try {
+                        DocumentsContract.deleteDocument(cr, created);
+                    } catch (Exception ignored) {
+                    }
+                    return false;
+                }
+                byte[] buf = new byte[16384];
+                int n;
+                while ((n = in.read(buf)) >= 0) {
+                    out.write(buf, 0, n);
+                }
+                out.flush();
+                return true;
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "saveFileToTree failed for " + fileName + " in " + treeUriStr, e);
+            return false;
+        }
+    }
+
     /** Called from Rust via JNI on a background thread to pick an image via SAF. */
     public String pickImage() {
         CountDownLatch latch;
@@ -514,6 +705,26 @@ public class MystifyActivity extends NativeActivity {
                     if (latch != null) latch.countDown();
                 }
             });
+        } else if (requestCode == REQ_PICK_DOWNLOAD_FOLDER) {
+            final CountDownLatch latch = downloadFolderLatch;
+            if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {
+                downloadFolderResult = null;
+                downloadFolderLatch = null;
+                if (latch != null) latch.countDown();
+                return;
+            }
+            final Uri treeUri = data.getData();
+            try {
+                getContentResolver().takePersistableUriPermission(
+                        treeUri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                );
+            } catch (Exception e) {
+                Log.w(TAG, "takePersistableUriPermission failed for download folder", e);
+            }
+            downloadFolderResult = treeUri.toString();
+            downloadFolderLatch = null;
+            if (latch != null) latch.countDown();
         } else if (requestCode == REQ_PICK_IMAGE) {
             final CountDownLatch latch = imageLatch;
             if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) {

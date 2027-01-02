@@ -352,12 +352,15 @@ enum Do {
 }
 use Menu::*;
 
-pub fn copy(ctx: &mut Context, uri: &str) {
-    let link = uri.strip_prefix("spotify:").map_or_else(
+pub fn share_url(uri: &str) -> String {
+    uri.strip_prefix("spotify:").map_or_else(
         || uri.to_owned(),
         |s| format!("https://open.spotify.com/{}", s.replace(':', "/")),
-    );
-    ctx.copy_text(link);
+    )
+}
+
+pub fn copy(ctx: &mut Context, uri: &str) {
+    ctx.copy_text(share_url(uri));
     ctx.toast(Some(Icon::Copy), tr("Link copied"))
 }
 

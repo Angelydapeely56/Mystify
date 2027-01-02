@@ -333,6 +333,7 @@ impl Desk {
             }
             let can_back = self.v.menu.is_some()
                 || self.v.save_menu.is_some()
+                || self.v.credits.is_some()
                 || self.v.pane != Pane::None
                 || self.v.expanded
                 || self.v.library_search
@@ -342,6 +343,10 @@ impl Desk {
             if crate::android::take_back_pressed() {
                 if self.v.save_menu.is_some() {
                     self.v.save_menu = None;
+                } else if let Some(m) = self.v.credits.as_mut() {
+                    if m.closing.is_none() {
+                        m.closing = Some(ctx.time);
+                    }
                 } else if self.v.menu.is_some() {
                     self.v.menu = None;
                 } else if self.v.pane != Pane::None {
@@ -410,6 +415,15 @@ impl Desk {
         );
         // Bottom inset cleanly clears floating mini-player (+ floating navbar when shown) + gesture gap.
         let bottom_chrome = (avail.bottom() - mini_rect.top()).max(MINI_H) + 12.;
+        #[cfg(target_os = "android")]
+        {
+            let toast_inset = if expand > 0.5 {
+                safe_bottom + 82.
+            } else {
+                (s.bottom() - mini_rect.top()).max(MINI_H) + 14.
+            };
+            rust_glass::set_android_toast_bottom_inset(toast_inset);
+        }
 
         let body_area = rect(
             avail.left(),

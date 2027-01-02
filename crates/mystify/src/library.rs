@@ -2671,6 +2671,12 @@ impl Desk {
             let old = ui.opacity;
             ui.opacity *= hover;
             let dismiss = dismissible && icon(ui, id.with("dismiss"), sub(b, cols.heart_x + 34., y - 17., 34., 34.), Icon::Close, tr("Hide song in this playlist"), false);
+            #[cfg(target_os = "android")]
+            let dots = {
+                ui.opacity = old;
+                icon(ui, id.with("dots"), sub(b, w - 38., y - 17., 34., 34.), Icon::Ellipsis, tr("Song options"), menu_open)
+            };
+            #[cfg(not(target_os = "android"))]
             let dots = icon(ui, id.with("dots"), sub(b, w - 38., y - 17., 34., 34.), Icon::Ellipsis, tr("Song options"), false);
             ui.opacity = old;
             if !available && r.hovered {

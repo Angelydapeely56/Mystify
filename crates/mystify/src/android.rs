@@ -44,11 +44,28 @@ fn init_bridge(app: &AndroidApp) {
         return;
     };
     let activity = {
-        let Ok(env) = vm.attach_current_thread() else {
+        let Ok(mut env) = vm.attach_current_thread() else {
             log_write(ANDROID_LOG_ERROR, "failed to attach thread for activity ref");
             return;
         };
         let obj = unsafe { JObject::from_raw(act_ptr) };
+        if let Ok(cls) = env.get_object_class(&obj) {
+            let natives = [
+                jni::NativeMethod {
+                    name: "nativeCanGoBack".into(),
+                    sig: "()Z".into(),
+                    fn_ptr: Java_com_mystify_app_MystifyActivity_nativeCanGoBack as *mut std::ffi::c_void,
+                },
+                jni::NativeMethod {
+                    name: "nativeRequestBack".into(),
+                    sig: "()V".into(),
+                    fn_ptr: Java_com_mystify_app_MystifyActivity_nativeRequestBack as *mut std::ffi::c_void,
+                },
+            ];
+            if let Err(e) = env.register_native_methods(cls, &natives) {
+                log_write(ANDROID_LOG_WARN, &format!("register_native_methods failed: {e}"));
+            }
+        }
         match env.new_global_ref(obj) {
             Ok(g) => g,
             Err(e) => {
@@ -82,6 +99,28 @@ pub fn open_url(url: &str) {
     });
     if ok.is_none() {
         log_write(ANDROID_LOG_WARN, &format!("openUrl failed for {url}"));
+    }
+}
+
+/// Opens Android's native Share sheet (`Intent.ACTION_SEND` chooser) via `MystifyActivity.shareText`.
+pub fn share_text(text: &str, subject: Option<&str>) {
+    let ok = with_env(|env, act| {
+        let jtext = env.new_string(text).ok()?;
+        let jsubject: JObject<'_> = match subject {
+            Some(s) => env.new_string(s).ok()?.into(),
+            None => JObject::null(),
+        };
+        env.call_method(
+            act,
+            "shareText",
+            "(Ljava/lang/String;Ljava/lang/String;)V",
+            &[JValue::Object(&jtext), JValue::Object(&jsubject)],
+        )
+        .ok()?;
+        Some(())
+    });
+    if ok.is_none() {
+        log_write(ANDROID_LOG_WARN, &format!("shareText failed for {text}"));
     }
 }
 
@@ -324,7 +363,19 @@ pub fn set_ui_waker(waker: rust_glass::Waker) {
 
 /// Updates whether the Android back gesture should navigate inside Mystify rather than minimize.
 pub fn set_can_go_back(can: bool) {
-    CAN_GO_BACK.store(can, std::sync::atomic::Ordering::Relaxed);
+    let prev = CAN_GO_BACK.swap(can, std::sync::atomic::Ordering::AcqRel);
+    if prev != can {
+        let _ = with_env(|env, act| {
+            env.call_method(
+                act,
+                "setCanGoBack",
+                "(Z)V",
+                &[JValue::Bool(if can { 1 } else { 0 })],
+            )
+            .ok()?;
+            Some(())
+        });
+    }
 }
 
 /// Consumes a pending Android system back gesture request, if any.
@@ -402,6 +453,75 @@ pub fn pick_folder() -> Option<String> {
         let s: String = env.get_string(&jstr).ok()?.into();
         (!s.is_empty()).then_some(s)
     })
+}
+
+/// Opens Android's built-in Storage Access Framework picker for a writable download folder
+/// (returns a persisted `content://` tree URI).
+pub fn pick_download_folder() -> Option<String> {
+    with_env(|env, act| {
+        let obj = env
+            .call_method(act, "pickDownloadFolder", "()Ljava/lang/String;", &[])
+            .ok()?
+            .l()
+            .ok()?;
+        if obj.is_null() {
+            return None;
+        }
+        let jstr = JString::from(obj);
+        let s: String = env.get_string(&jstr).ok()?.into();
+        (!s.is_empty()).then_some(s)
+    })
+}
+
+/// Returns a writable default Music download directory inside app-scoped external storage.
+pub fn default_download_dir() -> Option<String> {
+    with_env(|env, act| {
+        let obj = env
+            .call_method(act, "getDefaultDownloadDir", "()Ljava/lang/String;", &[])
+            .ok()?
+            .l()
+            .ok()?;
+        if obj.is_null() {
+            return None;
+        }
+        let jstr = JString::from(obj);
+        let s: String = env.get_string(&jstr).ok()?.into();
+        (!s.is_empty()).then_some(s)
+    })
+}
+
+/// Copies a local temporary audio file directly into a user-picked SAF tree URI folder.
+pub fn save_file_to_tree(
+    tree_uri: &str,
+    file_name: &str,
+    mime_type: &str,
+    src_path: &std::path::Path,
+) -> Result<(), String> {
+    let ok = with_env(|env, act| {
+        let jtree = env.new_string(tree_uri).ok()?;
+        let jname = env.new_string(file_name).ok()?;
+        let jmime = env.new_string(mime_type).ok()?;
+        let jsrc = env.new_string(src_path.to_string_lossy()).ok()?;
+        env.call_method(
+            act,
+            "saveFileToTree",
+            "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Z",
+            &[
+                JValue::Object(&jtree),
+                JValue::Object(&jname),
+                JValue::Object(&jmime),
+                JValue::Object(&jsrc),
+            ],
+        )
+        .ok()?
+        .z()
+        .ok()
+    });
+    if ok == Some(true) {
+        Ok(())
+    } else {
+        Err(format!("failed to write {file_name} to selected Android folder"))
+    }
 }
 
 /// Opens Android's built-in Storage Access Framework image picker (blocking; call on worker thread).
