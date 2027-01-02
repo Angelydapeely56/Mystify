@@ -2593,6 +2593,23 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_filled_heart_takes_the_color_the_listener_picked() {
+        // The track list, the player bar tool and the menu entry all read this one value,
+        // so picking White cannot leave a pink heart behind somewhere.
+        for (choice, _) in LikedHeart::ALL {
+            set_liked_heart(choice);
+            assert_eq!(liked_heart_color(), choice.color(), "{choice:?}");
+        }
+        set_liked_heart(LikedHeart::White);
+        assert_eq!(liked_heart_color(), text_color(), "White follows the theme's text color");
+        set_liked_heart(LikedHeart::PinkRed);
+        assert_eq!(liked_heart_color(), PINK);
+        set_liked_heart(LikedHeart::Accent);
+        assert_eq!(liked_heart_color(), accent_color());
+        set_liked_heart(LikedHeart::default());
+    }
+
+    #[test]
     fn the_liked_heart_stays_pink_until_the_listener_picks_another_color() {
         // Existing interface.json files have no key for this, so they must keep today's heart.
         let old: Extras = serde_json::from_str("{}").expect("an empty file still loads");

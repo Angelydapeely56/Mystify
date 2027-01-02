@@ -944,6 +944,7 @@ impl Desk {
         let mut idx = LikedHeart::ALL.iter().position(|(c, _)| *c == self.extra.liked_heart).unwrap_or(0);
         if ui.in_rect("liked-heart-color", b, |ui| ui.add(Segmented::new(&mut idx, &labels).width(b.width()))).changed() {
             self.extra.liked_heart = LikedHeart::ALL[idx].0;
+            set_liked_heart(self.extra.liked_heart);
             self.save();
             ui.ctx.request_repaint();
         }
