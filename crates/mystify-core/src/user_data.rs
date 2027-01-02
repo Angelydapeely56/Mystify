@@ -32,7 +32,17 @@ const PREVIOUS: &str = "stopify";
 const NAMES: [&str; 3] = ["mystify", PREVIOUS, OLD];
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 
+static OVERRIDE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Sets an explicit data directory (used on Android where `HOME`/`XDG_DATA_HOME` are unset).
+pub fn set_data_dir_override(path: PathBuf) {
+    let _ = OVERRIDE_DIR.set(path);
+}
+
 pub fn data_dir() -> PathBuf {
+    if let Some(dir) = OVERRIDE_DIR.get() {
+        return dir.clone();
+    }
     system_dir(NAMES[ACTIVE.load(Ordering::Relaxed)])
 }
 

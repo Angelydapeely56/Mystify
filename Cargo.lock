@@ -2062,6 +2062,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "mystify-android"
+version = "0.10.7"
+dependencies = [
+ "jni",
+ "mystify-audio",
+ "mystify-core",
+ "mystify-player",
+ "ndk-context",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "mystify-audio"
 version = "0.10.7"
 dependencies = [

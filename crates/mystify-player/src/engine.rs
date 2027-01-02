@@ -1235,7 +1235,7 @@ impl Engine {
     pub(crate) fn apply_meta_command(&mut self, cmd: PlayerCommand) -> bool {
         if matches!(&cmd, PlayerCommand::PlayContext { .. } | PlayerCommand::PlayTrack(_)
             | PlayerCommand::PlayOnce(_) | PlayerCommand::PlayClip { .. } | PlayerCommand::Transfer { .. } | PlayerCommand::Restore { .. }
-            | PlayerCommand::Next | PlayerCommand::Previous | PlayerCommand::PlayUpcoming(_)
+            | PlayerCommand::Next | PlayerCommand::Previous | PlayerCommand::PreviousInContext | PlayerCommand::PlayUpcoming(_)
             | PlayerCommand::ResumeSession(_) | PlayerCommand::Stop) {
             self.reopening_output = false;
         }
@@ -1520,9 +1520,14 @@ impl Engine {
                     return true;
                 }
             }
-            PlayerCommand::Previous => {
+            prev_cmd @ (PlayerCommand::Previous | PlayerCommand::PreviousInContext) => {
                 if self.finish_once() { return true; }
-                if let Some(t) = self.queue.previous_track() {
+                let prev = if matches!(prev_cmd, PlayerCommand::PreviousInContext) {
+                    self.queue.previous_context_track()
+                } else {
+                    self.queue.previous_track()
+                };
+                if let Some(t) = prev {
                     self.sync_queue_state();
                     self.pending = Some(t);
                     self.pending_seek = None;
@@ -1786,7 +1791,7 @@ impl Engine {
                             return;
                         }
                     }
-                    PlayerCommand::Previous => {
+                    prev_cmd @ (PlayerCommand::Previous | PlayerCommand::PreviousInContext) => {
                         self.state.ab_repeat.clear();
                         if self.finish_once() {
                             self.fade_player();
@@ -1797,13 +1802,18 @@ impl Engine {
                             .as_ref()
                             .map(|p| p.position_ms())
                             .unwrap_or(0);
-                        if pos > 3000 && !self.queue.leaves_resumed() {
+                        let by_context = matches!(prev_cmd, PlayerCommand::PreviousInContext);
+                        if pos > 3000 && (by_context || !self.queue.leaves_resumed()) {
                             if let Some(player) = self.player.as_ref() {
                                 let _ = player.seek_ms(0);
                             }
                             self.state.position_ms = 0;
                             self.publish();
-                        } else if let Some(t) = self.queue.previous_track() {
+                        } else if let Some(t) = if by_context {
+                            self.queue.previous_context_track()
+                        } else {
+                            self.queue.previous_track()
+                        } {
                             self.sync_queue_state();
                             self.pending = Some(t);
                             self.pending_seek = None;

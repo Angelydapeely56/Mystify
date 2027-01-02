@@ -331,6 +331,8 @@ pub enum PlayerCommand {
     /// A DLNA receiver finished this occurrence of the song. Keep local output parked.
     CastFinished { generation: u64 },
     Previous,
+    /// Steps backward in the current playback context order instead of listening history.
+    PreviousInContext,
     SeekMs(u64),
     SeekMsGuarded { generation: u64, ms: u64 },
     SetAbRepeat { generation: u64, action: AbRepeatAction },
@@ -495,6 +497,10 @@ impl Player {
 
     pub fn previous(&self) {
         self.send(PlayerCommand::Previous);
+    }
+
+    pub fn previous_in_context(&self) {
+        self.send(PlayerCommand::PreviousInContext);
     }
 
     pub fn seek_ms(&self, ms: u64) {

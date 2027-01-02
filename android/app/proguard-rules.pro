@@ -1,0 +1,1 @@
+-keep class io.github.angelydapeely56.mystify.android.MystifyCore { *; }
