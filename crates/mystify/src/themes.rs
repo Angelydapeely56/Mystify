@@ -543,7 +543,8 @@ impl Desk {
                         p.stroke(preview_row, 12., 1., tone(0.09));
                     }
                     let thumb = sub(preview_row, 8., 8., 96., 52.);
-                    let art = custom_background_art(&path);
+                    // A video is not a picture to decode for a thumbnail.
+                    let art = if crate::motion::is_video(&path) { ImageSet::default() } else { custom_background_art(&path) };
                     this.cover(ui, thumb, &art, false, Icon::Photo);
                     let change_w = button_width(ui, tr("Change image…"), 13.5, 38., 138.);
                     let remove_w = button_width(ui, tr("Remove"), 13.5, 38., 98.);
@@ -553,7 +554,7 @@ impl Desk {
                     }
                     let cx = (rx - change_w - 8.).max(114.);
                     if pill(ui, "custom-bg-change", sub(preview_row, cx, 16., change_w, 36.), tr("Change image…"), Some(Icon::Photo), false) {
-                        this.jobs.pick_background();
+                        this.jobs.pick_background(None);
                     }
                     let dim_slot = this.setting_with(ui, tr("Background dim"), 230.);
                     let mut dim = this.extra.custom_background_dim.min(85) as f32;
@@ -572,12 +573,108 @@ impl Desk {
                     let a = row(ui, 38.);
                     let w = button_width(ui, tr("Choose image…"), 14., 40., 164.);
                     if pill(ui, "custom-bg-pick", sub(a, 0., 0., w, 38.), tr("Choose image…"), Some(Icon::Photo), false) {
-                        this.jobs.pick_background();
+                        this.jobs.pick_background(None);
                     }
                 }
-                settings::setting_hint(ui, tr("Use a custom wallpaper image in both Liquid Glass and Mystify layouts."));
+                this.motion_settings(ui);
             });
         }
+    }
+
+    /// A video from a file or YouTube, and particles over the background.
+    fn motion_settings(&mut self, ui: &mut Ui) {
+        if cfg!(windows) {
+            let a = row(ui, 38.);
+            let w = button_width(ui, tr("Add"), 14., 40., 90.);
+            let edit_w = (a.width() - w - 8.).max(80.);
+            let r = ui.in_rect("custom-bg-url", sub(a, 0., 2., edit_w, 34.), |ui| {
+                ui.add(TextEdit::new(&mut self.v.video_url).hint(tr("YouTube link")).width(edit_w))
+            });
+            let enter = r.focused && ui.ctx.input.take_key(Key::Enter);
+            if (pill(ui, "custom-bg-url-add", sub(a, edit_w + 8., 0., w, 38.), tr("Add"), Some(Icon::Plus), false) || enter) && !self.v.video_busy {
+                let url = self.v.video_url.trim().to_owned();
+                if crate::motion::is_youtube(&url) {
+                    self.v.video_busy = true;
+                    self.v.video_url.clear();
+                    self.jobs.add_video(url, None);
+                } else {
+                    ui.ctx.toast(Some(Icon::Warning), tr("Paste a YouTube link that starts with https://"));
+                }
+            }
+            if self.v.video_busy {
+                settings::setting_hint(ui, tr("Downloading video…"));
+            }
+        }
+        if self.setting_switch(ui, tr("Liquid glass panels"), !self.extra.flat_panels) {
+            self.extra.flat_panels ^= true;
+            self.save();
+        }
+        if self.setting_switch(ui, tr("Background follows the song's mood"), self.extra.mood_background) {
+            self.extra.mood_background ^= true;
+            self.save();
+        }
+        settings::setting_hint(ui, tr("Public domain pictures, found on Openverse by a word for the mood."));
+        if cfg!(windows) {
+            if self.setting_switch(ui, tr("Dynamic Island dock"), self.extra.dock) {
+                self.extra.dock ^= true;
+                self.save();
+            }
+            settings::setting_hint(ui, tr("A pill with the song at the top of the screen. Point at it to open it."));
+        }
+        let own = self.v.effects.own.get_or_insert_with(|| crate::motion::own_effects(&crate::motion::effects_folder()));
+        let mut names: Vec<String> = vec!["Off".into()];
+        names.extend(crate::motion::BUILT_IN.map(String::from));
+        names.extend(own.iter().map(|(name, _)| name.clone()));
+        self.setting_with(ui, tr("Animation"), 10.);
+        for (line, four) in names.chunks(4).enumerate() {
+            let a = row(ui, 38.);
+            let each = a.width() / 4.;
+            for (i, name) in four.iter().enumerate() {
+                let on = *name == self.extra.background_effect || (name == "Off" && self.extra.background_effect.is_empty());
+                if pill(ui, ("background-effect", line * 4 + i), sub(a, i as f32 * each, 2., each - 6., 34.), tr(name), None, on) {
+                    self.extra.background_effect = name.clone();
+                    self.save();
+                }
+            }
+        }
+        let a = row(ui, 40.);
+        let mine = button_width(ui, tr("Add your own"), 13.5, 38., 140.);
+        if pill(ui, "effects-folder", sub(a, 0., 2., mine, 34.), tr("Add your own"), Some(Icon::Plus), false) {
+            let folder = crate::motion::effects_folder();
+            self.v.effects.own = None;
+            css::open_folder(&folder.join("Petals.json"));
+        }
+        if !matches!(self.extra.background_effect.as_str(), "" | "Off") {
+            if self.setting_switch(ui, tr("Move with the beat"), self.extra.background_effect_beat) {
+                self.extra.background_effect_beat ^= true;
+                self.save();
+            }
+            if self.extra.background_effect == "Rain" && self.setting_switch(ui, tr("Water gathers at the bottom"), self.extra.background_effect_water) {
+                self.extra.background_effect_water ^= true;
+                self.save();
+            }
+            for (key, label) in [("effect-amount", "Amount"), ("effect-speed", "Speed")] {
+                let slot = self.setting_with(ui, tr(label), 230.);
+                let stored = if label == "Amount" { self.extra.background_effect_amount } else { self.extra.background_effect_speed };
+                let mut value = stored as f32;
+                let track = sub(slot, 0., 1., (slot.width() - 52.).max(40.), 32.);
+                let r = ui.in_rect(key, track, |ui| {
+                    ui.add(Slider::new(&mut value, 1.0..=100.0).step(1.).width(track.width()).scale(0.72).tint(accent_color()))
+                });
+                ui.ctx.access_label(r.id, tr(label));
+                right(ui, sub(slot, slot.width() - 48., 0., 48., 34.), &format!("{value:.0}%"), 13.5, Weight::Semibold, WHITE);
+                if r.changed() {
+                    let value = value.round() as u8;
+                    if label == "Amount" {
+                        self.extra.background_effect_amount = value;
+                    } else {
+                        self.extra.background_effect_speed = value;
+                    }
+                    self.v.color_dirty = true;
+                }
+            }
+        }
+        settings::setting_hint(ui, tr("A picture, video or GIF can be your background. YouTube videos are downloaded to this computer."));
     }
 
     pub fn theme_base(&self) -> Base {
@@ -695,4 +792,29 @@ mod tests {
         }
         css::set_skin(Skin::Glass);
     }
+}
+
+/// Puts the rain theme among the listener's own, once, and names it. Any other can be chosen later.
+pub fn starter() -> String {
+    if cfg!(test) {
+        return String::new();
+    }
+    const FILES: [(&str, &[u8]); 2] = [
+        ("rain.css", include_bytes!("../../../assets/default-theme/rain.css")),
+        ("rain.webp", include_bytes!("../../../assets/default-theme/rain.webp")),
+    ];
+    let folder = files::folder();
+    let _ = std::fs::create_dir_all(&folder);
+    // Added once, so that a listener who deletes it does not find it back.
+    let added = folder.join(".rain-added");
+    if !added.exists() {
+        for (name, bytes) in FILES {
+            let path = folder.join(name);
+            if !path.exists() && std::fs::write(&path, bytes).is_err() {
+                return String::new();
+            }
+        }
+        let _ = std::fs::write(added, "");
+    }
+    "file:rain.css".into()
 }

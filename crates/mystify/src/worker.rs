@@ -72,7 +72,11 @@ pub enum Event {
     ProfileSaved(String, String, Result<(), ()>),
     PickedDownloadFolder(Option<String>),
     PickedExtension(Option<String>),
-    PickedBackground(Option<String>),
+    /// The picture, and the playlist it is for.
+    PickedBackground(Option<String>, Option<String>),
+    /// A moving background is in our folder, or why not.
+    MoodPicture(String),
+    VideoAdded(Result<String, &'static str>, Option<String>),
     PickedTheme(Option<String>),
     UrlInstalled {
         is_theme: bool,
@@ -1173,9 +1177,19 @@ impl Jobs {
             j.send(Event::CastStarted(id, result))
         });
     }
-    pub fn pick_background(&self) {
+    pub fn pick_background(&self, playlist: Option<String>) {
         let j = self.clone();
-        tokio::task::spawn_blocking(move || j.send(Event::PickedBackground(native::pick_image())));
+        tokio::task::spawn_blocking(move || match native::pick_background() {
+            Some(path) if crate::motion::needs_import(&path) => j.add_video(path, playlist),
+            picked => j.send(Event::PickedBackground(picked, playlist)),
+        });
+    }
+    pub fn add_video(&self, source: String, playlist: Option<String>) {
+        let j = self.clone();
+        std::thread::spawn(move || {
+            let folder = user_data::data_dir().join("covers");
+            j.send(Event::VideoAdded(crate::motion::import(&source, &folder), playlist))
+        });
     }
     pub fn export_tracks(
         &self,

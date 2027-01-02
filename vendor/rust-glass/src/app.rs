@@ -121,7 +121,7 @@ pub trait App {
     /// Called once when the window stays minimized or is hidden so the app can release transient caches.
     fn entered_idle(&mut self, _ctx: &mut Context) {}
     /// Service non-visual work at the interval requested above.
-    fn minimized_update(&mut self) {}
+    fn minimized_update(&mut self, _ctx: &mut Context) {}
     /// Retain the host window when native integration needs a live window handle.
     /// Called again when a window that Wayland had to destroy to hide it is back.
     fn host_window(&mut self, window: Arc<Window>) { self.window_created(&window); }
@@ -1492,7 +1492,7 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
         {
             if now.duration_since(self.last) >= dt {
                 self.last = now;
-                self.app.minimized_update();
+                self.app.minimized_update(&mut self.ctx);
             }
             self.was_animating = false;
             self.redraw = true;

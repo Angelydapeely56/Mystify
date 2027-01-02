@@ -3382,3 +3382,53 @@ async fn picture_disc_playbar() {
     let stock = find_cover(&host);
     assert!(stock.width() > 68., "disabled extension restores original full cover");
 }
+
+/// Pictures of what this fork adds, for its README. LAB_OUT names the folder.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs an isolated MYSTIFY_FIXTURE data directory, fixture token and a GPU"]
+async fn fork_features() {
+    let base = PathBuf::from(std::env::var_os("MYSTIFY_FIXTURE").expect("a fixture directory"));
+    assert!(user_data::data_dir().starts_with(&base), "the pictures must not use a listener's own data");
+    let mut w = Walk::new((1280, 800)).await;
+    let themes = crate::themes::folder();
+    let covers = user_data::data_dir().join("covers");
+    for folder in [&themes, &covers] {
+        std::fs::create_dir_all(folder).unwrap();
+    }
+    std::fs::write(covers.join("rain.webp"), include_bytes!("../../../../assets/default-theme/rain.webp")).unwrap();
+    w.play("water", 1, 74_000, false).await;
+    let d = w.desk();
+    d.extra.custom_background = Some(covers.join("rain.webp").to_string_lossy().into_owned());
+    d.extra.background_effect = "Rain".into();
+    d.extra.background_effect_water = true;
+    d.extra.background_effect_amount = 50;
+    d.extra.background_effect_speed = 50;
+    d.extra.skin = Some(Skin::Spotify);
+    let skin = Skin::Spotify;
+    let ctx = &mut w.host.ctx;
+    w.app.0.set_skin(ctx, skin);
+    w.go(Route::home()).await;
+    w.frames(90);
+    w.save("rain-home");
+    w.desk().v.effects.flood(0.55);
+    w.host.step(&mut w.app, 1. / 60., &[E::PointerMoved(vec2(500., 560.))]);
+    for i in 0..60 {
+        w.at(vec2(500. + i as f32 * 5., 560. + (i as f32 * 0.4).sin() * 30.));
+    }
+    w.save("water");
+    // Full, and drunk up again through the pipe from the profile picture.
+    w.desk().v.effects.flood(1.);
+    for i in 0..600 {
+        w.events(&[]);
+        if i % 6 == 0 {
+            w.save(&format!("drain-{:03}", i / 6));
+        }
+    }
+    w.desk().v.effects.flood(0.);
+    w.go(Route::Settings).await;
+    w.desk().v.playlist_find_query = "dock".into();
+    w.desk().v.settings_find = crate::settings::Find::new("dock");
+    w.frames(90);
+    w.save("settings-search");
+}
+

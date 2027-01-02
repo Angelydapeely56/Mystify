@@ -31,9 +31,9 @@ pub fn wake() {
 pub use imp::raise_running;
 
 /// Brings the window back, also from the tray.
-#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub fn show() {
-    imp::push(Command::Show)
+    imp::push(Command::Show);
+    wake();
 }
 
 /// Plays or pauses as the play button does, which starts Liked Songs when nothing is loaded.
@@ -1063,7 +1063,7 @@ mod imp {
         }
     }
 
-    fn push(command: Command) {
+    pub(super) fn push(command: Command) {
         if let Ok(mut queue) = QUEUE.lock() {
             if queue.len() < 8 {
                 queue.push_back(command);

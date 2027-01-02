@@ -230,6 +230,14 @@ pub fn playlist_cover_art(path: &str) -> ImageSet {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
+fn half() -> u8 {
+    50
+}
+
 pub fn custom_background_art(path: &str) -> ImageSet {
     ImageSet {
         sources: vec![ImageSource {
@@ -1454,6 +1462,37 @@ pub struct Extras {
     /// Readability dim overlay strength (0..=85%) applied over the custom background image.
     #[serde(default = "default_bg_dim")]
     pub custom_background_dim: u8,
+    /// Particles drawn over the background, from 1 to 100 in amount and speed.
+    #[serde(default)]
+    pub background_effect: String,
+    /// The animation keeps time with the bass.
+    #[serde(default = "yes")]
+    pub background_effect_beat: bool,
+    /// Rain gathers at the foot of the window.
+    #[serde(default = "yes")]
+    pub background_effect_water: bool,
+    /// Where the dock was dragged to, in pixels of the screen.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dock_at: Option<(i32, i32)>,
+    /// The dock does not show the words of the song.
+    #[serde(default)]
+    pub dock_words_off: bool,
+    /// The background is a picture that suits the song.
+    #[serde(default)]
+    pub mood_background: bool,
+    /// Panels are plain, not liquid glass, over a background.
+    #[serde(default)]
+    pub flat_panels: bool,
+    /// The pill with the song at the top of the screen.
+    #[serde(default)]
+    pub dock: bool,
+    /// A background of its own for a playlist, by its address.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub playlist_backgrounds: HashMap<String, String>,
+    #[serde(default = "half")]
+    pub background_effect_amount: u8,
+    #[serde(default = "half")]
+    pub background_effect_speed: u8,
     /// The window is glass over the desktop.
     #[serde(default)]
     pub desktop: desktop::Preferences,
@@ -2103,6 +2142,15 @@ pub struct View {
     pub new_year_card_opened: Option<f64>,
     /// Parts of the settings that are open.
     pub unfolded: HashSet<&'static str>,
+    /// The YouTube link typed in the background settings, and whether it is being fetched.
+    pub video_url: String,
+    pub video_busy: bool,
+    /// Where the profile picture was drawn, which the water is drunk into.
+    pub picture: Rect,
+    /// `Desk::mood_step`: the song it chose for, and its choice.
+    pub mood_song: String,
+    pub mood_picture: Option<String>,
+    pub effects: crate::motion::EffectState,
     pub pending_play: Option<Route>,
     pub pending_queue: Option<Route>,
     pub playlist_owner: Option<PlaylistOwnerFilter>,

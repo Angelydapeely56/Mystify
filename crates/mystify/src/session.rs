@@ -332,6 +332,7 @@ pub(crate) struct PreloadedDesk {
 impl PreloadedDesk {
     pub(crate) fn build(s: AuthSession, preloaded: Option<Extras>) -> Self {
         let prefs = user_data::load_preferences();
+        let rain = themes::starter();
         let mut extra: Extras = match preloaded {
             Some(extra) => extra,
             None => match std::fs::read(extras_path()) {
@@ -347,6 +348,12 @@ impl PreloadedDesk {
                 },
                 Err(_) => Extras {
                     zoom_percent: Some(DEFAULT_ZOOM),
+                    theme: rain,
+                    background_effect: "Rain".into(),
+                    background_effect_water: true,
+                    background_effect_beat: true,
+                    background_effect_amount: 50,
+                    background_effect_speed: 50,
                     lyric_size: 1,
                     ..Default::default()
                 },
@@ -500,7 +507,7 @@ impl PreloadedDesk {
             extra.private_session,
         );
         // Pre-decode custom wallpaper while the window and GPU initialize so frame 1 paints without flash.
-        if let Some(bg) = extra.custom_background.as_deref() {
+        if let Some(bg) = extra.custom_background.as_deref().filter(|bg| !crate::motion::is_video(bg)) {
             jobs.image(format!("mystify-cover:{bg}"), false, true);
         }
         let mut serial = 0u64;
@@ -579,6 +586,7 @@ impl Desk {
             connect: p.connect,
             discord: discord::DiscordRpc::default(),
             media: None,
+            island: None,
             extensions: Default::default(),
             themes: p.themes,
             hotkeys: None,
@@ -2323,6 +2331,8 @@ fn evict_page_map(
         self.remember_played();
         self.dj_tick(ctx);
         self.sleep_poll(Some(ctx));
+        self.island_step(ctx.time);
+        self.mood_step();
         let focused = ctx.input.focused;
         if focused && !self.v.was_focused && ctx.time > 2.0 {
             let current = self.route.clone();

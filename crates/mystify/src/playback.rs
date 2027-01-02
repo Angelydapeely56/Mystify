@@ -1031,15 +1031,20 @@ impl Desk {
             && w >= COMPACT_BAR + 40.
             && !self.extra.bar_tools.contains(BarTool::Pitch);
         let pitch_reserve = if show_pitch { 38. } else { 0. };
+        let dock = cfg!(windows) && w >= COMPACT_BAR + 40.;
         let shown = self.visible_bar_tools(w, false).len();
         let buttons_w = (shown + 1) as f32 * 34. + 10.;
         let x = w - (buttons_w + 6.) - volume;
         if show_pitch {
             self.pitch_bar_button(ui, sub(a, x - 38., y, 34., 34.));
         }
+        if dock && icon(ui, "bar-dock", sub(a, x - pitch_reserve - 38., y, 34., 34.), Icon::Window, tr("Dynamic Island dock"), self.extra.dock) {
+            self.extra.dock ^= true;
+            self.save();
+        }
         self.volume(ui, sub(a, x, y, volume, 34.));
         self.bar_buttons(ui, a, y, shown, false);
-        let left_edge = x - pitch_reserve;
+        let left_edge = x - pitch_reserve - if dock { 38. } else { 0. };
         let width = (w * 0.4).min(cap).min(left_edge - 246.).max(212.);
         ((w * 0.5).min(left_edge - 8. - width * 0.5), width)
     }
@@ -1383,6 +1388,11 @@ impl Desk {
                 }
             }
             if self.can_mini_player() {
+                if cfg!(windows) && ui.add(MenuItem::new(tr("Dynamic Island dock")).icon(Icon::Window).checked(self.extra.dock)).clicked() && interactive {
+                    self.extra.dock ^= true;
+                    self.save();
+                    close = true;
+                }
                 let item = MenuItem::new(tr("Floating lyrics bar"))
                     .icon(Icon::Lyrics)
                     .shortcut("Ctrl+Shift+L");

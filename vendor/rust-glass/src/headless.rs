@@ -33,8 +33,19 @@ impl Headless {
     ///
     /// Returns an error when no graphics adapter is available.
     pub fn new(width: u32, height: u32, pixels_per_point: f32) -> Result<Self, String> {
+        Self::on(Gpu::new(Gpu::instance(), None, true)?, width, height, pixels_per_point)
+    }
+
+    /// Draws on the processor. For a small surface this takes far less memory than a second
+    /// device on the graphics card.
+    #[cfg(windows)]
+    pub fn software(width: u32, height: u32, pixels_per_point: f32) -> Result<Self, String> {
+        let gpu = Gpu::new_software(Gpu::instance_for(wgpu::Backends::DX12), None, true)?;
+        Self::on(gpu, width, height, pixels_per_point)
+    }
+
+    fn on(gpu: Gpu, width: u32, height: u32, pixels_per_point: f32) -> Result<Self, String> {
         let ppp = pixels_per_point;
-        let gpu = Gpu::new(Gpu::instance(), None, true)?;
         let format = wgpu::TextureFormat::Rgba8Unorm;
         let renderer = Renderer::new(&gpu, format);
         let mut ctx = Context::new();

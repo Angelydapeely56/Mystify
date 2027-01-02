@@ -2,7 +2,7 @@
 use super::*;
 
 impl Desk {
-    pub(super) fn handle(&mut self, ctx: &mut Context, event: Event) {
+    pub(crate) fn handle(&mut self, ctx: &mut Context, event: Event) {
         match event {
             Event::Outputs(list) => self.v.outputs = Some(list),
             Event::Account(plan, market) => {
@@ -147,8 +147,19 @@ impl Desk {
             Event::ExtensionTracks(run, id, tracks, to) => self.extension_tracks(run, id, tracks, to),
             Event::PickedExtension(Some(path)) => self.install_extension(ctx, std::path::Path::new(&path)),
             Event::PickedExtension(None) => (),
-            Event::PickedBackground(Some(path)) => self.set_custom_background(ctx, Some(&path)),
-            Event::PickedBackground(None) => (),
+            Event::PickedBackground(Some(path), playlist) => match playlist {
+                Some(uri) => self.set_playlist_background(ctx, uri, &path),
+                None => self.set_custom_background(ctx, Some(&path)),
+            },
+            Event::PickedBackground(None, _) => (),
+            Event::MoodPicture(path) => self.v.mood_picture = Some(path),
+            Event::VideoAdded(result, playlist) => {
+                self.v.video_busy = false;
+                match result {
+                    Ok(path) => self.set_video_background(ctx, path, playlist),
+                    Err(why) => ctx.toast(Some(Icon::Warning), tr(why)),
+                }
+            }
             Event::PickedTheme(Some(path)) => self.install_theme(ctx, std::path::Path::new(&path)),
             Event::PickedTheme(None) => (),
             Event::UrlInstalled { is_theme, update_file, result } => {

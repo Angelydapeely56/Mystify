@@ -548,6 +548,7 @@ impl Desk {
                     }
                 }
             }
+            self.background_effect(ctx);
             self.spotify_layout(ctx)
         } else {
             if desktop {
@@ -571,6 +572,7 @@ impl Desk {
             } else {
                 self.backdrop(ctx, g);
             }
+            self.background_effect(ctx);
             self.layout(ctx)
         }
         self.overlays(ctx, show_news);

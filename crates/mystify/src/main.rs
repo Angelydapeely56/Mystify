@@ -40,6 +40,10 @@ mod mixer;
 mod mix_ui;
 mod found;
 mod moods;
+mod motion;
+mod lyric_card;
+mod island;
+mod mood;
 mod model;
 mod stage;
 mod sung;
@@ -847,7 +851,7 @@ impl App for Mystify {
     }
     fn entered_idle(&mut self, ctx: &mut Context) {
         if let Some(d) = self.desk.as_mut() {
-            d.set_net_paused(true);
+            d.set_net_paused(!d.extra.dock);
             d.art.trim_idle(ctx);
             d.movie.release_video(ctx);
             d.trim_idle_pages();
@@ -856,7 +860,7 @@ impl App for Mystify {
         ctx.trim_idle();
         self.idle_trimmed = true;
     }
-    fn minimized_update(&mut self) {
+    fn minimized_update(&mut self, ctx: &mut Context) {
         self.poll_auth();
         self.sync_tray_visibility();
         if let Some(d) = &mut self.desk {
@@ -876,6 +880,14 @@ impl App for Mystify {
             d.tick_listening();
             d.tick_output_profile();
             d.sleep_poll(None);
+            // The dock shows the words of the song, which arrive as events.
+            if d.island.is_some() {
+                for _ in 0..16 {
+                    let Ok(event) = d.rx.try_recv() else { break };
+                    d.handle(ctx, event);
+                }
+            }
+            d.island_step(ctx.time);
             d.sync_tray();
             if !d.extra.features.disable_extensions {
                 d.extensions_step(None);
@@ -1478,6 +1490,7 @@ struct Desk {
     discord: discord::DiscordRpc,
     history_log: connect::History,
     media: Option<media::Media>,
+    island: Option<island::Island>,
     extensions: extensions::Extensions,
     themes: themes::Library,
     hotkeys: Option<hotkeys::Hotkeys>,

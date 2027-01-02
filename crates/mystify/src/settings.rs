@@ -211,6 +211,18 @@ impl Desk {
         self.v.settings_find.count.set(0);
         self.v.settings_find.target.set(None);
         page_title(ui, tr("Settings"));
+        let a = row(ui, 40.);
+        let r = ui.in_rect("settings-search", sub(a, 0., 2., a.width().min(420.), 36.), |ui| {
+            ui.add(TextEdit::new(&mut self.v.playlist_find_query).search().hint(tr("Search settings")).width(a.width().min(420.)))
+        });
+        if r.changed {
+            self.v.settings_find = Find::new(&self.v.playlist_find_query);
+        }
+        self.v.editing |= r.focused;
+        if r.focused && ui.ctx.input.take_key(Key::Enter) {
+            self.v.settings_find.next(ui.ctx.input.modifiers.shift);
+        }
+        ui.space(8.);
         self.account_settings(ui);
         self.settings_tabs(ui);
         let searching = !self.v.settings_find.query.is_empty();

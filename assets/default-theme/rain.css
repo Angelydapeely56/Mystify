@@ -1,0 +1,105 @@
+/*
+ * @name Rain
+ * @author You
+ * @layout spotify
+ * @about Neon city in the rain, with lightning.
+ */
+
+:root {
+  --bg-top: #080c1c;
+  --bg-bottom: #03040a;
+  --panel: #0a0e1e9e;
+  --raised: #151b36;
+  --hover: #232c55;
+  --text: #eaf4ff;
+  --muted: #a8bfd6;
+  --faint: #7089a3;
+  --accent: #5ee7ff;
+  --ink: #02131a;
+  --bg-glow: #8a2f8f;
+  --panel-border: #5ee7ff33;
+  --popup: #151b36;
+  --play-bg: #5ee7ff;
+  --play-color: #02131a;
+  --button-active-bg: #5ee7ff;
+  --button-active-color: #02131a;
+
+  --panel-radius: 18px;
+  --card-radius: 14px;
+  --button-radius: 20px;
+  --cover-radius: 10px;
+  --gap: 12px;
+  --row-height: 56px;
+  --cover-size: 180px;
+
+  --player: bottom;
+  --player-cover: record;
+  --player-album: on;
+  --player-frame: on;
+  --lists: stripes;
+  --page-tint: 60%;
+
+  --font: "Segoe UI Variable Text";
+  --title-font: "Georgia";
+  --wallpaper: url("rain.webp");
+  --wallpaper-dim: 5%;
+}
+
+<script>
+const { theme, Player, settings } = Mystify;
+
+settings.define([
+    { id: "cover", type: "toggle", label: "Accent colour from the album cover", default: true },
+    { id: "vinyl", type: "toggle", label: "Vinyl record in the player", default: true },
+    { id: "bottom", type: "toggle", label: "Player bar at the bottom", default: true },
+    { id: "right", type: "toggle", label: "Library on the right", default: false },
+    { id: "titles", type: "toggle", label: "Panel titles", default: false },
+    { id: "stripes", type: "toggle", label: "Striped track lists", default: true },
+    { id: "drift", type: "toggle", label: "Moving cover glow behind panels", default: false },
+    { id: "breathe", type: "toggle", label: "Breathing neon while playing", default: true },
+    { id: "lightning", type: "toggle", label: "Lightning flashes", default: true },
+    { id: "sharp", type: "toggle", label: "Sharp corners", default: false },
+]);
+
+function paint() {
+    const v = {
+        playerCover: settings.get("vinyl") ? "record" : "square",
+        player: settings.get("bottom") ? "bottom" : "top",
+        library: settings.get("right") ? "right" : "left",
+        panelTitles: settings.get("titles") ? "on" : "off",
+        lists: settings.get("stripes") ? "stripes" : "plain",
+        backdrop: settings.get("drift") ? "moving" : "none",
+    };
+    if (settings.get("sharp")) Object.assign(v, { panelRadius: "2px", cardRadius: "2px", buttonRadius: "2px", coverRadius: "0px" });
+    const cover = Player.data?.item?.color;
+    if (settings.get("cover") && cover) v.accent = theme.readable(theme.shade(cover, 0.70, 0.85), "#0c1826", 4.5);
+    if (settings.get("breathe") && playing && beat) {
+        v.accent = theme.mix(v.accent || "#5ee7ff", "#ff6fd0", 0.55);
+    }
+    v.panelBorder = (v.accent || "#5ee7ff") + "55";
+    v.playBg = v.buttonActiveBg = v.accent || "#5ee7ff";
+    if (flash) {
+        v.panel = "#9db4ff55";
+        v.panelBorder = "#eef3ff";
+    }
+    theme.set(v);
+}
+
+let flash = false;
+function strike() {
+    if (settings.get("lightning")) {
+        // two quick flashes, like real lightning
+        [[0, true], [120, false], [260, true], [360, false]].forEach(([ms, on]) => setTimeout(() => { flash = on; paint(); }, ms));
+    }
+    setTimeout(strike, 7000 + Math.random() * 11000);
+}
+setTimeout(strike, 2000);
+
+let playing = true, beat = false;
+Player.addEventListener("onplaypause", () => { playing = !playing; paint(); });
+setInterval(() => { beat = !beat; if (settings.get("breathe") && playing) paint(); }, 1800);
+
+Player.addEventListener("colorchange", paint);
+settings.onChange(paint);
+paint();
+</script>

@@ -80,6 +80,36 @@ impl Desk {
         ctx.request_repaint();
     }
 
+    /// `path` is already in our folder.
+    pub fn set_video_background(&mut self, ctx: &mut Context, path: String, playlist: Option<String>) {
+        let old = match playlist {
+            Some(uri) => self.extra.playlist_backgrounds.insert(uri, path),
+            None => self.extra.custom_background.replace(path),
+        };
+        if let Some(old) = old {
+            discard(&old);
+        }
+        ctx.toast(Some(Icon::Check), tr("Custom background updated"));
+        self.save();
+        ctx.request_repaint();
+    }
+
+    pub fn set_playlist_background(&mut self, ctx: &mut Context, uri: String, source: &str) {
+        match store(source, "bg", BACKGROUND) {
+            Some(path) => self.set_video_background(ctx, path, Some(uri)),
+            None => ctx.toast(Some(Icon::Warning), tr("Couldn't use this image")),
+        }
+    }
+
+    pub fn remove_playlist_background(&mut self, ctx: &mut Context, uri: &str) {
+        if let Some(old) = self.extra.playlist_backgrounds.remove(uri) {
+            discard(&old);
+            ctx.toast(Some(Icon::Check), tr("Custom background removed"));
+            self.save();
+            ctx.request_repaint();
+        }
+    }
+
     pub fn set_playlist_cover(&mut self, ctx: &mut Context, uri: &str, source: Option<&str>) {
         use std::hash::{Hash, Hasher};
         if !uri.starts_with("spotify:") {

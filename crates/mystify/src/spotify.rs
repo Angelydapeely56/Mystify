@@ -31,13 +31,21 @@ pub fn head_cover(w: f32) -> f32 {
     if w < 600. { 115. } else if w < 860. { 162. } else { 208. }
 }
 /// A panel that `face` paints, since flat glass is opaque and has small corners.
-fn slab(id: &str, a: Rect) -> Panel {
-    let clear = Material { tint: None, shadow: 0., glass_tint_response: 0., ..Material::REGULAR };
-    Panel::new(id, a).padding(0.).material(clear)
+fn slab(id: &str, a: Rect, glass: bool) -> Panel {
+    let material = if glass {
+        // Liquid glass: the picture behind is blurred and bent at the edges.
+        Material { tint: Some(panel_color().fade(0.34)), blur: 9., refraction: 28., depth: 18., rim: 1., glass_tint_response: 0., ..Material::REGULAR }
+    } else {
+        Material { tint: None, shadow: 0., glass_tint_response: 0., ..Material::REGULAR }
+    };
+    Panel::new(id, a).padding(0.).material(material)
 }
-fn face(ui: &mut Ui, a: Rect, radius: f32, has_bg: bool) {
+fn face(ui: &mut Ui, a: Rect, radius: f32, has_bg: bool, glass: bool) {
     let mut p = ui.painter();
-    p.fill(a, radius, panel_color().fade(if has_bg { 0.7 } else { 1. }));
+    p.fill(a, radius, panel_color().fade(if glass { 0.12 } else if has_bg { 0.7 } else { 1. }));
+    if glass {
+        p.stroke(a, radius, 1., Color::white(0.16));
+    }
     outline(&mut p, a, radius, 1.);
 }
 
@@ -170,12 +178,13 @@ impl Desk {
         ];
 
         let has_bg = self.has_background();
+        let glass = has_bg && !self.extra.flat_panels;
         if expand < 0.999 {
             self.top_bar(ctx, rect(0., strip, s.width(), TOP), 1. - expand);
             if !full_page && !auto_hide {
-                slab("library", shelf).presence(1. - expand).show(ctx, |ui| {
+                slab("library", shelf, glass).presence(1. - expand).show(ctx, |ui| {
                     ui.clip = ui.clip.intersect(shelf);
-                    face(ui, shelf, t.radius, has_bg);
+                    face(ui, shelf, t.radius, has_bg, glass);
                     if fold > 0.5 { self.spotify_rail(ui) } else { self.spotify_shelf(ui) }
                 });
                 self.library_edge(ctx, shelf, edge, room);
@@ -238,26 +247,32 @@ impl Desk {
                     self.mixer.panel_width = Some((panel_w - r.delta.x).clamp(296., max_mix));
                 }
             }
-            slab("mix-panel", mix_rect).presence(mix_t).padding(0.).show(ctx, |ui| {
+            slab("mix-panel", mix_rect, glass).presence(mix_t).padding(0.).show(ctx, |ui| {
                 ui.clip = ui.clip.intersect(mix_rect);
-                face(ui, mix_rect, t.radius, has_bg);
+                face(ui, mix_rect, t.radius, has_bg, glass);
                 self.spotify_mix_editor(ui);
             });
         }
         if expand < 0.999 {
             let bar = self.v.floating[0];
-            region(ctx, "player", bar, |ui| {
+            let draw = |ui: &mut Ui| {
                 ui.opacity = 1. - expand;
                 if has_bg {
                     ui.painter().fill(bar, 0., css::active().bg_top.unwrap_or(Color::BLACK).fade(0.38));
                 }
                 if theme.parts.get(Part::PlayerFrame) == 1 {
                     let a = player_frame(bar, gap, player_top);
-                    ui.painter().fill(a, t.radius, panel_color());
+                    ui.painter().fill(a, t.radius, panel_color().fade(if glass { 0.28 } else { 1. }));
                     outline(&mut ui.painter(), a, t.radius, 1.);
                 }
                 self.spotify_bar(ui, bar)
-            });
+            };
+            // Glass is drawn over what came before it, so the controls go inside it.
+            if glass && theme.parts.get(Part::PlayerFrame) == 1 {
+                slab("player-glass", player_frame(bar, gap, player_top), true).corner(t.radius).show(ctx, draw);
+            } else {
+                region(ctx, "player", bar, draw);
+            }
         }
         if expand > 0.001 {
             let color = self.v.dynamic_cover_color.unwrap_or_else(|| self.cover_color(song.as_ref().map(|t| (&t.art, t.color))));
@@ -267,10 +282,10 @@ impl Desk {
             self.stage(ctx, Rect { min: vec2(SIDE, strip + 16.), max: vec2(right - SIDE, s.bottom() - 16.) }, expand)
         }
         if pane > 0.001 && !mix_editor {
-            slab("inspector", side).show(ctx, |ui| {
+            slab("inspector", side, glass).show(ctx, |ui| {
                 // It slides out from the library when that is on the right.
                 ui.clip = ui.clip.intersect(Rect { min: side.min, max: vec2(end, side.bottom()) });
-                face(ui, side, t.radius, has_bg);
+                face(ui, side, t.radius, has_bg, glass);
                 self.side_panel(ui)
             });
         }
@@ -449,7 +464,8 @@ impl Desk {
             });
             let right_of_search = x + 56. + field;
             let mut x = w - 44.;
-            self.me(ui, sub(a, x, 16., 32., 32.));
+            self.v.picture = sub(a, x, 16., 32., 32.);
+            self.me(ui, self.v.picture);
             if !self.extra.compact_header_menu {
                 if !self.extra.features.disable_friends {
                     x -= 40.;

@@ -116,6 +116,7 @@ impl Desk {
             }
             Lyric { line, full } => {
                 if !line.trim().is_empty() {
+                    list.push(Entry::new(Icon::Photo, tr("Copy as picture card"), Do::LyricCard(line.trim().to_owned())));
                     list.push(Entry::new(
                         Icon::Copy,
                         tr("Copy line"),
@@ -641,6 +642,10 @@ impl Desk {
                 tr("Set custom cover"),
                 Do::Cover(u.clone()),
             ));
+            list.push(Entry::new(Icon::Photo, tr("Set playlist background"), Do::Backdrop(u.clone())));
+            if self.extra.playlist_backgrounds.contains_key(&u) {
+                list.push(Entry::new(Icon::Trash, tr("Remove playlist background"), Do::BackdropReset(u.clone())));
+            }
             if self.extra.playlist_covers.contains_key(&u) {
                 list.push(Entry::new(
                     Icon::Trash,

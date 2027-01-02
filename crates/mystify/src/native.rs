@@ -162,6 +162,14 @@ pub fn pick_image() -> Option<String> {
     )
 }
 
+/// A picture, or something that moves.
+pub fn pick_background() -> Option<String> {
+    #[cfg(windows)]
+    return run_dialog_filtered(FOS_FILEMUSTEXIST, Some(("Pictures and videos", crate::motion::PICKER)));
+    #[cfg(not(windows))]
+    pick_image()
+}
+
 pub fn pick_lyrics_file() -> Option<String> {
     #[cfg(windows)]
     return run_dialog_filtered(
@@ -467,46 +475,7 @@ pub fn decode_canvas_sized(bytes: Vec<u8>, width: u32, height: u32) -> Option<Ve
             if index < frames.len() {
                 continue;
             }
-            let buf = s.ConvertToContiguousBuffer().ok()?;
-            let plane = buf.cast::<IMF2DBuffer>().ok();
-            let (pitch, rows, len) = if let Some(ref p) = plane {
-                let len = p.GetContiguousLength().ok()? as usize;
-                let mut scanline0 = std::ptr::null_mut();
-                let mut stride = 0i32;
-                let pitch = if p.GetScanline0AndPitch(&mut scanline0, &mut stride).is_ok() && stride != 0 {
-                    Some(stride.unsigned_abs() as usize)
-                } else {
-                    None
-                };
-                if let Some(pitch) = pitch.filter(|&pt| pt >= w && pt.saturating_mul(h).saturating_mul(3) / 2 <= len) {
-                    let rows = (len * 2 / (pitch * 3)).max(h);
-                    (pitch, rows, len)
-                } else {
-                    let (pitch, rows) = layout(w, h, len)?;
-                    (pitch, rows, len)
-                }
-            } else {
-                let len = buf.GetCurrentLength().ok()? as usize;
-                let (pitch, rows) = layout(w, h, len)?;
-                (pitch, rows, len)
-            };
-            tmp.resize(len, 0);
-            if let Some(plane) = plane {
-                plane.ContiguousCopyTo(&mut tmp).ok()?;
-            } else {
-                let mut ptr = std::ptr::null_mut();
-                let mut size = 0;
-                buf.Lock(&mut ptr, None, Some(&mut size)).ok()?;
-                let valid = !ptr.is_null() && size as usize == len;
-                if valid {
-                    tmp.copy_from_slice(std::slice::from_raw_parts(ptr, len))
-                }
-                buf.Unlock().ok()?;
-                if !valid {
-                    return None;
-                }
-            }
-            let frame = Arc::new(scale_to(&tmp, w, h, pitch, rows, dw, dh));
+            let frame = Arc::new(nv12_of(&s, &mut tmp, w, h, dw, dh)?);
             while frames.len() < index.min(179) {
                 frames.push(frames.last().cloned().unwrap_or_else(|| frame.clone()))
             }
@@ -515,6 +484,116 @@ pub fn decode_canvas_sized(bytes: Vec<u8>, width: u32, height: u32) -> Option<Ve
         Some(frames)
     }
 }
+/// The decoder's sample as NV12 of the wanted size.
+#[cfg(windows)]
+unsafe fn nv12_of(s: &IMFSample, tmp: &mut Vec<u8>, w: usize, h: usize, dw: usize, dh: usize) -> Option<Vec<u8>> {
+    let buf = s.ConvertToContiguousBuffer().ok()?;
+    let plane = buf.cast::<IMF2DBuffer>().ok();
+    let (pitch, rows, len) = if let Some(ref p) = plane {
+        let len = p.GetContiguousLength().ok()? as usize;
+        let mut scanline0 = std::ptr::null_mut();
+        let mut stride = 0i32;
+        let pitch = if p.GetScanline0AndPitch(&mut scanline0, &mut stride).is_ok() && stride != 0 {
+            Some(stride.unsigned_abs() as usize)
+        } else {
+            None
+        };
+        if let Some(pitch) = pitch.filter(|&pt| pt >= w && pt.saturating_mul(h).saturating_mul(3) / 2 <= len) {
+            let rows = (len * 2 / (pitch * 3)).max(h);
+            (pitch, rows, len)
+        } else {
+            let (pitch, rows) = layout(w, h, len)?;
+            (pitch, rows, len)
+        }
+    } else {
+        let len = buf.GetCurrentLength().ok()? as usize;
+        let (pitch, rows) = layout(w, h, len)?;
+        (pitch, rows, len)
+    };
+    tmp.resize(len, 0);
+    if let Some(plane) = plane {
+        plane.ContiguousCopyTo(tmp).ok()?;
+    } else {
+        let mut ptr = std::ptr::null_mut();
+        let mut size = 0;
+        buf.Lock(&mut ptr, None, Some(&mut size)).ok()?;
+        let valid = !ptr.is_null() && size as usize == len;
+        if valid {
+            tmp.copy_from_slice(std::slice::from_raw_parts(ptr, len))
+        }
+        buf.Unlock().ok()?;
+        if !valid {
+            return None;
+        }
+    }
+
+    Some(scale_to(tmp, w, h, pitch, rows, dw, dh))
+}
+
+/// Reads the video at `path` again and again until nobody listens. A full channel makes it wait.
+#[cfg(windows)]
+pub fn play_video(path: &str, width: u32, height: u32, fps: f64, to: std::sync::mpsc::SyncSender<Arc<Vec<u8>>>) {
+    let path = windows::core::HSTRING::from(path);
+    unsafe {
+        if CoInitializeEx(None, COINIT_MULTITHREADED).is_err() {
+            return;
+        }
+        let _apt = Apartment(true);
+        if MFStartup(MF_VERSION, MFSTARTUP_FULL).is_err() {
+            return;
+        }
+        let _mf = Media;
+        // Ends when the file cannot be read or gave no picture, and when the receiver is gone.
+        while loop_once(&path, width as usize, height as usize, fps, &to).is_some() {}
+    }
+}
+
+#[cfg(windows)]
+unsafe fn loop_once(
+    path: &windows::core::HSTRING,
+    dw: usize,
+    dh: usize,
+    fps: f64,
+    to: &std::sync::mpsc::SyncSender<Arc<Vec<u8>>>,
+) -> Option<()> {
+    let reader = MFCreateSourceReaderFromURL(path, None).ok()?;
+    let video = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
+    let mt = MFCreateMediaType().ok()?;
+    mt.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).ok()?;
+    mt.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12).ok()?;
+    reader.SetCurrentMediaType(video, None, &mt).ok()?;
+    let dims = reader.GetCurrentMediaType(video).ok()?.GetUINT64(&MF_MT_FRAME_SIZE).ok()?;
+    let (w, h) = ((dims >> 32) as usize, dims as u32 as usize);
+    if !(2..=4096).contains(&w) || !(2..=4096).contains(&h) || w % 2 != 0 || h % 2 != 0 {
+        return None;
+    }
+    let mut tmp = Vec::new();
+    let mut sent = 0u64;
+    let mut origin = None;
+    loop {
+        let (mut flags, mut ts, mut sample) = (0, 0, None);
+        reader.ReadSample(video, 0, None, Some(&mut flags), Some(&mut ts), Some(&mut sample)).ok()?;
+        if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+            return (sent > 0).then_some(());
+        }
+        let Some(s) = sample else { continue };
+        let elapsed = ts.saturating_sub(*origin.get_or_insert(ts)) as f64 / 10_000_000.;
+        let index = (elapsed * fps).round() as u64;
+        if index < sent {
+            continue;
+        }
+        let frame = Arc::new(nv12_of(&s, &mut tmp, w, h, dw, dh)?);
+        // A slow source shows a frame more than once. A gap in the file is not waited out for long.
+        for _ in 0..(index + 1 - sent).min(fps as u64) {
+            to.send(frame.clone()).ok()?;
+        }
+        sent = index + 1;
+    }
+}
+
+#[cfg(not(windows))]
+pub fn play_video(_: &str, _: u32, _: u32, _: f64, _: std::sync::mpsc::SyncSender<Arc<Vec<u8>>>) {}
+
 // MF may expose coded macroblocks (e.g. 1088 wide) around a 1080px picture.
 #[cfg(windows)]
 fn layout(w: usize, h: usize, len: usize) -> Option<(usize, usize)> {

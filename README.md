@@ -21,6 +21,41 @@
   <img src="docs/images/home.webp" alt="Mystify Home page in Liquid Glass layout">
 </p>
 
+## Rain and the floating dock
+
+The pictures below use made-up songs and covers.
+
+<p align="center">
+  <img src="docs/images/fork/drain.gif" alt="The window full of water, drunk up through a pipe from the profile picture">
+</p>
+
+**Dynamic Island dock** (off until you turn it on): a small pill with the cover and music bars. Point at it for previous, pause, next and seek; scroll for volume; the mic button opens synced lyrics beside it; drag it anywhere.
+
+<p align="center">
+  <img src="docs/images/fork/dock.png" alt="The dock closed, open, and with lyrics">
+</p>
+
+**Rain that fills the window**: it ripples under the pointer, the cards float on it, and when it is full a pipe drinks it up and it starts again.
+
+| | |
+|---|---|
+| <img src="docs/images/fork/rain-home.webp" alt="Home with the Rain theme and glass panels"> | <img src="docs/images/fork/water.webp" alt="Water risen over the Home cards"> |
+
+**Also here**
+
+- The Rain theme on a new install, and liquid glass panels
+- Animated backgrounds: a video, GIF or YouTube link (needs `yt-dlp`, and `ffmpeg` for GIFs), Snow, Fireflies, or your own effect as a small JSON file
+- A background of its own for each playlist
+- A background that follows the song's mood, with public domain pictures from Openverse (off until you turn it on)
+- Lyric lines copied as a picture card
+- A search box in Settings
+
+<p align="center">
+  <img src="docs/images/fork/settings-search.webp" alt="Searching Settings for the dock">
+</p>
+
+---
+
 ## About Mystify
 
 Mystify is an independent desktop client for your Spotify library and local music collection, written from the ground up in Rust. Instead of wrapping a web browser in Electron or Chromium, Mystify draws its interface directly on the GPU using a custom `wgpu` UI toolkit (`rust-glass`). That keeps startup quick, scrolling responsive, and memory and VRAM usage low — even while you leave it open all day alongside games or heavy creative apps.

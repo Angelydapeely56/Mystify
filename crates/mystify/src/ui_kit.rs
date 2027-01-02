@@ -1294,6 +1294,7 @@ pub struct Art {
     since: f64,
     drift: Drift,
     has_old: bool,
+    video: Option<crate::motion::Video>,
 }
 fn url_hash(url: &str) -> u64 {
     let mut hash = 0xcbf29ce484222325u64;
@@ -1570,6 +1571,22 @@ impl Art {
         art: &ImageSet,
         dim: u8,
     ) -> bool {
+        let video = art.sources.first().and_then(|s| s.url.strip_prefix("mystify-cover:")).filter(|p| crate::motion::is_video(p));
+        if self.video.as_ref().map(|v| v.path.as_str()) != video {
+            if let Some(old) = self.video.take() {
+                old.close(ctx);
+            }
+            self.video = video.map(crate::motion::Video::open);
+        }
+        if let Some(video) = &mut self.video {
+            let drawn = video.draw(ctx);
+            let scrim = dim.min(90) as f32 / 100.;
+            if drawn && scrim > 0.001 {
+                let all = ctx.screen;
+                ctx.background().fill(all, 0., Color::black(scrim));
+            }
+            return drawn;
+        }
         let side = ctx.screen.width().max(ctx.screen.height()).max(1280.);
         let Some((id, born, aspect)) = self.picture(ctx, jobs, art, side, ArtworkQuality::Highest) else {
             return false;

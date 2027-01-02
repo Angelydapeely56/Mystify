@@ -1989,6 +1989,7 @@ impl Desk {
         }
     }
     fn best(&mut self, ui: &mut Ui, b: Rect, c: &Card) {
+        let b = self.bob(ui.ctx, b);
         let tall = b.height() > 160.;
         let z = if tall { b.height() - 96. } else { 96. };
         let art = sub(b, 16., 16., z, z);
@@ -2030,6 +2031,7 @@ impl Desk {
     }
     /// Cover, title and subtitle. `b` is as wide as the cover and 46 taller.
     pub fn tile(&mut self, ui: &mut Ui, key: impl Hash, b: Rect, c: &Card, menu: Menu) {
+        let b = self.bob(ui.ctx, b);
         let w = b.width();
         let art = sub(b, 0., 0., w, w);
         self.card(ui, key, b, c, menu, (art, c.round), |d, ui, r, h| {
@@ -2058,6 +2060,7 @@ impl Desk {
     /// A compact card: cover, name, one grey line. It is the `n`-th on its page, where the same
     /// one may come again, and `on` marks what is playing.
     fn entry(&mut self, ui: &mut Ui, n: usize, b: Rect, c: &Card, on: bool) {
+        let b = self.bob(ui.ctx, b);
         let flat = css::spotify();
         let art = if flat { sub(b, 0., 0., b.height(), b.height()) } else { sub(b, 4., 4., ENTRY - 8., ENTRY - 8.) };
         self.card(ui, ("entry", n, &c.uri), b, c, self.card_target(c), (art, false), |d, ui, r, h| {

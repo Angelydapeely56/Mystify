@@ -438,7 +438,10 @@ impl Desk {
     }
     /// The picture behind the app and how much it is darkened, in percent.
     pub fn background_picture(&self) -> Option<(ImageSet, u8)> {
-        if let Some(path) = &self.extra.custom_background {
+        // The playlist on screen, then the one that plays, then the background of every page.
+        let own = [self.route.uri(), &self.audio.context_uri].into_iter().find_map(|uri| self.extra.playlist_backgrounds.get(uri));
+        let mood = self.v.mood_picture.as_ref().filter(|_| self.extra.mood_background);
+        if let Some(path) = own.or(mood).or(self.extra.custom_background.as_ref()) {
             return Some((custom_background_art(path), self.extra.custom_background_dim));
         }
         let theme = self.themes.find(self.effective_theme())?;
