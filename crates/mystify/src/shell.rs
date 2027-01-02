@@ -352,6 +352,7 @@ impl Desk {
     /// Starts a frame: shortcuts and the release notes. Returns whether the notes are up.
     fn begin(&mut self, ctx: &mut Context) -> bool {
         ctx.scroll_speed = self.extra.scroll_speed();
+        ctx.theme.scroll_bars = !self.extra.hide_scrollbars;
         if let Some(percent) = display::zoom_input(ctx, self.extra.percent()) {
             self.set_zoom(ctx, percent);
         }
@@ -738,7 +739,7 @@ impl Desk {
             });
             self.v.page_targets = self.v.right_targets.len();
         } else {
-            self.content(ctx, page, (1. - expand * 2.).max(0.), (inset, bar_h + gap + 20.), (28., 72.), lang_alpha, lang_slide);
+            self.content(ctx, page, (1. - expand * 2.).max(0.), (inset, bar_h + gap + 20.), (44., 72.), lang_alpha, lang_slide);
             self.v.page_targets = self.v.right_targets.len();
         }
         if auto_hide {
@@ -1426,7 +1427,8 @@ impl Desk {
             let i = &ctx.input;
             let outside = i.pressed && i.pointer.is_some_and(|p| !panel.contains(p) && !field.contains(p));
             let left = !self.v.searching && !i.down && !i.pressed && !i.released;
-            if outside || left || !i.focused || self.v.fullscreen {
+            let dragging_song = ctx.dragged::<library::DraggedSongs>().is_some();
+            if outside || left || !i.focused || self.v.fullscreen || dragging_song {
                 self.v.search_history_open = false
             }
         }
@@ -1456,6 +1458,9 @@ impl Desk {
                         let h = self.extra.row_hover(ui.ctx, r.id, inside);
                         ui.painter().fill(b, 12., tone(0.08 * h));
                         let is_track = is_track_recent(item);
+                        if is_track {
+                            self.maybe_start_song_drag(ui.ctx, r.id, || vec![self.recent_item_track(item)]);
+                        }
                         let person = item.uri.starts_with("spotify:user:");
                         let round = item.kind == EntityKind::Artist || person || item.uri.starts_with("spotify:author:");
                         let art = sub(b, 6., 6., 40., 40.);
@@ -1479,7 +1484,7 @@ impl Desk {
                         ui.opacity *= h;
                         if icon(ui, ("forget", &item.uri), sub(b, b.width() - 42., 9., 34., 34.), Icon::Close, tr("Remove from recent searches"), false) {
                             gone = Some(item.uri.clone())
-                        } else if r.clicked() {
+                        } else if r.clicked() && ui.ctx.dragged::<library::DraggedSongs>().is_none() {
                             opened = Some((item.clone(), art))
                         }
                         ui.opacity = old;
@@ -1525,7 +1530,9 @@ impl Desk {
     }
     pub fn history_buttons(&mut self, ui: &mut Ui, a: Rect) {
         let w = a.width() * 0.5;
-        for (i, ic, label, on) in [(0., Icon::ChevronLeft, "Back", !self.v.past.is_empty()), (1., Icon::ChevronRight, "Forward", !self.v.forward.is_empty())] {
+        let can_back = !self.v.past.is_empty() || self.v.expanded;
+        let can_forward = !self.v.forward.is_empty() || (self.v.forward_expanded && self.audio.now_playing.is_some());
+        for (i, ic, label, on) in [(0., Icon::ChevronLeft, "Back", can_back), (1., Icon::ChevronRight, "Forward", can_forward)] {
             let b = sub(a, i * w, 0., w, a.height());
             if !on {
                 ui.painter().icon(b.center(), 19., ic, tone(0.26))

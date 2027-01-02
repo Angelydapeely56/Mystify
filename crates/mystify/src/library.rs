@@ -2433,23 +2433,44 @@ impl Desk {
             }
             if can_reorder {
                 if let Some((ref target_uri, ref target_uid)) = source {
-                    let reorder_match = ui.ctx.dragged::<DraggedSongs>().and_then(|d| d.reorder.clone());
-                    if let Some((drag_uri, drag_uid)) = reorder_match {
-                        if drag_uri == *target_uri && drag_uid != *target_uid {
+                    let dragged = ui
+                        .ctx
+                        .dragged::<DraggedSongs>()
+                        .map(|d| (d.reorder.clone(), !d.tracks.is_empty()));
+                    if let Some((reorder_match, has_tracks)) = dragged {
+                        let same_list_move = reorder_match
+                            .as_ref()
+                            .filter(|(drag_uri, drag_uid)| drag_uri == target_uri && drag_uid != target_uid)
+                            .cloned();
+                        let external_insert = has_tracks
+                            && reorder_match.as_ref().map(|(u, _)| u.as_str()) != Some(target_uri.as_str());
+                        if same_list_move.is_some() || external_insert {
                             let drop_rect = b.intersect(ui.clip);
                             if drop_rect.width() > 0. && drop_rect.height() > 0. {
                                 if ui.ctx.drag_over::<DraggedSongs>(drop_rect) {
                                     let after = ui.ctx.input.pointer.is_some_and(|p| p.y >= b.center().y);
                                     draw_drop_line(ui, b, after);
                                 }
-                                if ui.ctx.take_drop::<DraggedSongs>(drop_rect).is_some() {
+                                if let Some(dropped) = ui.ctx.take_drop::<DraggedSongs>(drop_rect) {
                                     let after = ui.ctx.input.pointer.is_some_and(|p| p.y >= b.center().y);
                                     let pos = if after {
                                         actions::PlaylistPosition::AfterUid(target_uid.clone())
                                     } else {
                                         actions::PlaylistPosition::BeforeUid(target_uid.clone())
                                     };
-                                    self.change(ui.ctx, changes::Change::Move(drag_uri, drag_uid, pos));
+                                    if let Some((drag_uri, drag_uid)) = same_list_move {
+                                        self.change(ui.ctx, changes::Change::Move(drag_uri, drag_uid, pos));
+                                    } else if !dropped.tracks.is_empty() {
+                                        self.change(
+                                            ui.ctx,
+                                            changes::Change::Insert(
+                                                target_uri.clone(),
+                                                dropped.tracks,
+                                                pos,
+                                                list.name.to_owned(),
+                                            ),
+                                        );
+                                    }
                                 }
                             }
                         }

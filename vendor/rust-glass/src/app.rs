@@ -1554,6 +1554,7 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                     let old_scale = live.settled_scale.max(0.25);
                     let new_scale = scale_factor.max(0.25);
                     let old_mon = live.settled_monitor;
+                    let dragging = pointer_drag_active();
                     let dest_mon = destination_monitor_key(&live.window, old_mon, new_scale);
                     let same_mon = dest_mon == old_mon;
                     let min_size = self.app.layout_min_size(self.options.min_size);
@@ -1571,12 +1572,13 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                             let _ = inner_size_writer.request_inner_size(target);
                             live.settled_size = target;
                         }
-                        if pointer_drag_active() {
+                        if dragging {
+                            // Let the OS finish the drag cleanly; only clamp after drop if needed.
                             live.needs_clamp = true;
                         }
                     }
                     live.settled_scale = new_scale;
-                    if !same_mon {
+                    if !dragging && !same_mon {
                         live.settled_monitor = dest_mon;
                     }
                     live.pending_monitor = None;
@@ -1664,36 +1666,41 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
                 let mon = monitor_key(&live.window);
                 let clamp_after_dpi = std::mem::take(&mut live.needs_clamp);
                 live.pending_monitor = None;
-                if mon != live.settled_monitor {
-                    apply_monitor_transition(live, mon, self.app.layout_min_size(self.options.min_size));
+                if clamp_after_dpi {
+                    // WM_DPICHANGED already positioned and scaled the window during the drag.
+                    // Record the settled monitor and only clamp if the window overflows or went off-screen.
+                    live.settled_monitor = mon;
+                    live.settled_scale = live.window.scale_factor().max(0.25);
+                    if !live.window.is_maximized()
+                        && live.window.fullscreen().is_none()
+                        && let Some((area_pos, area_size)) = monitor_work_area(&live.window)
+                    {
+                        let cur = live.window.inner_size();
+                        let scale = live.settled_scale;
+                        let target = clamp_size_to_monitor(
+                            cur,
+                            scale,
+                            area_size,
+                            self.app.layout_min_size(self.options.min_size),
+                        );
+                        if target != cur && cur.width > 0 && cur.height > 0 {
+                            let _ = live.window.request_inner_size(target);
+                        }
+                        let used = if target != cur && cur.width > 0 && cur.height > 0 { target } else { cur };
+                        if let Ok(pos) = live.window.outer_position() {
+                            if needs_offscreen_clamp(pos, used, area_pos, area_size, scale) {
+                                let new_pos = position_after_resize(pos, cur, used, area_pos, area_size, scale);
+                                if new_pos != pos {
+                                    live.window.set_outer_position(new_pos);
+                                }
+                            }
+                        }
+                        live.settled_size = used;
+                    }
                     self.present = true;
                     self.redraw = true;
-                } else if clamp_after_dpi
-                    && !live.window.is_maximized()
-                    && live.window.fullscreen().is_none()
-                    && let Some((area_pos, area_size)) = monitor_work_area(&live.window)
-                {
-                    let cur = live.window.inner_size();
-                    let scale = live.window.scale_factor().max(0.25);
-                    let target = fit_size_for_monitor(
-                        cur,
-                        scale,
-                        scale,
-                        None,
-                        Some(area_size),
-                        self.app.layout_min_size(self.options.min_size),
-                    );
-                    if target != cur && cur.width > 0 && cur.height > 0 {
-                        let _ = live.window.request_inner_size(target);
-                    }
-                    let used = if target != cur && cur.width > 0 && cur.height > 0 { target } else { cur };
-                    if let Ok(pos) = live.window.outer_position() {
-                        let new_pos = position_after_resize(pos, cur, used, area_pos, area_size, scale);
-                        if new_pos != pos {
-                            live.window.set_outer_position(new_pos);
-                        }
-                    }
-                    live.settled_size = used;
+                } else if mon != live.settled_monitor {
+                    apply_monitor_transition(live, mon, self.app.layout_min_size(self.options.min_size));
                     self.present = true;
                     self.redraw = true;
                 }
@@ -1946,19 +1953,20 @@ fn apply_monitor_transition(
     if live.window.is_maximized() || live.window.fullscreen().is_some() {
         return;
     }
-    let Some((mon_pos, mon_size)) = new_mon else { return };
+    let Some((mon_pos, mon_size)) = monitor_work_area(&live.window).or(new_mon) else { return };
     let cur = live.window.inner_size();
     if cur.width == 0 || cur.height == 0 {
         return;
     }
-    // If Windows Aero Snap or a manual resize already changed the size during the move,
-    // keep that size and only clamp it inside the destination monitor.
+    // If Windows WM_DPICHANGED (ScaleFactorChanged) or Aero Snap already scaled/resized the window
+    // during this move, never scale it a second time — only clamp if it overflows the work area.
+    let dpi_changed = (old_scale - new_scale).abs() > 0.01;
     let already_resized = live.settled_size.width > 0
         && live.settled_size.height > 0
         && ((cur.width as i64 - live.settled_size.width as i64).abs() > 4
             || (cur.height as i64 - live.settled_size.height as i64).abs() > 4);
-    let target = if already_resized {
-        fit_size_for_monitor(cur, new_scale, new_scale, None, Some(mon_size), min_logical)
+    let target = if dpi_changed || already_resized {
+        clamp_size_to_monitor(cur, new_scale, mon_size, min_logical)
     } else {
         fit_size_for_monitor(
             cur,
@@ -1972,13 +1980,54 @@ fn apply_monitor_transition(
     if target != cur {
         let _ = live.window.request_inner_size(target);
     }
+    // Only reposition if the window was actually resized or its title bar landed off-screen.
+    // Never yank a normal window back across monitor bezels after the user drops it.
     if let Ok(pos) = live.window.outer_position() {
-        let new_pos = position_after_resize(pos, cur, target, mon_pos, mon_size, new_scale);
-        if new_pos != pos {
-            live.window.set_outer_position(new_pos);
+        if target != cur || needs_offscreen_clamp(pos, target, mon_pos, mon_size, new_scale) {
+            let new_pos = position_after_resize(pos, cur, target, mon_pos, mon_size, new_scale);
+            if new_pos != pos {
+                live.window.set_outer_position(new_pos);
+            }
         }
     }
     live.settled_size = target;
+}
+
+/// Clamps `size` to fit inside `area` without rescaling a window that was already sized by the OS.
+fn clamp_size_to_monitor(
+    size: PhysicalSize<u32>,
+    scale: f64,
+    area: PhysicalSize<u32>,
+    min_logical: (f32, f32),
+) -> PhysicalSize<u32> {
+    if area.width == 0 || area.height == 0 {
+        return size;
+    }
+    let scale = scale.max(0.25);
+    let min_w = (min_logical.0 as f64 * scale).round().max(1.0) as u32;
+    let min_h = (min_logical.1 as f64 * scale).round().max(1.0) as u32;
+    let reserve = (96.0 * scale).round() as u32;
+    let max_w = area.width.saturating_sub(reserve / 4).max(1);
+    let max_h = area.height.saturating_sub(reserve).max(1);
+    let w = size.width.max(min_w).min(max_w);
+    let h = size.height.max(min_h).min(max_h);
+    PhysicalSize::new(w, h)
+}
+
+/// Returns `true` only when a window's title bar would be unreachable on `mon_pos..mon_size`.
+fn needs_offscreen_clamp(
+    pos: PhysicalPosition<i32>,
+    size: PhysicalSize<u32>,
+    mon_pos: PhysicalPosition<i32>,
+    mon_size: PhysicalSize<u32>,
+    scale: f64,
+) -> bool {
+    let reserve = (48.0 * scale.max(0.25)).round() as i32;
+    let margin = (64.0 * scale.max(0.25)).round() as i32;
+    let top_out = pos.y < mon_pos.y || pos.y > mon_pos.y + (mon_size.height as i32 - reserve).max(0);
+    let horiz_out = pos.x + size.width as i32 <= mon_pos.x + margin
+        || pos.x >= mon_pos.x + mon_size.width as i32 - margin;
+    top_out || horiz_out
 }
 
 /// Re-fits a maximized borderless window to its current monitor's work area on Windows
@@ -2217,6 +2266,34 @@ fn monitor_transition_preserves_screen_proportion_and_clamps_to_destination() {
     );
     assert!(d6_pos.x >= -2960 && d6_pos.x + d1_to_d6.width as i32 <= 0, "{d6_pos:?}");
     assert!(d6_pos.y >= 0 && d6_pos.y + d1_to_d6.height as i32 <= 1848, "{d6_pos:?}");
+
+    // Mixed-DPI drag from 2560x1440 @ 100% -> 1920x1080 @ 125%: a window placed on the
+    // destination monitor must not be flagged as offscreen or snapped back to the origin.
+    let dst_pos = PhysicalPosition::new(2560, 0);
+    let clamped = clamp_size_to_monitor(PhysicalSize::new(1600, 900), 1.25, mon_1080, min);
+    assert!(clamped.width <= 1920 && clamped.height <= 1080, "{clamped:?}");
+    assert!(!needs_offscreen_clamp(
+        PhysicalPosition::new(2620, 40),
+        clamped,
+        dst_pos,
+        mon_1080,
+        1.25,
+    ));
+    // A window left completely above or off the right edge is flagged for clamping.
+    assert!(needs_offscreen_clamp(
+        PhysicalPosition::new(2620, -200),
+        clamped,
+        dst_pos,
+        mon_1080,
+        1.25,
+    ));
+    assert!(needs_offscreen_clamp(
+        PhysicalPosition::new(2560 + 1900, 40),
+        clamped,
+        dst_pos,
+        mon_1080,
+        1.25,
+    ));
 }
 
 /// Center the window on its monitor, smaller if it would not fit.

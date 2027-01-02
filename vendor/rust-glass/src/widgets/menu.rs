@@ -74,7 +74,6 @@ impl Widget for MenuItem<'_> {
         }
         let h = ui.ctx.animate_bool(r.id, r.hovered, Tuning::SNAP);
         let st = TextStyle::new(ui.ctx.theme.body_size).weight(Weight::Medium);
-        let l = ui.layout_text(self.label, &st);
         let s = ui.layout_text(self.shortcut, &TextStyle::new(ui.ctx.theme.caption_size));
         let c = if self.destructive { Color::RED } else { ui.surface.text_color() };
         let (fill, sec) = (ui.surface.fill_color(), ui.surface.secondary_color());
@@ -89,13 +88,36 @@ impl Widget for MenuItem<'_> {
             p.icon(vec2(x + 9.0, cy), 18.0, i, c);
             x += 30.0;
         }
-        p.text(vec2(x, cy - l.size.y * 0.5), &l, c);
         let mut rx = r.rect.max.x - 12.0;
         if self.checked {
             p.icon(vec2(rx - 8.0, cy), 16.0, Icon::Check, c);
             rx -= 24.0;
         }
-        p.text(vec2(rx - s.size.x, cy - s.size.y * 0.5), &s, sec);
+        let label_right = if self.shortcut.is_empty() {
+            rx
+        } else {
+            p.text(vec2(rx - s.size.x, cy - s.size.y * 0.5), &s, sec);
+            rx - s.size.x - 12.0
+        };
+        drop(p);
+        let max_label_w = (label_right - x).max(16.0);
+        let l = ui.layout_text(self.label, &st);
+        let l = if l.size.x > max_label_w {
+            let mut clipped = String::with_capacity(self.label.len());
+            for ch in self.label.chars() {
+                clipped.push(ch);
+                let probe = format!("{clipped}…");
+                if ui.ctx.measure(&probe, st.size, st.weight).x > max_label_w {
+                    clipped.pop();
+                    break;
+                }
+            }
+            let fitted = format!("{}…", clipped.trim_end());
+            ui.layout_text(&fitted, &st)
+        } else {
+            l
+        };
+        ui.painter().text(vec2(x, cy - l.size.y * 0.5), &l, c);
         ui.focus_ring(r.id, r.rect, 14.0);
         r
     }

@@ -1686,5 +1686,7 @@
   "{what} in your library for “{q}”": "“{q}” için kitaplığında {what}",
   "{what} in your library yet": "Kitaplığında henüz {what}",
   "“{name}” has stopped. Settings shows why.": "“{name}” durdu. Nedeni Ayarlar’da.",
-  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur"
+  "← Skip   ↑ Play in full   → Like   Esc Stop": "← Geç   ↑ Tamamını çal   → Beğen   Esc Durdur",
+  "Hide scrollbars": "Kaydırma çubuklarını gizle",
+  "Requires Canvas to be enabled in your Spotify account settings (Content and display → Canvas).": "Spotify hesap ayarlarınızda Canvas’ın açık olmasını gerektirir (İçerik ve ekran → Canvas)."
 }

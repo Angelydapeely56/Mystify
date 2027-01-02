@@ -991,9 +991,16 @@ impl Desk {
                 if this.extra.auto_hide_sidebar {
                     setting_hint(ui, tr("Hides the left sidebar until you move the pointer to the left edge of the window."));
                 }
+                if this.setting_switch(ui, tr("Hide scrollbars"), this.extra.hide_scrollbars) {
+                    this.extra.hide_scrollbars ^= true;
+                    this.save();
+                }
                 if this.setting_switch(ui, tr("Canvas in Now Playing"), this.extra.canvas) {
                     this.extra.canvas ^= true;
                     this.save()
+                }
+                if this.extra.canvas {
+                    setting_hint(ui, tr("Requires Canvas to be enabled in your Spotify account settings (Content and display → Canvas)."));
                 }
                 if this.setting_switch(
                     ui,

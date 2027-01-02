@@ -4,7 +4,7 @@ use crate::client::ApiClient;
 use crate::error::SpotifyError;
 use crate::pathfinder::Pathfinder;
 use crate::proto::{field_bytes, field_string, first_bytes, first_varint, parse_fields};
-use mystify_proto::endpoints::SPCLIENT_BASE;
+use crate::spclient::SpClient;
 use serde_json::json;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -46,7 +46,8 @@ pub async fn load_canvas(
     }))
 }
 
-/// Loads Canvas metadata via spclient's `canvaz-cache/v0/canvases` protobuf endpoint.
+/// Loads Canvas metadata via spclient's `canvaz-cache/v0/canvases` protobuf endpoint,
+/// including desktop `Client-Token`, `App-Platform`, and `Spotify-App-Version` headers.
 pub async fn load_canvas_spclient(
     api: &ApiClient,
     track_uri: &str,
@@ -55,17 +56,8 @@ pub async fn load_canvas_spclient(
     field_string(&mut entity, 1, track_uri);
     let mut body = Vec::new();
     field_bytes(&mut body, 1, &entity);
-    let url = format!("{SPCLIENT_BASE}/canvaz-cache/v0/canvases");
-    let raw = api
-        .post_bytes_with_headers(
-            &url,
-            body,
-            &[
-                ("Content-Type", "application/x-protobuf"),
-                ("Accept", "application/x-protobuf"),
-            ],
-        )
-        .await?;
+    let sp = SpClient::new(api.clone());
+    let raw = sp.post_canvaz(body).await?;
     parse_canvaz_response(&raw, track_uri)
 }
 
@@ -76,14 +68,31 @@ pub async fn load_canvas_with_fallback(
     api: &ApiClient,
     track_uri: &str,
 ) -> Result<Option<CanvasInfo>, SpotifyError> {
+    load_canvas_with_fallback_diag(pf, api, track_uri)
+        .await
+        .map(|(info, _)| info)
+}
+
+/// Like [`load_canvas_with_fallback`], also returning a compact diagnostic detail string
+/// explaining which source succeeded or why both endpoints returned empty.
+pub async fn load_canvas_with_fallback_diag(
+    pf: &Pathfinder,
+    api: &ApiClient,
+    track_uri: &str,
+) -> Result<(Option<CanvasInfo>, String), SpotifyError> {
     match load_canvas(pf, track_uri).await {
-        Ok(Some(info)) if info.url.is_some() => Ok(Some(info)),
-        Ok(_) => match load_canvas_spclient(api, track_uri).await {
-            Ok(found) => Ok(found),
-            Err(_) => Ok(None),
-        },
+        Ok(Some(info)) if info.url.is_some() => Ok((Some(info), "pathfinder".into())),
+        Ok(pf_res) => {
+            let pf_note = if pf_res.is_some() { "pathfinder=no_url" } else { "pathfinder=null" };
+            match load_canvas_spclient(api, track_uri).await {
+                Ok(Some(found)) => Ok((Some(found), format!("spclient ({pf_note})"))),
+                Ok(None) => Ok((None, format!("{pf_note}, spclient=empty"))),
+                Err(sp_err) => Ok((None, format!("{pf_note}, spclient_err={sp_err}"))),
+            }
+        }
         Err(graphql_err) => match load_canvas_spclient(api, track_uri).await {
-            Ok(found) => Ok(found),
+            Ok(Some(found)) => Ok((Some(found), format!("spclient (pathfinder_err={graphql_err})"))),
+            Ok(None) => Ok((None, format!("pathfinder_err={graphql_err}, spclient=empty"))),
             Err(_) => Err(graphql_err),
         },
     }

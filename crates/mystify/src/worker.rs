@@ -1585,20 +1585,20 @@ impl Jobs {
         let j = self.clone();
         tokio::spawn(async move {
             let pf = Pathfinder::new(j.api.clone());
-            let result = match canvas::load_canvas_with_fallback(&pf, &j.api, &u).await {
-                Ok(Some(info)) => {
+            let result = match canvas::load_canvas_with_fallback_diag(&pf, &j.api, &u).await {
+                Ok((Some(info), diag)) => {
                     crate::crash::record(
                         "canvas",
                         format!(
-                            "meta ok uri={u} kind={} has_url={}",
+                            "meta ok uri={u} source={diag} kind={} has_url={}",
                             if info.kind.is_empty() { "unknown" } else { &info.kind },
                             info.url.is_some()
                         ),
                     );
                     Ok(Some(info))
                 }
-                Ok(None) => {
-                    crate::crash::record("canvas", format!("meta none uri={u}"));
+                Ok((None, diag)) => {
+                    crate::crash::record("canvas", format!("meta none uri={u} ({diag})"));
                     Ok(None)
                 }
                 Err(err) => {

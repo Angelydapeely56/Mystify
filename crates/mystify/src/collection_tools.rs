@@ -119,6 +119,8 @@ pub struct LyricSearch {
     pub focus: bool,
     /// The panel with the timing of the song.
     pub offset_open: bool,
+    /// Which lyrics surface opened the offset popup (`true` = full-screen/stage, `false` = side panel).
+    pub offset_owner: Option<bool>,
     pub offset_input: String,
     pub offset_focus: bool,
 }

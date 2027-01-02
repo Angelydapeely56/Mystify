@@ -16,6 +16,8 @@ pub enum Change {
     Delete(String),
     Add(String, Track, String),
     AddMany(String, Vec<Track>, String),
+    /// Insert one or more tracks into an owned playlist at a specific row position.
+    Insert(String, Vec<Track>, Position, String),
     /// One song into some lists and out of others, with their addresses and names.
     Lists {
         track: Track,
@@ -118,7 +120,7 @@ impl Change {
             Public(_, true) => tr("Made public"),
             Public(_, false) => tr("Made private"),
             Delete(_) => tr("Removed from library"),
-            Add(..) | AddMany(..) => tr("Added to playlist"),
+            Add(..) | AddMany(..) | Insert(..) => tr("Added to playlist"),
             Restore(..) => tr("Song restored"),
             Remove(..) | RemoveMany(..) => tr("Removed from playlist"),
             Move(..) => tr("Track moved"),
@@ -194,6 +196,12 @@ impl Change {
                 let uris: Vec<String> = ts.iter().map(local_files::spotify_playlist_uri).collect();
                 actions::add_to_playlist(a, &u, &uris, Position::Bottom, None).await?;
             }
+            Insert(u, ts, pos, _) => {
+                let uris: Vec<String> = ts.iter().map(local_files::spotify_playlist_uri).collect();
+                for uris in uris.chunks(100) {
+                    actions::add_to_playlist(a, &u, uris, pos.clone(), None).await?
+                }
+            }
             Lists { track, liked, add, remove } => {
                 let uri = local_files::spotify_playlist_uri(&track);
                 match liked {
@@ -244,7 +252,7 @@ impl Change {
                 let lists = add.iter().map(|(u, _)| u).chain(remove).map(|u| Route::item(u));
                 lists.chain(liked.map(|_| Route::item(LIKED))).chain([Route::library()]).collect()
             }
-            Add(u, ..) | AddMany(u, ..) | Restore(u, ..) | Remove(u, _) | RemoveMany(u, _) | RestoreMany(u, _) | Move(u, ..) | Edit(u, ..) | Public(u, _)
+            Add(u, ..) | AddMany(u, ..) | Insert(u, ..) | Restore(u, ..) | Remove(u, _) | RemoveMany(u, _) | RestoreMany(u, _) | Move(u, ..) | Edit(u, ..) | Public(u, _)
                 if !u.contains(":folder:") =>
             {
                 vec![Route::item(u), Route::library()]
@@ -370,6 +378,12 @@ impl Change {
                             l.uids.push(String::new())
                         }
                     }
+                    Insert(_, ts, pos, _) => {
+                        l.uids.resize(l.tracks.len(), String::new());
+                        let i = insert_at(&l.uids, pos, l.tracks.len());
+                        l.tracks.splice(i..i, ts.iter().cloned().map(normalize_playlist_track));
+                        l.uids.splice(i..i, ts.iter().map(|_| String::new()));
+                    }
                     Restore(_, t, pos) => {
                         l.uids.resize(l.tracks.len(), String::new());
                         let i = insert_at(&l.uids, pos, l.tracks.len());
@@ -456,7 +470,7 @@ impl Desk {
             _ => None,
         };
         let recent = match &c {
-            Add(u, _, name) | AddMany(u, _, name) => Some((u.clone(), name.clone())),
+            Add(u, _, name) | AddMany(u, _, name) | Insert(u, _, _, name) => Some((u.clone(), name.clone())),
             Lists { add, .. } => add.first().cloned(),
             Create(name, false) if self.v.create_add_track.is_some() => Some((String::new(), name.clone())),
             _ => None,
@@ -469,7 +483,7 @@ impl Desk {
             _ => false,
         };
         let mut keys = c.keys();
-        if !matches!(c, Like(..) | LikeMany(_) | Lists { .. } | Follow(..) | Add(..) | AddMany(..) | Restore(..) | Remove(..) | RemoveMany(..) | RestoreMany(..) | Move(..)) {
+        if !matches!(c, Like(..) | LikeMany(_) | Lists { .. } | Follow(..) | Add(..) | AddMany(..) | Insert(..) | Restore(..) | Remove(..) | RemoveMany(..) | RestoreMany(..) | Move(..)) {
             keys.extend(
                 self.pages
                     .keys()
@@ -549,7 +563,7 @@ impl Desk {
                 operation: "add",
                 uris: vec![t.uri.clone()],
             }),
-            AddMany(u, ts, _) => Some(extensions::ChangeNotice::Playlist {
+            AddMany(u, ts, _) | Insert(u, ts, _, _) => Some(extensions::ChangeNotice::Playlist {
                 uri: u.clone(),
                 operation: "add",
                 uris: ts.iter().map(|t| t.uri.clone()).collect(),
