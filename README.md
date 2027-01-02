@@ -172,7 +172,7 @@ Cargo outputs the binary to `target/release/Mystify.exe`.
 <details>
 <summary><b>Linux build steps (Ubuntu/Debian, Fedora, Arch)</b></summary>
 
-Requires Rust 1.90+, a C compiler, a working Vulkan driver (`vulkaninfo`), and audio/SSL/D-Bus/windowing development headers:
+Requires Rust 1.90+, a C compiler, and audio/SSL/D-Bus/windowing development headers. Vulkan is used when available; when it is not, Mystify falls back to its CPU renderer automatically:
 
 ```bash
 # Ubuntu / Debian
@@ -193,9 +193,13 @@ cd Mystify
 cargo run --locked --release -p mystify
 ```
 
+Mystify runs on Vulkan when a working GPU driver is available. If Vulkan is missing or no usable adapter is found, it falls back to CPU rendering and still starts.
+
 If Wayland misbehaves on your GPU driver, try launching with `WINIT_UNIX_BACKEND=x11`.
 
 On Fedora, `packaging/fedora/build-rpm.sh` builds an RPM from a checkout (`sudo dnf install rpm-build` first; the `-devel` packages above are needed too). The package lands in `dist/fedora/`.
+
+`packaging/linux/build-binary.sh` builds a portable Linux binary tarball from a checkout. The result lands in `dist/linux/` as `Mystify-<version>-linux-<arch>.tar.gz` with `SHA256SUMS.txt`; unpack it and run `./Mystify`, or follow `INSTALL.txt` to add the launcher entry and icon.
 
 </details>
 

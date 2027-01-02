@@ -269,12 +269,19 @@ pub(crate) fn run_ui(
     }
 }
 
-struct Live {
-    window: Arc<Window>,
+struct GpuState {
     gpu: Gpu,
     surface: wgpu::Surface<'static>,
     config: wgpu::SurfaceConfiguration,
     renderer: Option<Renderer>,
+}
+
+struct Live {
+    window: Arc<Window>,
+    gpu: Option<GpuState>,
+    /// CPU presentation surface on Linux, used when no hardware graphics adapter is available.
+    #[cfg(target_os = "linux")]
+    software_surface: Option<crate::raster::LinuxSurface>,
     raster: Option<crate::raster::Raster>,
     /// Radius of the window corners in points, 0 for a surface without alpha.
     corner: f32,
@@ -297,11 +304,16 @@ struct Live {
     needs_clamp: bool,
 }
 
-/// What outlives a destroyed window, so that images and glyphs are still there in the next one.
-struct Parked {
+struct ParkedGpu {
     gpu: Gpu,
     config: wgpu::SurfaceConfiguration,
     renderer: Option<Renderer>,
+}
+
+/// What outlives a destroyed window, so that images and glyphs are still there in the next one.
+struct Parked {
+    gpu: Option<ParkedGpu>,
+    raster: Option<crate::raster::Raster>,
 }
 
 fn present_mode(vsync: bool) -> wgpu::PresentMode {
@@ -650,71 +662,126 @@ impl<A: App> Host<A> {
         };
         // Prefer the native DX12 stack on Windows, then Vulkan, then WARP.
         // Some third-party Vulkan drivers crash while creating the device even
-        // though DX12 works, so DX12 is the safer default.
-        let (gpu, surface) = if cfg!(windows) && std::env::var_os("WGPU_BACKEND").is_none() {
-            let dx = open(Gpu::instance_for(wgpu::Backends::DX12), false);
-            match dx {
-                Ok((gpu, surface)) if gpu.adapter.get_info().device_type != wgpu::DeviceType::Cpu => {
-                    (gpu, surface)
-                }
-                dx_soft => {
-                    let vk = open(Gpu::instance_for(wgpu::Backends::VULKAN), false);
-                    match vk {
-                        Ok((gpu, surface))
-                            if gpu.adapter.get_info().device_type != wgpu::DeviceType::Cpu =>
-                        {
-                            (gpu, surface)
+        // though DX12 works, so DX12 is the safer default. On Linux, a machine
+        // without a usable Vulkan adapter (or with no Vulkan at all) falls
+        // back to the CPU rasterizer instead of failing to start.
+        let opened: Result<Option<(Gpu, wgpu::Surface<'static>)>, String> =
+            if cfg!(windows) && std::env::var_os("WGPU_BACKEND").is_none() {
+                let dx = open(Gpu::instance_for(wgpu::Backends::DX12), false);
+                let pair = match dx {
+                    Ok((gpu, surface)) if gpu.adapter.get_info().device_type != wgpu::DeviceType::Cpu => {
+                        (gpu, surface)
+                    }
+                    dx_soft => {
+                        let vk = open(Gpu::instance_for(wgpu::Backends::VULKAN), false);
+                        match vk {
+                            Ok((gpu, surface))
+                                if gpu.adapter.get_info().device_type != wgpu::DeviceType::Cpu =>
+                            {
+                                (gpu, surface)
+                            }
+                            vk_soft => dx_soft
+                                .ok()
+                                .or(vk_soft.ok())
+                                .or_else(|| open(Gpu::instance_for(wgpu::Backends::DX12), true).ok())
+                                .or_else(|| open(Gpu::instance_for(wgpu::Backends::VULKAN), true).ok())
+                                .ok_or_else(|| {
+                                    "no usable Windows graphics adapter (DX12/Vulkan/WARP failed)"
+                                        .to_string()
+                                })?,
                         }
-                        vk_soft => dx_soft
-                            .ok()
-                            .or(vk_soft.ok())
-                            .or_else(|| open(Gpu::instance_for(wgpu::Backends::DX12), true).ok())
-                            .or_else(|| open(Gpu::instance_for(wgpu::Backends::VULKAN), true).ok())
-                            .ok_or_else(|| {
-                                "no usable Windows graphics adapter (DX12/Vulkan/WARP failed)"
-                                    .to_string()
-                            })?,
+                    }
+                };
+                Ok(Some(pair))
+            } else if cfg!(target_os = "linux") && std::env::var_os("WGPU_BACKEND").is_none() {
+                match open(Gpu::instance(), false) {
+                    Ok(pair) if pair.0.adapter.get_info().device_type != wgpu::DeviceType::Cpu => {
+                        Ok(Some(pair))
+                    }
+                    Ok(_) => {
+                        log::info!("no hardware Vulkan adapter; using the CPU renderer");
+                        Ok(None)
+                    }
+                    Err(error) => {
+                        log::warn!("Vulkan graphics unavailable ({error}); using the CPU renderer");
+                        Ok(None)
                     }
                 }
-            }
+            } else {
+                Ok(Some(match open(Gpu::instance(), false) {
+                    Ok(gpu) => gpu,
+                    Err(_) => open(Gpu::instance(), true)?,
+                }))
+            };
+        let opened = opened?;
+        let mut gpu_state = None;
+        let mut raster = None;
+        #[cfg(target_os = "linux")]
+        let mut software_surface = None;
+        let mut corner = 0.0;
+        let mut mailbox = false;
+        if let Some((gpu, surface)) = opened {
+            let info = gpu.adapter.get_info();
+            self.ctx.paint.software = info.device_type == wgpu::DeviceType::Cpu
+                || info.name.contains("Microsoft Basic Render");
+            let caps = surface.get_capabilities(&gpu.adapter);
+            let format = caps
+                .formats
+                .iter()
+                .copied()
+                .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
+                .unwrap_or(caps.formats[0]);
+            let size = window.inner_size();
+            let mut config = surface
+                .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
+                .ok_or("the surface is not supported by the adapter")?;
+            config.format = format;
+            let cpu = cfg!(windows) && self.ctx.paint.software;
+            config.present_mode = present_mode(o.vsync);
+            // With one frame, the processor and the graphics card take turns, and both have to be done
+            // within a single refresh. That is 8 ms at 120 Hz, and a miss halves the rate.
+            config.desired_maximum_frame_latency = FRAME_QUEUE;
+            corner = round_corners(&window, &caps, &mut config, self.app.corner_radius());
+            self.ctx.paint.transparent = corner > 0.0;
+            if !cpu { surface.configure(&gpu.device, &config); }
+            let renderer = (!cpu).then(|| Renderer::new(&gpu, format));
+            if cpu { raster = Some(crate::raster::Raster::default()); }
+            log::info!("rendering on {}", gpu.describe());
+            self.ctx.graphics = format!("{}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info).trim_end().trim_end_matches(", driver").into();
+            mailbox = caps.present_modes.contains(&wgpu::PresentMode::Mailbox);
+            gpu_state = Some(GpuState { gpu, surface, config, renderer });
         } else {
-            match open(Gpu::instance(), false) {
-                Ok(gpu) => gpu,
-                Err(_) => open(Gpu::instance(), true)?,
+            self.ctx.paint.software = true;
+            self.ctx.paint.transparent = false;
+            log::info!("rendering on CPU (software rasterizer)");
+            self.ctx.graphics = "CPU software rasterizer".into();
+            raster = Some(crate::raster::Raster::default());
+            #[cfg(target_os = "linux")]
+            {
+                software_surface = Some(crate::raster::LinuxSurface::new(el, window.clone())?);
             }
-        };
-        let info = gpu.adapter.get_info();
-        self.ctx.paint.software = info.device_type == wgpu::DeviceType::Cpu
-            || info.name.contains("Microsoft Basic Render");
-        let caps = surface.get_capabilities(&gpu.adapter);
-        let format = caps
-            .formats
-            .iter()
-            .copied()
-            .find(|f| matches!(f, wgpu::TextureFormat::Bgra8Unorm | wgpu::TextureFormat::Rgba8Unorm))
-            .unwrap_or(caps.formats[0]);
-        let size = window.inner_size();
-        let mut config = surface
-            .get_default_config(&gpu.adapter, size.width.max(1), size.height.max(1))
-            .ok_or("the surface is not supported by the adapter")?;
-        config.format = format;
-        let cpu = cfg!(windows) && self.ctx.paint.software;
-        config.present_mode = present_mode(o.vsync);
-        // With one frame, the processor and the graphics card take turns, and both have to be done
-        // within a single refresh. That is 8 ms at 120 Hz, and a miss halves the rate.
-        config.desired_maximum_frame_latency = FRAME_QUEUE;
-        let corner = round_corners(&window, &caps, &mut config, self.app.corner_radius());
-        self.ctx.paint.transparent = corner > 0.0;
-        if !cpu { surface.configure(&gpu.device, &config); }
-        let renderer = (!cpu).then(|| Renderer::new(&gpu, format));
-        let raster = cpu.then(crate::raster::Raster::default);
-        log::info!("rendering on {}", gpu.describe());
-        self.ctx.graphics = format!("{}, {:?}, {:?}, driver {} {}", info.name, info.device_type, info.backend, info.driver, info.driver_info).trim_end().trim_end_matches(", driver").into();
+        }
         let settled_scale = window.scale_factor().max(0.25);
         let settled_monitor = monitor_key(&window);
         let settled_size = window.inner_size();
-        let mailbox = caps.present_modes.contains(&wgpu::PresentMode::Mailbox);
-        Ok(Live { window, gpu, surface, config, renderer, raster, corner, mailbox, cursor: Cursor::Default, cursor_hidden: false, access, ime: None, settled_scale, settled_monitor, settled_size, pending_monitor: None, needs_clamp: false })
+        Ok(Live {
+            window,
+            gpu: gpu_state,
+            #[cfg(target_os = "linux")]
+            software_surface,
+            raster,
+            corner,
+            mailbox,
+            cursor: Cursor::Default,
+            cursor_hidden: false,
+            access,
+            ime: None,
+            settled_scale,
+            settled_monitor,
+            settled_size,
+            pending_monitor: None,
+            needs_clamp: false,
+        })
     }
 
     fn enter_idle(&mut self) {
@@ -728,8 +795,14 @@ impl<A: App> Host<A> {
         let renderer = self
             .live
             .as_mut()
-            .and_then(|l| l.renderer.as_mut())
-            .or_else(|| self.parked.as_mut().and_then(|p| p.renderer.as_mut()));
+            .and_then(|l| l.gpu.as_mut())
+            .and_then(|g| g.renderer.as_mut())
+            .or_else(|| {
+                self.parked
+                    .as_mut()
+                    .and_then(|p| p.gpu.as_mut())
+                    .and_then(|g| g.renderer.as_mut())
+            });
         if let Some(renderer) = renderer {
             let removed: std::collections::HashSet<crate::paint::ImageId> =
                 self.ctx.removed_images.drain(..).collect();
@@ -751,13 +824,16 @@ impl<A: App> Host<A> {
             }
             return;
         }
-        let Some(Live { window, gpu, config, renderer, .. }) = self.live.take() else { return };
+        let Some(Live { window, gpu, raster, .. }) = self.live.take() else { return };
         if window.fullscreen().is_none() {
             let size = window.inner_size().to_logical(window.scale_factor());
             self.options.size = (size.width, size.height);
         }
         self.app.window_dropped();
-        self.parked = Some(Parked { gpu, config, renderer });
+        self.parked = Some(Parked {
+            gpu: gpu.map(|GpuState { gpu, config, renderer, .. }| ParkedGpu { gpu, config, renderer }),
+            raster,
+        });
         self.events = abandoned_input();
         self.ctx.set_accessibility(false);
         self.window_dark = None;
@@ -767,31 +843,93 @@ impl<A: App> Host<A> {
     /// Opens the window again after [`Self::hide`] destroyed it.
     fn reopen(&mut self, el: &ActiveEventLoop) {
         let Some(mut p) = self.parked.take() else { return };
+        let Some(mut g) = p.gpu.take() else {
+            #[cfg(target_os = "linux")]
+            {
+                match self.open_window(el) {
+                    Ok((window, access)) => match crate::raster::LinuxSurface::new(el, window.clone()) {
+                        Ok(surface) => {
+                            self.ctx.paint.software = true;
+                            self.ctx.paint.transparent = false;
+                            self.app.host_window(window.clone());
+                            let settled_scale = window.scale_factor().max(0.25);
+                            let settled_monitor = monitor_key(&window);
+                            let settled_size = window.inner_size();
+                            self.live = Some(Live {
+                                window,
+                                gpu: None,
+                                software_surface: Some(surface),
+                                raster: p.raster.or_else(|| Some(crate::raster::Raster::default())),
+                                corner: 0.0,
+                                mailbox: false,
+                                cursor: Cursor::Default,
+                                cursor_hidden: false,
+                                access,
+                                ime: None,
+                                settled_scale,
+                                settled_monitor,
+                                settled_size,
+                                pending_monitor: None,
+                                needs_clamp: false,
+                            });
+                        }
+                        Err(e) => {
+                            log::error!("the window stays hidden: {e}");
+                            self.parked = Some(p);
+                        }
+                    },
+                    Err(e) => {
+                        log::error!("the window stays hidden: {e}");
+                        self.parked = Some(p);
+                    }
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = (el, p);
+            return;
+        };
         let opened = self.open_window(el).and_then(|(window, access)| {
-            let surface = p.gpu.instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
-            let caps = surface.get_capabilities(&p.gpu.adapter);
-            if !caps.formats.contains(&p.config.format) {
+            let surface = g.gpu.instance.create_surface(window.clone()).map_err(|e| e.to_string())?;
+            let caps = surface.get_capabilities(&g.gpu.adapter);
+            if !caps.formats.contains(&g.config.format) {
                 return Err("the surface has another format than the one before".into());
             }
-            let corner = round_corners(&window, &caps, &mut p.config, self.app.corner_radius());
+            let corner = round_corners(&window, &caps, &mut g.config, self.app.corner_radius());
             Ok((window, access, surface, corner))
         });
         match opened {
             Ok((window, access, surface, corner)) => {
                 self.ctx.paint.transparent = corner > 0.0;
                 // Makes the first frame configure the surface.
-                p.config.width = 0;
+                g.config.width = 0;
                 self.app.host_window(window.clone());
-                let Parked { gpu, config, renderer } = p;
+                let ParkedGpu { gpu, config, renderer } = g;
                 let settled_scale = window.scale_factor().max(0.25);
                 let settled_monitor = monitor_key(&window);
                 let settled_size = window.inner_size();
                 let mailbox = surface.get_capabilities(&gpu.adapter).present_modes.contains(&wgpu::PresentMode::Mailbox);
-                self.live = Some(Live { window, gpu, surface, config, renderer, raster: None, corner, mailbox, cursor: Cursor::Default, cursor_hidden: false, access, ime: None, settled_scale, settled_monitor, settled_size, pending_monitor: None, needs_clamp: false });
+                self.live = Some(Live {
+                    window,
+                    gpu: Some(GpuState { gpu, surface, config, renderer }),
+                    #[cfg(target_os = "linux")]
+                    software_surface: None,
+                    raster: p.raster,
+                    corner,
+                    mailbox,
+                    cursor: Cursor::Default,
+                    cursor_hidden: false,
+                    access,
+                    ime: None,
+                    settled_scale,
+                    settled_monitor,
+                    settled_size,
+                    pending_monitor: None,
+                    needs_clamp: false,
+                });
             }
             Err(e) => {
                 log::error!("the window stays hidden: {e}");
-                self.parked = Some(p);
+                self.parked = Some(Parked { gpu: Some(g), raster: p.raster });
             }
         }
     }
@@ -815,13 +953,17 @@ impl<A: App> Host<A> {
         } else {
             (present_mode(self.options.vsync), FRAME_QUEUE)
         };
-        if (width, height) != (live.config.width, live.config.height) || live.config.present_mode != mode {
-            live.config.present_mode = mode;
-            live.config.desired_maximum_frame_latency = queue;
-            live.config.width = width;
-            live.config.height = height;
+        if let Some(g) = &mut live.gpu
+            && ((width, height) != (g.config.width, g.config.height) || g.config.present_mode != mode)
+        {
+            g.config.present_mode = mode;
+            g.config.desired_maximum_frame_latency = queue;
+            g.config.width = width;
+            g.config.height = height;
             self.present = true;
-            if live.raster.is_none() { live.surface.configure(&live.gpu.device, &live.config); }
+            if g.renderer.is_some() {
+                g.surface.configure(&g.gpu.device, &g.config);
+            }
         }
         let now = Instant::now();
         let mut interval = 0.0;
@@ -837,7 +979,9 @@ impl<A: App> Host<A> {
         self.wake_at = None;
         self.paced = false;
 
-        if let Some(renderer) = &mut live.renderer { self.ctx.apply_stats(renderer.poll_stats()); }
+        if let Some(renderer) = live.gpu.as_mut().and_then(|g| g.renderer.as_mut()) {
+            self.ctx.apply_stats(renderer.poll_stats());
+        }
         let scale = live.window.scale_factor();
         let ppp = pixels_per_point(PhysicalSize { width, height }, scale, self.app.zoom(), self.app.layout_min_size(self.options.min_size));
         self.ctx.zoom = ppp / scale as f32;
@@ -891,7 +1035,7 @@ impl<A: App> Host<A> {
         let had_uploads = !self.ctx.uploads.is_empty();
         let news = had_uploads || self.ctx.text.has_news();
         let mut same = false;
-        if let Some(renderer) = &mut live.renderer {
+        if let Some(renderer) = live.gpu.as_mut().and_then(|g| g.renderer.as_mut()) {
             let data = self.ctx.paint.data.hash(if live.corner <= 0.0 { 0.0 } else { live.corner * ppp });
             same = std::mem::replace(&mut self.last_data, (data, renderer.quality_step())) == (data, renderer.quality_step())
                 && !news
@@ -912,21 +1056,23 @@ impl<A: App> Host<A> {
             enc = Instant::now();
             self.info.frames_skipped = self.info.frames_skipped.saturating_add(1);
             self.info.last_presented = false;
-        } else if let Some(renderer) = &mut live.renderer {
+        } else if let Some(g) = &mut live.gpu
+            && let Some(renderer) = &mut g.renderer
+        {
             use wgpu::CurrentSurfaceTexture as C;
             // Until it is shown, also when the surface has none to draw on now.
             self.present = true;
-            let frame = match live.surface.get_current_texture() {
+            let frame = match g.surface.get_current_texture() {
                 C::Success(t) => t,
                 C::Suboptimal(t) => {
                     log::warn!("surface suboptimal, scheduling reconfigure");
                     // Use it now, reconfigure on the next frame.
-                    live.config.width = 0;
+                    g.config.width = 0;
                     t
                 }
                 C::Outdated | C::Lost => {
                     log::warn!("surface outdated or lost, reconfiguring");
-                    live.surface.configure(&live.gpu.device, &live.config);
+                    g.surface.configure(&g.gpu.device, &g.config);
                     self.redraw = true;
                     return;
                 }
@@ -944,8 +1090,8 @@ impl<A: App> Host<A> {
             renderer.render(&self.ctx.paint.data, &view, width, height);
             self.info.gpu = renderer.frame_stats;
             live.window.pre_present_notify();
-            live.gpu.queue.present(frame);
-            self.paced = live.config.present_mode != wgpu::PresentMode::Mailbox;
+            g.gpu.queue.present(frame);
+            self.paced = g.config.present_mode != wgpu::PresentMode::Mailbox;
             self.present = false;
             self.shown = now;
             self.info.frames_presented = self.info.frames_presented.saturating_add(1);
@@ -957,6 +1103,16 @@ impl<A: App> Host<A> {
                 let pixels = raster.draw(&self.ctx, width as usize, height as usize);
                 live.window.pre_present_notify();
                 crate::raster::present(&live.window, pixels, width, height);
+            }
+            #[cfg(target_os = "linux")]
+            if let Some(raster) = &mut live.raster {
+                let pixels = raster.draw(&self.ctx, width as usize, height as usize);
+                live.window.pre_present_notify();
+                if let Some(surface) = &mut live.software_surface
+                    && let Err(e) = surface.present(pixels, width, height)
+                {
+                    log::warn!("software present failed: {e}");
+                }
             }
             self.info.frames_presented = self.info.frames_presented.saturating_add(1);
             self.info.last_presented = true;
@@ -1549,7 +1705,9 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
         }
         if self.redraw {
             // The software renderer is too slow for more than its fixed rate.
-            let refresh = (!self.paced && live.renderer.is_some()).then(|| refresh_interval(&live.window)).flatten();
+            let refresh = (!self.paced && live.gpu.as_ref().and_then(|g| g.renderer.as_ref()).is_some())
+                .then(|| refresh_interval(&live.window))
+                .flatten();
             if let Some(dt) = frame_interval(self.app.frame_limit(), self.paced, refresh) {
                 let ready = self.last + dt;
                 if now < ready {
@@ -1568,7 +1726,9 @@ impl<A: App> ApplicationHandler<HostEvent> for Host<A> {
             let soon = now + Duration::from_millis(32);
             until = Some(until.map_or(soon, |at| at.min(soon)));
         }
-        if let Some(renderer)=&mut live.renderer && renderer.stats_pending() {
+        if let Some(renderer) = live.gpu.as_mut().and_then(|g| g.renderer.as_mut())
+            && renderer.stats_pending()
+        {
             let stats = renderer.poll_stats();
             if self.ctx.apply_stats(stats) {
                 self.asked = true;

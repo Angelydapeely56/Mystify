@@ -284,6 +284,42 @@ fn paint(
     }
 }
 
+/// A CPU-presented window surface on Linux (X11 or Wayland shared memory).
+#[cfg(target_os = "linux")]
+pub(crate) struct LinuxSurface {
+    _context: softbuffer::Context<winit::event_loop::OwnedDisplayHandle>,
+    surface: softbuffer::Surface<winit::event_loop::OwnedDisplayHandle, std::sync::Arc<winit::window::Window>>,
+}
+
+#[cfg(target_os = "linux")]
+impl LinuxSurface {
+    pub fn new(
+        el: &winit::event_loop::ActiveEventLoop,
+        window: std::sync::Arc<winit::window::Window>,
+    ) -> Result<Self, String> {
+        let context = softbuffer::Context::new(el.owned_display_handle())
+            .map_err(|e| format!("software display: {e}"))?;
+        let surface = softbuffer::Surface::new(&context, window)
+            .map_err(|e| format!("software surface: {e}"))?;
+        Ok(Self { _context: context, surface })
+    }
+
+    pub fn present(&mut self, pixels: &[u8], w: u32, h: u32) -> Result<(), String> {
+        let width = std::num::NonZeroU32::new(w).ok_or("software surface has zero width")?;
+        let height = std::num::NonZeroU32::new(h).ok_or("software surface has zero height")?;
+        if pixels.len() != w as usize * h as usize * 4 {
+            return Err("software frame has the wrong size".into());
+        }
+        self.surface.resize(width, height).map_err(|e| e.to_string())?;
+        let mut buffer = self.surface.buffer_mut().map_err(|e| e.to_string())?;
+        // The rasterizer stores BGRA; softbuffer wants 0x00RRGGBB.
+        for (dst, src) in buffer.iter_mut().zip(pixels.chunks_exact(4)) {
+            *dst = (u32::from(src[2]) << 16) | (u32::from(src[1]) << 8) | u32::from(src[0]);
+        }
+        buffer.present().map_err(|e| e.to_string())
+    }
+}
+
 #[cfg(windows)]
 pub(crate) fn present(window: &winit::window::Window, pixels: &[u8], w: u32, h: u32) {
     use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};

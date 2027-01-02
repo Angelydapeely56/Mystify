@@ -32,13 +32,30 @@ pub struct ScrollArea {
     id: &'static str,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 struct Axis {
     offset: Spring,
     target: f32,
     content: f32,
     grab: f32,
 }
+
+impl Default for Axis {
+    fn default() -> Self {
+        Self {
+            // Start at rest rather than uninitialised, so the first wheel tick
+            // eases in instead of jumping straight to its target.
+            offset: Spring::new(0.0),
+            target: 0.0,
+            content: 0.0,
+            grab: 0.0,
+        }
+    }
+}
+
+/// A smooth glide that keeps up with the wheel: most of the distance is
+/// covered in the first fifth of a second without feeling abrupt.
+const SCROLL_TUNING: Tuning = Tuning::new(0.24, 1.0);
 
 #[derive(Clone, Copy, Default)]
 struct State {
@@ -298,7 +315,9 @@ pub(crate) fn autoscroll_velocity(delta: f32) -> f32 {
                 ax.target = ax.target.clamp(0.0, max[a]) + if o.abs() < 0.4 { 0.0 } else { o * back };
                 ui.ctx.request_repaint();
             }
-            if ax.offset.step_within(ax.target, Tuning::new(0.17, 1.0), dt, POINTS) {
+            if ui.ctx.theme.reduce_motion {
+                ax.offset.set(ax.target);
+            } else if ax.offset.step_within(ax.target, SCROLL_TUNING, dt, POINTS) {
                 s.last_move = ui.ctx.time;
                 ui.ctx.request_repaint();
             }
@@ -643,6 +662,68 @@ mod tests {
         assert!(dragged > after, "expected hold-drag scroll to continue");
         draw(&mut ctx, 0.28, &[Event::MiddleUp]);
         assert!(!ctx.autoscrolling(), "releasing after drag exits autoscroll");
+    }
+
+    #[test]
+    fn wheel_scroll_glides_instead_of_jumping() {
+        use crate::input::Event;
+        let mut ctx = Context::new();
+        let draw = |ctx: &mut Context, t: f64, events: &[Event]| -> (f32, f32) {
+            let mut position = 0.0;
+            let mut target = 0.0;
+            ctx.begin_frame(vec2(400.0, 200.0), 1.0, t, events);
+            region(ctx, "page", rect(0.0, 0.0, 400.0, 200.0), |ui| {
+                ScrollArea::new().show(ui, |ui| {
+                    ui.space(2000.0);
+                });
+                position = scroll_position(ui, "scroll").y;
+                target = scroll_offset(ui, "scroll").y;
+            });
+            ctx.end_frame();
+            (position, target)
+        };
+        draw(&mut ctx, 0.0, &[Event::PointerMoved(vec2(200.0, 100.0))]);
+        draw(&mut ctx, 1.0 / 60.0, &[]);
+        let (position, target) = draw(&mut ctx, 2.0 / 60.0, &[Event::Scroll(vec2(0.0, -56.0))]);
+        assert!(target > 50.0);
+        assert!(
+            position > 0.0 && position < target * 0.5,
+            "the first wheel tick should ease in, got {position} of {target}"
+        );
+        assert!(ctx.wants_repaint(), "the glide should keep drawing frames");
+        let mut last = position;
+        for i in 3..40 {
+            let (next, _) = draw(&mut ctx, i as f64 / 60.0, &[]);
+            assert!(next >= last);
+            last = next;
+        }
+        assert!((last - target).abs() < 0.05, "settled at {last} instead of {target}");
+    }
+
+    #[test]
+    fn reduce_motion_wheel_scroll_snaps() {
+        use crate::input::Event;
+        let mut ctx = Context::new();
+        ctx.theme.reduce_motion = true;
+        let draw = |ctx: &mut Context, t: f64, events: &[Event]| -> (f32, f32) {
+            let mut position = 0.0;
+            let mut target = 0.0;
+            ctx.begin_frame(vec2(400.0, 200.0), 1.0, t, events);
+            region(ctx, "page", rect(0.0, 0.0, 400.0, 200.0), |ui| {
+                ScrollArea::new().show(ui, |ui| {
+                    ui.space(2000.0);
+                });
+                position = scroll_position(ui, "scroll").y;
+                target = scroll_offset(ui, "scroll").y;
+            });
+            ctx.end_frame();
+            (position, target)
+        };
+        draw(&mut ctx, 0.0, &[Event::PointerMoved(vec2(200.0, 100.0))]);
+        draw(&mut ctx, 1.0 / 60.0, &[]);
+        let (position, target) = draw(&mut ctx, 2.0 / 60.0, &[Event::Scroll(vec2(0.0, -56.0))]);
+        assert!(target > 50.0);
+        assert_eq!(position, target);
     }
 
     #[test]

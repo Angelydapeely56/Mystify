@@ -1,5 +1,10 @@
 Mystify for Linux. It runs where it is: ./Mystify
 
+Mystify uses Vulkan when it is available and automatically falls back to
+its CPU renderer when Vulkan is not available, so no Vulkan driver is
+required. If startup still fails on Wayland, try X11 with
+WINIT_UNIX_BACKEND=x11.
+
 To give it a name and a picture in the launcher, the bar and the tray:
 
   install -Dm755 Mystify ~/.local/bin/Mystify

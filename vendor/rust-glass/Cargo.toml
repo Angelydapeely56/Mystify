@@ -26,6 +26,7 @@ log = "0.4"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 smithay-clipboard = "0.7.2"
+softbuffer = { version = "0.4", default-features = false, features = ["x11", "x11-dlopen", "wayland", "wayland-dlopen"] }
 wgpu = { version = "30", default-features = false, features = ["vulkan"] }
 
 [target.'cfg(windows)'.dependencies]
