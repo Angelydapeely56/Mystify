@@ -94,41 +94,44 @@ impl Desk {
         if let Some(theme) = self.themes.find(&on).cloned() {
             self.theme_schemes_and_settings(ui, &theme);
         }
-        // Spicetify theme importer is available in both Liquid Glass and Mystify layouts.
-        let spice_row = row(ui, 34.);
-        let spice_w = button_width(ui, tr("Import from Spicetify"), 12.5, 42., 162.);
-        let ini_w = button_width(ui, tr("Import color.ini…"), 12.5, 40., 146.);
-        if pill(
-            ui,
-            "theme-import-spicetify",
-            sub(spice_row, 0., 0., spice_w, 32.),
-            tr("Import from Spicetify"),
-            Some(Icon::Folder),
-            self.themes.spicetify_open,
-        ) {
-            self.themes.spicetify_open ^= true;
-            if self.themes.spicetify_open {
-                let dir = super::spicetify::spicetify_themes_dir();
-                let items = dir
-                    .as_deref()
-                    .filter(|d| d.is_dir())
-                    .map(super::spicetify::scan_spicetify_themes_folder)
-                    .unwrap_or_default();
-                self.themes.spicetify_scan = Some((dir, items));
+        // Spicetify / color.ini theme importers are desktop-only.
+        #[cfg(not(target_os = "android"))]
+        {
+            let spice_row = row(ui, 34.);
+            let spice_w = button_width(ui, tr("Import from Spicetify"), 12.5, 42., 162.);
+            let ini_w = button_width(ui, tr("Import color.ini…"), 12.5, 40., 146.);
+            if pill(
+                ui,
+                "theme-import-spicetify",
+                sub(spice_row, 0., 0., spice_w, 32.),
+                tr("Import from Spicetify"),
+                Some(Icon::Folder),
+                self.themes.spicetify_open,
+            ) {
+                self.themes.spicetify_open ^= true;
+                if self.themes.spicetify_open {
+                    let dir = super::spicetify::spicetify_themes_dir();
+                    let items = dir
+                        .as_deref()
+                        .filter(|d| d.is_dir())
+                        .map(super::spicetify::scan_spicetify_themes_folder)
+                        .unwrap_or_default();
+                    self.themes.spicetify_scan = Some((dir, items));
+                }
             }
-        }
-        if pill(
-            ui,
-            "theme-import-ini",
-            sub(spice_row, spice_w + 8., 0., ini_w, 32.),
-            tr("Import color.ini…"),
-            Some(Icon::Download),
-            false,
-        ) {
-            self.jobs.pick_theme();
-        }
-        if self.themes.spicetify_open {
-            self.spicetify_theme_import_panel(ui);
+            if pill(
+                ui,
+                "theme-import-ini",
+                sub(spice_row, spice_w + 8., 0., ini_w, 32.),
+                tr("Import color.ini…"),
+                Some(Icon::Download),
+                false,
+            ) {
+                self.jobs.pick_theme();
+            }
+            if self.themes.spicetify_open {
+                self.spicetify_theme_import_panel(ui);
+            }
         }
         if !css::spotify() {
             if let Some(theme) = self.themes.find(&on).cloned() {

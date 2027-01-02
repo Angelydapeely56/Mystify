@@ -155,7 +155,9 @@ impl Desk {
                     )
                 });
                 if pick.focus {
-                    ui.ctx.set_focus(Some(r.id));
+                    if !cfg!(target_os = "android") {
+                        ui.ctx.set_focus(Some(r.id));
+                    }
                     pick.focus = false;
                 }
                 if let Some(folder) = pick.folder.clone() {

@@ -170,7 +170,9 @@ impl Desk {
             ui.in_rect("now", body, |ui| self.now_playing_view(ui));
             return;
         }
-        if icon(ui, "close", Rect::from_center_size(vec2(a.right() - 26., head.center().y), Vec2::splat(28.)), Icon::Close, tr("Close panel"), false) {
+        if !cfg!(target_os = "android")
+            && icon(ui, "close", Rect::from_center_size(vec2(a.right() - 26., head.center().y), Vec2::splat(28.)), Icon::Close, tr("Close panel"), false)
+        {
             self.v.pane = Pane::None
         }
         if pane == Pane::Queue {
@@ -339,10 +341,15 @@ impl Desk {
             let glyph = if on && self.audio.is_playing() { Icon::Pause } else { Icon::Play };
             ui.painter().fill(art, 3.6, Color::black(0.5 * h));
             ui.painter().icon(art.center(), 20., glyph, WHITE.fade(h));
-            ui.painter().icon(row_menu(b).center(), 20., Icon::Ellipsis, muted_color().fade(h))
+            if !cfg!(target_os = "android") {
+                ui.painter().icon(row_menu(b).center(), 20., Icon::Ellipsis, muted_color().fade(h))
+            }
+        }
+        if cfg!(target_os = "android") {
+            ui.painter().icon(row_menu(b).center(), 20., Icon::Ellipsis, muted_color());
         }
         let x = ROW_PAD + 54.5;
-        let w = b.width() - x - lerp(8., 42., h);
+        let w = b.width() - x - if cfg!(target_os = "android") { 42. } else { lerp(8., 42., h) };
         text(ui, sub(b, x, 8.8, w, 20.), item_title(&i.uri, &i.title), TEXT, Weight::Medium, if on { accent_color() } else { WHITE });
         let e = if explicit { explicit_badge(ui, sub(b, x, 30.2, 14., 18.)) } else { 0. };
         text(ui, sub(b, x + e, 30.2, w - e, 18.), &i18n::subtitle(&strip_html(&i.subtitle)), SMALL, Weight::Regular, muted_color().lerp(text_color(), h))
@@ -448,6 +455,9 @@ impl Desk {
                 let before = ui.opacity;
                 ui.opacity *= hover;
                 if icon(ui, "share", place(43.6), Icon::Share, tr("Share"), false) {
+                    #[cfg(target_os = "android")]
+                    crate::android::share_text(&menus::share_url(&song.uri), None);
+                    #[cfg(not(target_os = "android"))]
                     menus::copy(ui.ctx, &song.uri)
                 }
                 ui.opacity = before

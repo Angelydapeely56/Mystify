@@ -679,6 +679,94 @@ impl Desk {
             Some("track") => tr("Song"),
             _ => tr("Playlist"),
         };
+        if cfg!(target_os = "android") || ui.available_width() < 460. {
+            let full_w = ui.available_width();
+            let art_side = if h.round {
+                (full_w * 0.44).clamp(136., 176.)
+            } else {
+                (full_w * 0.56).clamp(176., 228.)
+            };
+            let cover_row = row(ui, art_side + 12.);
+            let art_rect = Rect::from_center_size(
+                vec2(cover_row.center().x, cover_row.top() + art_side * 0.5 + 4.),
+                Vec2::splat(art_side),
+            );
+            let icon = if h.liked { Icon::Heart } else { Icon::Music };
+            self.hero_cover(ui, art_rect, h.art, h.round, icon);
+            ui.space(8.);
+
+            let title_size = if h.round { 26. } else { 22. };
+            let title_style = TextStyle::new(title_size)
+                .weight(Weight::Bold)
+                .wrap((full_w - if h.verified { 28. } else { 0. }).max(120.))
+                .align(if h.round { TextAlign::Center } else { TextAlign::Left });
+            let title_lay = ui.layout_text(&css::cased(h.title), &title_style);
+            let title_r = row(ui, title_lay.size.y.max(28.));
+            let tx_center = title_r.center().x;
+            let raw_title = css::cased(h.title);
+            let title_wrap = (full_w - if h.verified { 28. } else { 0. }).max(120.);
+            let drawn_w = ui
+                .ctx
+                .measure(&raw_title, title_size, Weight::Bold)
+                .x
+                .min(title_wrap);
+            let shift = if h.round && h.verified { 12. } else { 0. };
+            let tx = if h.round {
+                tx_center - title_lay.size.x * 0.5 - shift
+            } else {
+                title_r.left()
+            };
+            ui.painter().text(vec2(tx, title_r.top()), &title_lay, text_color());
+            if h.verified {
+                let bx = if h.round {
+                    tx_center - shift + drawn_w * 0.5 + 14.
+                } else {
+                    tx + drawn_w + 14.
+                };
+                verified_badge(
+                    ui,
+                    vec2(bx, title_r.top() + title_size * 0.55),
+                    title_size * 0.72,
+                );
+            }
+            ui.space(4.);
+
+            if !h.text.is_empty() && kind == tr("Playlist") {
+                let about = clamp(ui, &h.text, 12.5, Weight::Regular, full_w, 2);
+                let ar = row(ui, about.size.y + 4.);
+                ui.painter().text(ar.min, &about, muted_color());
+            }
+
+            if !h.artists.is_empty() {
+                let artist_r = row(ui, 22.);
+                let t = Track { artists: h.artists.to_vec(), ..Default::default() };
+                self.artist_line_in(ui, ui.make_id("by"), artist_r, &t, 13.5, Weight::Bold, WHITE);
+            } else if !h.owner.is_empty() {
+                let owner_r = row(ui, 22.);
+                if link_text_ex(ui, "owner", owner_r, h.owner, 13.5, Weight::Bold, WHITE).0 {
+                    self.go(Route::User(format!("spotify:user:{}", h.owner_id)))
+                }
+            }
+
+            if !h.facts.is_empty() {
+                let facts = h.facts.join(" · ");
+                let fstyle = TextStyle::new(13.)
+                    .weight(Weight::Regular)
+                    .wrap(full_w)
+                    .align(if h.round { TextAlign::Center } else { TextAlign::Left });
+                let flay = ui.layout_text(&facts, &fstyle);
+                let fr = row(ui, flay.size.y + 2.);
+                let fx = if h.round { fr.center().x - flay.size.x * 0.5 } else { fr.left() };
+                ui.painter().text(vec2(fx, fr.top()), &flay, muted_color());
+            }
+
+            ui.space(14.);
+            let a = row(ui, 52.);
+            self.v.head_actions = a;
+            self.actions(ui, a, h, order);
+            ui.space(8.);
+            return;
+        }
         let w = ui.available_width() - head_cover(ui.available_width()) - 24.;
         let about = (!h.text.is_empty() && kind == tr("Playlist")).then(|| clamp(ui, &h.text, 12.5, Weight::Regular, w, 2));
         let tall = about.as_ref().map_or(0., |l| l.size.y + 6.);

@@ -226,7 +226,24 @@ impl Desk {
         if presence < 1. {
             ctx.request_repaint();
         }
-        m.area = beside(ctx.screen, m.heart, vec2(WIDTH, HEIGHT.min(ctx.screen.height() - 24.)));
+        #[cfg(target_os = "android")]
+        let (safe_top, safe_bottom, safe_left, safe_right) = crate::android::safe_insets(ctx.pixels_per_point);
+        #[cfg(not(target_os = "android"))]
+        let (safe_top, safe_bottom, safe_left, safe_right) = (0., 0., 0., 0.);
+        let safe_screen = rect(
+            ctx.screen.left() + safe_left,
+            ctx.screen.top() + safe_top,
+            (ctx.screen.width() - safe_left - safe_right).max(260.),
+            (ctx.screen.height() - safe_top - safe_bottom).max(300.),
+        );
+        let mobile = cfg!(target_os = "android") || safe_screen.width() < 560.;
+        if mobile {
+            let pw = (safe_screen.width() - 32.).clamp(260., 380.);
+            let ph = (safe_screen.height() * 0.72).clamp(320., 560.);
+            m.area = Rect::from_center_size(safe_screen.center(), vec2(pw, ph));
+        } else {
+            m.area = beside(ctx.screen, m.heart, vec2(WIDTH, HEIGHT.min(ctx.screen.height() - 24.)));
+        }
         if m.order.is_none() {
             let known = !m.lists.is_empty() && m.lists.iter().all(|i| self.v.list_contents.contains_key(&i.uri));
             if m.loaded || known || ctx.time - m.opened > PATIENCE {
@@ -236,18 +253,31 @@ impl Desk {
             }
         }
         let open = m.closing.is_none();
-        let outside = ctx.input.pressed && ctx.input.pointer.is_some_and(|p| !m.area.contains(p) && !m.heart.contains(p));
+        let mut scrim_clicked = false;
+        if mobile {
+            let full = ctx.screen;
+            let scrim_layer = ctx.layer(Id::new(("save-menu-scrim", m.request)), Order::Modal);
+            let mut ui = Ui::new(ctx, scrim_layer, Id::new(("save-menu-scrim", m.request)), full);
+            let r = ui.interact(ui.make_id("scrim"), full, Sense::Click);
+            ui.painter().fill(full, 0., Color::black(0.58 * presence));
+            scrim_clicked = r.clicked();
+        }
+        let outside = if mobile {
+            scrim_clicked
+        } else {
+            ctx.input.pressed && ctx.input.pointer.is_some_and(|p| !m.area.contains(p) && !m.heart.contains(p))
+        };
         let mut done = None;
         let grow = 1. - 0.05 * (1. - presence);
         Panel::new(("save-menu", m.request), m.area.scale_from_center(grow, grow))
             .presence(presence)
             .order(Order::Popup)
-            .padding(PAD)
-            .corner(if css::spotify() { 12. } else { 22. })
+            .padding(if mobile { 16. } else { PAD })
+            .corner(if css::spotify() { if mobile { 18. } else { 12. } } else if mobile { 24. } else { 22. })
             .show(ctx, |ui| {
                 ui.enabled = open;
                 ui.spacing = 0.;
-                done = self.save_menu_content(ui, &mut m);
+                done = self.save_menu_content(ui, &mut m, mobile);
             });
         match done {
             Some(Answer::Done) => self.save_ticks(&m),
@@ -265,10 +295,15 @@ impl Desk {
         }
     }
 
-    fn save_menu_content(&mut self, ui: &mut Ui, m: &mut SaveMenu) -> Option<Answer> {
+    fn save_menu_content(&mut self, ui: &mut Ui, m: &mut SaveMenu, mobile: bool) -> Option<Answer> {
         let mut answer = None;
-        let a = row(ui, 30.);
-        text(ui, sub(a, 8., 0., a.width() - 16., 26.), tr("Add to playlist"), 13.5, Weight::Semibold, muted_color());
+        if mobile {
+            let a = row(ui, 36.);
+            center(ui, sub(a, 0., 0., a.width(), 30.), tr("Add to playlist"), 16.5, Weight::Bold, text_color());
+        } else {
+            let a = row(ui, 30.);
+            text(ui, sub(a, 8., 0., a.width() - 16., 26.), tr("Add to playlist"), 13.5, Weight::Semibold, muted_color());
+        }
         let a = row(ui, 40.);
         ui.in_rect("save-search", a, |ui| {
             ui.add(TextEdit::new(&mut m.query).search().hint(tr("Find a playlist")).width(a.width()))

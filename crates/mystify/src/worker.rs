@@ -1020,7 +1020,7 @@ impl Jobs {
     }
     pub fn pick_download_folder(&self) {
         let j = self.clone();
-        tokio::task::spawn_blocking(move || j.send(Event::PickedDownloadFolder(native::pick_folder())));
+        tokio::task::spawn_blocking(move || j.send(Event::PickedDownloadFolder(native::pick_download_folder())));
     }
     pub fn pick_extension(&self) {
         let j = self.clone();
@@ -1868,11 +1868,17 @@ async fn export_tracks_job(
     quality: AudioQuality,
 ) -> ExportOutcome {
     let dir = PathBuf::from(folder);
-    if let Err(e) = std::fs::create_dir_all(&dir) {
-        return ExportOutcome::Failed(tf(
-            "Couldn't create the download folder: {error}",
-            &[("error", &e.to_string())],
-        ));
+    #[cfg(target_os = "android")]
+    let is_saf_tree = folder.starts_with("content://");
+    #[cfg(not(target_os = "android"))]
+    let is_saf_tree = false;
+    if !is_saf_tree {
+        if let Err(e) = std::fs::create_dir_all(&dir) {
+            return ExportOutcome::Failed(tf(
+                "Couldn't create the download folder: {error}",
+                &[("error", &e.to_string())],
+            ));
+        }
     }
     let sp = SpClient::new(j.api.clone()).with_quality(quality);
     let cache = AudioCache::default_dir();
@@ -1993,6 +1999,37 @@ async fn export_track(
     };
     let (export_format, export_bytes) =
         mystify_core::downloads::prepare_export_audio(format, &data)?;
+    #[cfg(target_os = "android")]
+    if let Some(tree_uri) = dir.to_str().filter(|s| s.starts_with("content://")) {
+        let filename = mystify_core::downloads::export_file_path(
+            std::path::Path::new("."),
+            track,
+            export_format,
+        )
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| format!("{}.{}", track.title, mystify_core::downloads::audio_extension(export_format)));
+        let ext = mystify_core::downloads::audio_extension(export_format);
+        let mime = match ext {
+            "mp3" => "audio/mpeg",
+            "m4a" => "audio/mp4",
+            "aac" => "audio/aac",
+            "flac" => "audio/flac",
+            "wav" => "audio/wav",
+            "opus" => "audio/opus",
+            _ => "audio/ogg",
+        };
+        let tmp_dir = mystify_core::user_data::data_dir().join("tmp_export");
+        let _ = std::fs::create_dir_all(&tmp_dir);
+        let tmp = tmp_dir.join(format!("{}.tmp", uuid::Uuid::new_v4()));
+        std::fs::write(&tmp, export_bytes)?;
+        let res = crate::android::save_file_to_tree(tree_uri, &filename, mime, &tmp);
+        let _ = std::fs::remove_file(&tmp);
+        res.map_err(|msg| {
+            SpotifyError::Io(std::io::Error::new(std::io::ErrorKind::PermissionDenied, msg))
+        })?;
+        return Ok(dir.join(filename));
+    }
     let path = mystify_core::downloads::export_file_path(dir, track, export_format);
     let ext = mystify_core::downloads::audio_extension(export_format);
     let tmp = path.with_extension(format!("{ext}.part"));
@@ -2005,6 +2042,9 @@ async fn export_track(
 }
 
 fn export_error(e: &SpotifyError) -> String {
+    if matches!(e, SpotifyError::Io(io) if io.kind() == std::io::ErrorKind::PermissionDenied) {
+        return tr("Couldn't save to the selected folder. Pick a folder again.").into();
+    }
     let s = e.to_string();
     if s.contains("http status 429") || s.contains("rate-limited") {
         tr("Spotify rate limit reached. Wait a minute and try again.").into()

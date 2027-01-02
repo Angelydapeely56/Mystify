@@ -1342,7 +1342,8 @@ impl Desk {
     fn context_is_device(&self) -> bool {
         let label = &self.audio.context_label;
         let on_device = tf("Playing on {device}", &[("device", "")]);
-        label.starts_with(&on_device) || *label == tr("This computer") || *label == tr("Connect")
+        let self_label = tr(if cfg!(target_os = "android") { "This phone" } else { "This computer" });
+        label.starts_with(&on_device) || *label == self_label || *label == tr("Connect")
     }
     pub fn more_id() -> Id {
         Id::new("player-menu")

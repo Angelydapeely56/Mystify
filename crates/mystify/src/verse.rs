@@ -618,7 +618,10 @@ impl Desk {
             self.extra.lyric_size
         };
         let latin_ratio = self.extra.effective_latin_ratio();
-        let size = if flat {
+        let mobile_big = cfg!(target_os = "android") && big && width < 480.;
+        let size = if mobile_big {
+            (laid_for * 0.064).clamp(22., 28.)
+        } else if flat {
             (laid_for * 0.034).clamp(18., 48.)
         } else if big {
             (laid_for * 0.045).clamp(20., 64.)
@@ -626,7 +629,7 @@ impl Desk {
             20.
         } * lyric_scale(lyric_size);
         let centered = big && !flat;
-        let wrap = laid_for * if big { 0.83 } else { 0.90 };
+        let wrap = laid_for * if mobile_big { 0.90 } else if big { 0.83 } else { 0.90 };
         let style = TextStyle::new(size).weight(Weight::Bold).wrap(wrap).align(if centered {
             TextAlign::Center
         } else if l.is_rtl {
@@ -714,7 +717,9 @@ impl Desk {
                 (0., 0.)
             };
             let manual = ui.make_id("manual");
-            if ui.ctx.input.scroll.y != 0. && ui.ctx.input.pointer.is_some_and(|p| b.contains(p)) {
+            let scrolled = ui.ctx.input.scroll.y != 0.
+                || (cfg!(target_os = "android") && ui.ctx.input.down && ui.ctx.input.delta.y.abs() > 1.);
+            if scrolled && ui.ctx.input.pointer.is_some_and(|p| b.contains(p)) {
                 ui.ctx.set(manual, ui.ctx.time + 3.)
             }
             let resume = ui.ctx.try_get::<f64>(manual).unwrap_or(0.);

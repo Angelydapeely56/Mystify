@@ -328,20 +328,32 @@ impl Desk {
         let search = matches!(route, Route::Search(q) if !q.is_empty());
         let filter = if search { self.v.search_filter } else { 0 };
         let key = (route.clone(), filter);
-        let column = if css::spotify() && !search {
+        let column = if css::spotify() && !search && !cfg!(target_os = "android") {
             (area.width() - 2. * (crate::spotify::SIDE + 24.)).max(120.)
         } else {
             0.
         };
         let mut selected = filter;
         let mut position = 0.;
+        let side_pad = if cfg!(target_os = "android") && !matches!(route, Route::Settings) {
+            12.
+        } else {
+            0.
+        };
         ui.in_rect(&key, area, |ui| {
             let mut top_inset = insets.0;
             let mut view_top = area.top() + insets.0;
             if search {
                 ui.spacing = 0.;
                 ui.space(insets.0);
-                selected = self.search_filters(ui);
+                selected = if side_pad > 0. {
+                    ui.padded(vec2(side_pad, 0.), |ui| {
+                        ui.spacing = 0.;
+                        self.search_filters(ui)
+                    })
+                } else {
+                    self.search_filters(ui)
+                };
                 ui.space(6.);
                 top_inset = 4.;
                 view_top = ui.next_pos().y;
@@ -364,8 +376,15 @@ impl Desk {
                 scroll = scroll.content_width(column);
             }
             scroll.show(ui, |ui| {
-                ui.spacing = 10.;
-                self.page(ui, route, p)
+                if side_pad > 0. {
+                    ui.padded(vec2(side_pad, 0.), |ui| {
+                        ui.spacing = 10.;
+                        self.page(ui, route, p)
+                    });
+                } else {
+                    ui.spacing = 10.;
+                    self.page(ui, route, p)
+                }
             });
             position = scroll_position(ui, "page").y;
             if !self.v.rendering_old {
@@ -695,13 +714,24 @@ impl Desk {
         let labels: Vec<&str> = choices.iter().map(|k| playlist_sort_label(*k, liked)).collect();
         let mut idx = choices.iter().position(|k| *k == current.key).unwrap_or(0);
         let flat = css::spotify();
-        // There it stands at the end of the line of buttons above.
-        let a = if flat { self.v.head_actions } else { row(ui, 38.) };
-        self.v.head_actions = a;
-        let combo_w = if flat { 176. } else { (a.width() * 0.4).clamp(150., 240.) };
-        let combo = if flat { sub(a, a.width() - combo_w - 38., 11., combo_w, 34.) } else { sub(a, 0., 2., combo_w, 34.) };
-        let search_btn = if flat {
+        let stack = cfg!(target_os = "android") && self.v.head_actions.width() < 460.;
+        // There it stands at the end of the line of buttons above, or on its own row on narrow phones.
+        let a = if flat && !stack { self.v.head_actions } else { row(ui, 38.) };
+        if flat && !stack || stack {
+            self.v.head_actions = a;
+        }
+        let combo_w = if flat && !stack {
+            176.
+        } else if stack {
+            (a.width() * 0.48).clamp(132., 184.)
+        } else {
+            (a.width() * 0.4).clamp(150., 240.)
+        };
+        let combo = if flat && !stack { sub(a, a.width() - combo_w - 38., 11., combo_w, 34.) } else { sub(a, 0., 2., combo_w, 34.) };
+        let search_btn = if flat && !stack {
             rect(combo.left() - 38., combo.top() + 1., 32., 32.)
+        } else if stack {
+            rect(a.right() - 34., combo.top() + 1., 32., 32.)
         } else {
             let after_dir = if current.key != PlaylistSort::Custom { 42. } else { 6. };
             rect(combo.right() + after_dir, combo.top() + 1., 32., 32.)
@@ -748,6 +778,9 @@ impl Desk {
         if next != current {
             self.set_playlist_sort(uri, next);
         }
+        if stack {
+            ui.space(6.);
+        }
         next
     }
     /// Oldest or newest episode first, in the same place as a playlist's order.
@@ -757,10 +790,13 @@ impl Desk {
         let labels: Vec<&str> = choices.iter().map(|k| k.label()).collect();
         let mut idx = choices.iter().position(|k| *k == current).unwrap_or(0);
         let flat = css::spotify();
-        let a = if flat { self.v.head_actions } else { row(ui, 38.) };
-        self.v.head_actions = a;
-        let w = if flat { 176. } else { (a.width() * 0.4).clamp(150., 240.) };
-        let combo = if flat { sub(a, a.width() - w, 11., w, 34.) } else { sub(a, 0., 2., w, 34.) };
+        let stack = cfg!(target_os = "android") && self.v.head_actions.width() < 460.;
+        let a = if flat && !stack { self.v.head_actions } else { row(ui, 38.) };
+        if flat && !stack {
+            self.v.head_actions = a;
+        }
+        let w = if flat && !stack { 176. } else if stack { (a.width() * 0.56).clamp(140., 220.) } else { (a.width() * 0.4).clamp(150., 240.) };
+        let combo = if flat && !stack { sub(a, a.width() - w, 11., w, 34.) } else { sub(a, 0., 2., w, 34.) };
         let picked = ui.in_rect(("episode-sort", uri), combo, |ui| {
             ComboBox::new(&mut idx, &labels)
                 .width(combo.width())
@@ -772,6 +808,9 @@ impl Desk {
                     self.set_episode_sort(uri, next);
                 }
             }
+        }
+        if stack {
+            ui.space(6.);
         }
     }
     /// One song makes a short page, so it is shown among the rest of its album.
@@ -803,7 +842,100 @@ impl Desk {
         if css::spotify() {
             return self.spotify_head(ui, h, order);
         }
-        let tight = ui.available_width() < TIGHT;
+        let full_w = ui.available_width();
+        if cfg!(target_os = "android") || full_w < 460. {
+            let art_side = if h.round {
+                (full_w * 0.44).clamp(136., 176.)
+            } else {
+                (full_w * 0.56).clamp(176., 228.)
+            };
+            let cover_row = row(ui, art_side + 12.);
+            let art_rect = Rect::from_center_size(
+                vec2(cover_row.center().x, cover_row.top() + art_side * 0.5 + 4.),
+                Vec2::splat(art_side),
+            );
+            ui.painter().fill(
+                art_rect.translate(vec2(0., 8.)),
+                if h.round { Corner::Capsule } else { Corner::Radius(14.) },
+                Color::black(0.32),
+            );
+            self.hero_cover(ui, art_rect, h.art, h.round, if h.liked { Icon::Heart } else { Icon::Music });
+            ui.space(8.);
+
+            let title_size = if h.round { 26. } else { 22. };
+            let title_wrap = (full_w - if h.verified { 28. } else { 0. }).max(120.);
+            let title_style = TextStyle::new(title_size)
+                .weight(Weight::Bold)
+                .wrap(title_wrap)
+                .align(if h.round { TextAlign::Center } else { TextAlign::Left });
+            let title_lay = ui.layout_text(&css::cased(h.title), &title_style);
+            let title_r = row(ui, title_lay.size.y.max(28.));
+            let tx_center = title_r.center().x;
+            let raw_title = css::cased(h.title);
+            let drawn_w = ui
+                .ctx
+                .measure(&raw_title, title_size, Weight::Bold)
+                .x
+                .min(title_wrap);
+            let shift = if h.round && h.verified { 12. } else { 0. };
+            let tx = if h.round {
+                tx_center - title_lay.size.x * 0.5 - shift
+            } else {
+                title_r.left()
+            };
+            ui.painter().text(vec2(tx, title_r.top()), &title_lay, text_color());
+            if h.verified {
+                let bx = if h.round {
+                    tx_center - shift + drawn_w * 0.5 + 14.
+                } else {
+                    tx + drawn_w + 14.
+                };
+                verified_badge(
+                    ui,
+                    vec2(bx, title_r.top() + title_size * 0.55),
+                    title_size * 0.72,
+                );
+            }
+            ui.space(4.);
+
+            if !h.artists.is_empty() {
+                let t = Track { artists: h.artists.to_vec(), ..Default::default() };
+                let ar = row(ui, 22.);
+                self.artist_line(ui, ui.make_id("by"), ar, &t, 14.);
+            }
+            let mut info_parts = Vec::new();
+            if !h.owner.is_empty() {
+                let ow = ui.ctx.measure(h.owner, 13.5, Weight::Semibold).x.min(full_w);
+                let or = row(ui, 22.);
+                if link_text_ex(ui, "owner", sub(or, 0., 0., ow + 2., 22.), h.owner, 13.5, Weight::Semibold, MUTED).0 {
+                    self.go(Route::User(format!("spotify:user:{}", h.owner_id)))
+                }
+            }
+            for f in &h.facts {
+                if !f.is_empty() {
+                    info_parts.push(f.as_str());
+                }
+            }
+            if !info_parts.is_empty() {
+                let facts = info_parts.join(" · ");
+                let fstyle = TextStyle::new(13.)
+                    .weight(Weight::Regular)
+                    .wrap(full_w)
+                    .align(if h.round { TextAlign::Center } else { TextAlign::Left });
+                let flay = ui.layout_text(&facts, &fstyle);
+                let fr = row(ui, flay.size.y + 2.);
+                let fx = if h.round { fr.center().x - flay.size.x * 0.5 } else { fr.left() };
+                ui.painter().text(vec2(fx, fr.top()), &flay, muted_color());
+            }
+
+            ui.space(12.);
+            let actions_r = row(ui, 48.);
+            self.v.head_actions = actions_r;
+            self.actions(ui, actions_r, h, order);
+            ui.space(4.);
+            return;
+        }
+        let tight = full_w < TIGHT;
         let (z, gap, size, line) = if tight { (TIGHT_HEAD, 16., 22., 28.) } else { (HEAD, 24., 30., 40.) };
         let a = row(ui, z);
         self.hero_cover(ui, sub(a, 0., 0., z, z), h.art, h.round, if h.liked { Icon::Heart } else { Icon::Music });
@@ -871,9 +1003,10 @@ impl Desk {
         let (label, context) = order.and_then(|_| self.found_context(&label, &context)).unwrap_or((label, context));
         let on = self.audio.is_context_active(&context);
         let (flat, z) = (css::spotify(), a.height());
+        let compact = cfg!(target_os = "android") && a.width() < 400.;
         let mid = |x: f32, w: f32, h: f32| sub(a, x, (z - h) * 0.5, w, h);
         // Buttons without words, and the step from one to the next.
-        let (side, step) = if flat { (48., 52.) } else { (40., 44.) };
+        let (side, step) = if compact { (42., 44.) } else if flat { (48., 52.) } else { (40., 44.) };
         let mut x = 0.;
         // A search may leave nothing to play. The buttons stay in their place.
         if !raw.is_empty() {
@@ -887,7 +1020,7 @@ impl Desk {
             if pressed {
                 if on { self.toggle() } else { self.start_collection(&label, &context, &tracks(), None) }
             }
-            x = z + if flat { 20. } else { 14. };
+            x = z + if compact { 14. } else if flat { 20. } else { 14. };
             // Episodes have an order, and one song has nothing to shuffle.
             if raw.len() > 1 && !uri.starts_with("spotify:show:") {
                 if icon(ui, "random", mid(x - 4., side, side), Self::shuffle_style_icon(self.shuffle_mode()), tr("Shuffle"), on && self.audio.shuffle) {
@@ -1065,6 +1198,7 @@ impl Desk {
             // People and podcasts are followed, which has a word there too.
             let follow = flat && matches!(kind, LibraryKind::Artist | LibraryKind::Show);
             let follow_w = ui.ctx.measure(label, 14., Weight::Bold).x + 32.;
+            let follow_w = if compact { follow_w.min((a.width() - x - side - 8.).max(64.)) } else { follow_w };
             let pressed = if follow { outline(ui, "save", mid(x + 4., follow_w, 32.), label) } else if words { pill(ui, "save", mid(x, save_w, 36.), label, Some(i), false) } else { icon(ui, "save", mid(x, side, side), i, label, saved) };
             if pressed {
                 let item = LibraryItem { name: name.into(), uri: uri.into(), kind, art: h.art.clone(), ..Default::default() };
@@ -1214,12 +1348,17 @@ impl Desk {
         }
         text(ui, sub(b, 0., line + 20., w, 20.), &self.episode_facts(e), 14., Weight::Regular, quiet);
         let t = e.as_track();
-        let c = sub(b, 0., z - 44., w, 44.);
+        let c = if cfg!(target_os = "android") {
+            ui.space(12.);
+            row(ui, 44.)
+        } else {
+            sub(b, 0., z - 44., w, 44.)
+        };
         let on = self.current(&e.uri);
         if play(ui, "play", sub(c, 0., 0., 44., 44.), self.playing(&e.uri), on && self.audio.audio_loading) {
             if on { self.toggle() } else { self.single(&t) }
         }
-        let queue = button_width(ui, tr("Add to queue"), 14., 51., 134.).min(c.width() - 142.);
+        let queue = button_width(ui, tr("Add to queue"), 14., 51., 134.).min((c.width() - 142.).max(40.));
         if pill(ui, "queue", sub(c, 58., 4., queue, 36.), tr("Add to queue"), Some(Icon::Queue), false) {
             self.queue_track_active(&t, false);
             ui.ctx.toast(Some(Icon::Check), tr("Added to queue"))
@@ -1380,7 +1519,8 @@ impl Desk {
             let n = s.cards.len();
             let n = if n > cols { n - n % cols } else { n };
             let cells_h = if css::spotify() { 58. } else { ENTRY };
-            for (i, b) in cells(ui, n, cols, vec2(12., 8.), cells_h) {
+            let cell_gap = if cfg!(target_os = "android") { vec2(8., 8.) } else { vec2(12., 8.) };
+            for (i, b) in cells(ui, n, cols, cell_gap, cells_h) {
                 let c = &s.cards[i];
                 self.entry(ui, first + i, b, c, self.audio.is_context_active(&c.uri))
             }
@@ -1499,8 +1639,6 @@ impl Desk {
         }
         ui.spacing = 0.;
         let name = [&p.display_name, &p.username].into_iter().find(|n| !n.is_empty()).map_or(tr("Listener"), String::as_str);
-        let (b, z, line) = self.small_head(ui, (&p.image, true, Icon::User), tr("Profile"), name, (30., 22.));
-        let w = b.width();
         let lists = p.total_public_playlists.max(p.public_playlists.len() as u64);
         let uname = if !p.username.is_empty() {
             p.username.clone()
@@ -1512,24 +1650,130 @@ impl Desk {
             Followers,
             Following,
         }
-        let mut segs: Vec<(String, Option<StatLink>)> = Vec::new();
-        segs.push((
-            tf("{count} Followers", &[("count", &format_count(p.followers))]),
-            (!p.followers_list.is_empty()).then_some(StatLink::Followers),
-        ));
-        segs.push((
-            tf("{count} Following", &[("count", &format_count(p.following))]),
-            (!p.following_list.is_empty()).then_some(StatLink::Following),
-        ));
-        segs.push((
-            tf("{count} Public Playlists", &[("count", &format_count(lists))]),
-            (!p.public_playlists.is_empty()).then_some(StatLink::Playlists),
-        ));
+        let segs: Vec<(String, Option<StatLink>)> = vec![
+            (
+                tf("{count} Followers", &[("count", &format_count(p.followers))]),
+                (!p.followers_list.is_empty()).then_some(StatLink::Followers),
+            ),
+            (
+                tf("{count} Following", &[("count", &format_count(p.following))]),
+                (!p.following_list.is_empty()).then_some(StatLink::Following),
+            ),
+            (
+                tf("{count} Public Playlists", &[("count", &format_count(lists))]),
+                (!p.public_playlists.is_empty()).then_some(StatLink::Playlists),
+            ),
+        ];
+        let about = [&p.pronouns, &p.location].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", ");
+        let mut open_grid: Option<(String, Vec<Card>)> = None;
+
+        if cfg!(target_os = "android") || ui.available_width() < 460. {
+            let full_w = ui.available_width();
+            ui.space(8.);
+            let art_side = (full_w * 0.38).clamp(124., 152.);
+            let cover_row = row(ui, art_side + 12.);
+            let art_rect = Rect::from_center_size(
+                vec2(cover_row.center().x, cover_row.top() + art_side * 0.5 + 4.),
+                Vec2::splat(art_side),
+            );
+            ui.painter().fill(art_rect.translate(vec2(0., 8.)), Corner::Capsule, Color::black(0.32));
+            self.hero_cover(ui, art_rect, &p.image, true, Icon::User);
+            ui.space(8.);
+
+            let title_style = TextStyle::new(26.)
+                .weight(Weight::Bold)
+                .wrap(full_w.max(120.))
+                .align(TextAlign::Center);
+            let title_lay = ui.layout_text(&css::cased(name), &title_style);
+            let title_r = row(ui, title_lay.size.y.max(30.));
+            ui.painter().text(vec2(title_r.center().x - title_lay.size.x * 0.5, title_r.top()), &title_lay, text_color());
+            ui.space(6.);
+
+            // Build centered wrapped stat lines.
+            let bw_dot = ui.ctx.measure(" · ", 13.5, Weight::Regular).x;
+            let mut lines: Vec<Vec<(usize, f32)>> = vec![Vec::new()];
+            let mut cur_w = 0.0f32;
+            for (i, (label, _)) in segs.iter().enumerate() {
+                let lw = ui.ctx.measure(label, 13.5, Weight::Regular).x.min(full_w);
+                let add = if lines.last().unwrap().is_empty() { lw } else { bw_dot + lw };
+                if !lines.last().unwrap().is_empty() && cur_w + add > full_w - 8. {
+                    lines.push(vec![(i, lw)]);
+                    cur_w = lw;
+                } else {
+                    lines.last_mut().unwrap().push((i, lw));
+                    cur_w += add;
+                }
+            }
+            for items in &lines {
+                let line_w: f32 = items.iter().map(|(_, lw)| *lw).sum::<f32>()
+                    + bw_dot * items.len().saturating_sub(1) as f32;
+                let lr = row(ui, 22.);
+                let mut sx = lr.center().x - line_w * 0.5;
+                for (pos, &(i, lw)) in items.iter().enumerate() {
+                    if pos > 0 {
+                        text(ui, rect(sx, lr.top(), bw_dot, 22.), " · ", 13.5, Weight::Regular, MUTED);
+                        sx += bw_dot;
+                    }
+                    let (label, link) = &segs[i];
+                    let a = rect(sx, lr.top(), lw, 22.);
+                    if let Some(kind) = link {
+                        let (r, h) = hit(ui, ("glass-profile-stat", i), a, label);
+                        text(ui, a, label, 13.5, Weight::Regular, muted_color().lerp(text_color(), 0.4 + 0.6 * h));
+                        if r.clicked() {
+                            open_grid = Some(match kind {
+                                StatLink::Playlists => (tr("Public Playlists").to_string(), p.public_playlists.clone()),
+                                StatLink::Followers => (tr("Followers").to_string(), p.followers_list.clone()),
+                                StatLink::Following => (tr("Following").to_string(), p.following_list.clone()),
+                            });
+                        }
+                    } else {
+                        text(ui, a, label, 13.5, Weight::Regular, MUTED);
+                    }
+                    sx += lw;
+                }
+            }
+            if !about.is_empty() {
+                ui.space(4.);
+                let ast = TextStyle::new(13.5).weight(Weight::Regular).wrap(full_w).align(TextAlign::Center);
+                let alay = ui.layout_text(&about, &ast);
+                let ar = row(ui, alay.size.y.max(20.));
+                ui.painter().text(vec2(ar.center().x - alay.size.x * 0.5, ar.top()), &alay, muted_color());
+            }
+            ui.space(12.);
+            let act_r = row(ui, 40.);
+            if p.is_current_user {
+                let br = Rect::from_center_size(act_r.center(), vec2(40., 40.));
+                if icon(ui, "glass-profile-more", br, Icon::Ellipsis, tr("More options"), false) {
+                    self.popup(ui.ctx, Menu::Profile { username: uname, own: true })
+                }
+            } else {
+                let on = p.is_following;
+                let br = Rect::from_center_size(act_r.center(), vec2(132., 38.));
+                if pill(ui, "follow", br, if on { tr("Following") } else { tr("Follow") }, Some(if on { Icon::Check } else { Icon::Plus }), false) {
+                    let uri = match route {
+                        Route::User(u) if p.uri.is_empty() => u.clone(),
+                        _ => p.uri.clone(),
+                    };
+                    self.change(ui.ctx, Change::Follow(uri, !on))
+                }
+            }
+            ui.space(8.);
+            if let Some((title, cards)) = open_grid {
+                self.open_cards_page(ui.ctx, &title, None, &cards);
+            }
+            self.profile_shelves(ui, p);
+            return;
+        }
+
+        let (b, z, line) = self.small_head(ui, (&p.image, true, Icon::User), tr("Profile"), name, (30., 22.));
+        let w = b.width();
         let mut sx = b.left();
         let sy = b.top() + line;
-        let mut open_grid: Option<(String, Vec<Card>)> = None;
+        let base_sy = sy;
+        let bw_dot = ui.ctx.measure("•", 14., Weight::Regular).x;
         for (i, (label, link)) in segs.iter().enumerate() {
-            let tw = ui.ctx.measure(label, 14., Weight::Regular).x.min((b.right() - sx).max(0.));
+            let full_tw = ui.ctx.measure(label, 14., Weight::Regular).x;
+            let tw = full_tw.min((b.right() - sx).max(0.));
             let a = rect(sx, sy, tw, 20.);
             if let Some(kind) = link {
                 let (r, h) = hit(ui, ("glass-profile-stat", i), a, label);
@@ -1550,17 +1794,15 @@ impl Desk {
             }
             sx += tw;
             if i + 1 < segs.len() {
-                let bw = ui.ctx.measure("•", 14., Weight::Regular).x;
                 sx += 6.;
-                text(ui, rect(sx, sy, bw, 20.), "•", 14., Weight::Regular, MUTED);
-                sx += bw + 6.;
+                text(ui, rect(sx, sy, bw_dot, 20.), "•", 14., Weight::Regular, MUTED);
+                sx += bw_dot + 6.;
             }
         }
         if let Some((title, cards)) = open_grid {
             self.open_cards_page(ui.ctx, &title, None, &cards);
         }
-        let about = [&p.pronouns, &p.location].into_iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(", ");
-        text(ui, sub(b, 0., line + 20., w, 20.), &about, 14., Weight::Regular, MUTED);
+        text(ui, sub(b, 0., line + 20. + (sy - base_sy).max(0.), w, 20.), &about, 14., Weight::Regular, MUTED);
         if p.is_current_user {
             if icon(
                 ui,
@@ -1648,11 +1890,19 @@ impl Desk {
             segs.push((tf("{count} Following", &[("count", &format_count(p.following))]), link));
         }
         let sy = bottom - 20.;
+        let wrap = cfg!(target_os = "android");
+        let bw_dot = ui.ctx.measure("•", 12.5, Weight::Regular).x;
         let mut x = b.left();
+        let mut y = sy;
         let mut open_people: Option<(String, Vec<Card>)> = None;
         for (i, (label, link)) in segs.iter().enumerate() {
-            let tw = ui.ctx.measure(label, 12.5, Weight::Regular).x.min((b.right() - x).max(0.));
-            let a = rect(x, sy, tw, 20.);
+            let full_tw = ui.ctx.measure(label, 12.5, Weight::Regular).x;
+            if wrap && x > b.left() && x + full_tw > b.right() {
+                x = b.left();
+                y += 18.;
+            }
+            let tw = full_tw.min((b.right() - x).max(0.));
+            let a = rect(x, y, tw, 20.);
             if let Some(kind) = link {
                 let (r, h) = hit(ui, ("profile-stat", i), a, label);
                 text(ui, a, label, 12.5, Weight::Regular, WHITE);
@@ -1672,10 +1922,15 @@ impl Desk {
             }
             x += tw;
             if i + 1 < segs.len() {
-                let bw = ui.ctx.measure("•", 12.5, Weight::Regular).x;
-                x += 6.;
-                text(ui, rect(x, sy, bw, 20.), "•", 12.5, Weight::Regular, MUTED);
-                x += bw + 6.;
+                let next_tw = ui.ctx.measure(&segs[i + 1].0, 12.5, Weight::Regular).x;
+                if wrap && x + 6. + bw_dot + 6. + next_tw > b.right() {
+                    x = b.left();
+                    y += 18.;
+                } else {
+                    x += 6.;
+                    text(ui, rect(x, y, bw_dot, 20.), "•", 12.5, Weight::Regular, MUTED);
+                    x += bw_dot + 6.;
+                }
             }
         }
         if let Some((title, cards)) = open_people {
@@ -1686,7 +1941,7 @@ impl Desk {
             text(ui, rect(b.left(), sy - 20., w, 20.), &about, 12.5, Weight::Regular, MUTED);
         }
         // Below the header's sharp edge, the action row sits in the dark page area.
-        ui.space(46.);
+        ui.space(46. + (y - sy).max(0.) * 0.5);
         let bar = row(ui, 44.);
         if p.is_current_user {
             if icon(
@@ -1759,7 +2014,7 @@ impl Desk {
         }
         self.v.search_list = Some((ListKind::Cards, ui.next_pos().y));
         let w = ui.available_width();
-        let gap = self.look.space;
+        let gap = if cfg!(target_os = "android") { 12. } else { self.look.space };
         let cols = ((w + gap) / (self.look.card + gap)).round().max(2.) as usize;
         let z = (w + gap) / cols as f32 - gap;
         for (i, b) in cells(ui, cards.len(), cols, vec2(gap, gap + 2.), z + 46.) {
@@ -2015,8 +2270,12 @@ impl Desk {
         if r.hovered {
             self.foresee(ui.ctx, Route::link(&c.uri))
         }
-        let inside = r.held || r.hovered || self.over(ui, b);
-        let h = self.extra.row_hover(ui.ctx, r.id, inside).clamp(0., 1.);
+        let h = if cfg!(target_os = "android") {
+            0.
+        } else {
+            let inside = r.held || r.hovered || self.over(ui, b);
+            self.extra.row_hover(ui.ctx, r.id, inside).clamp(0., 1.)
+        };
         let dragging = ui.ctx.dragged::<library::DraggedSongs>().is_some();
         if draw(self, ui, &r, h) && !dragging {
             self.choose(ui.ctx, c, true)
@@ -2064,10 +2323,11 @@ impl Desk {
             ui.painter().fill(b, if flat { 4. } else { 10. }, tone(if flat { 0.1 + 0.1 * h } else { 0.07 + 0.06 * h }));
             // Square for artists too, so a grid of these keeps one left edge.
             d.cover(ui, art, &c.art, false, fallback(c));
-            let w = b.width() - 82. - 44. * h.max(on as u8 as f32);
+            let w = b.width() - if cfg!(target_os = "android") { 76. } else { 82. } - if cfg!(target_os = "android") { 36. } else { 44. } * h.max(on as u8 as f32);
             // In the history a song and its album may lie side by side.
             let line = !flat || matches!(d.route, Route::Recents(_));
-            let (x, y, weight) = (if flat { 76. } else { 72. }, if line { 10. } else { 21. }, if flat { Weight::Bold } else { Weight::Semibold });
+            let tx = if cfg!(target_os = "android") { 66. } else if flat { 76. } else { 72. };
+            let (x, y, weight) = (tx, if line { 10. } else { 21. }, if flat { Weight::Bold } else { Weight::Semibold });
             let w = w + 72. - x;
             text(ui, sub(b, x, y, w, 22.), item_title(&c.uri, &c.title), if flat { 12.5 } else { 15. }, weight, if on { accent_color() } else { text_color() });
             if line {
@@ -2093,7 +2353,7 @@ impl Desk {
         ui.space(17.);
         // Up to the glass on both sides, where the scroll area of the page ends.
         let (x, clip) = (ui.next_pos().x, ui.clip);
-        let rest = if css::spotify() { 0. } else { 6. };
+        let rest = if css::spotify() || cfg!(target_os = "android") { 0. } else { 6. };
         let bleed = (x - clip.left() - rest, clip.right() - x - ui.available_width() - rest);
         ui.spacing = 8.;
         let near = self.strip(ui, title, subtitle, cards, self.look.card, bleed);
@@ -2118,36 +2378,60 @@ impl Desk {
     fn releases_page(&mut self, ui: &mut Ui, p: &CardPage) {
         self.releases_seen();
         ui.spacing = 0.;
-        let head = row(ui, 38.);
         let refresh_w = button_width(ui, tr("Refresh"), 13., 34., 96.);
-        text(
-            ui,
-            sub(head, 0., 0., (head.width() - refresh_w - 8.).max(80.), 38.),
-            &css::cased(tr("What's New")),
-            section_size(),
-            Weight::Bold,
-            WHITE,
-        );
-        if pill(
-            ui,
-            "releases-refresh",
-            sub(head, head.width() - refresh_w, 3., refresh_w, 32.),
-            tr("Refresh"),
-            Some(Icon::Repeat),
-            false,
-        ) {
-            self.reload(Route::Releases);
+        if cfg!(target_os = "android") {
+            let sub_w = (ui.available_width() - refresh_w - 12.).max(100.);
+            let sub_style = TextStyle::new(13.).weight(Weight::Regular).wrap(sub_w);
+            let sub_lay = ui.layout_text(tr("Latest releases from artists you follow"), &sub_style);
+            let head_h = sub_lay.size.y.max(34.) + 4.;
+            let head = row(ui, head_h);
+            ui.painter().text(
+                vec2(head.left(), head.center().y - sub_lay.size.y * 0.5),
+                &sub_lay,
+                muted_color(),
+            );
+            if pill(
+                ui,
+                "releases-refresh",
+                sub(head, head.width() - refresh_w, (head.height() - 32.) * 0.5, refresh_w, 32.),
+                tr("Refresh"),
+                Some(Icon::Repeat),
+                false,
+            ) {
+                self.reload(Route::Releases);
+            }
+            ui.space(10.);
+        } else {
+            let head = row(ui, 38.);
+            text(
+                ui,
+                sub(head, 0., 0., (head.width() - refresh_w - 8.).max(80.), 38.),
+                &css::cased(tr("What's New")),
+                section_size(),
+                Weight::Bold,
+                WHITE,
+            );
+            if pill(
+                ui,
+                "releases-refresh",
+                sub(head, head.width() - refresh_w, 3., refresh_w, 32.),
+                tr("Refresh"),
+                Some(Icon::Repeat),
+                false,
+            ) {
+                self.reload(Route::Releases);
+            }
+            let sub_row = row(ui, 22.);
+            text(
+                ui,
+                sub_row,
+                tr("Latest releases from artists you follow"),
+                13.,
+                Weight::Regular,
+                MUTED,
+            );
+            ui.space(12.);
         }
-        let sub_row = row(ui, 22.);
-        text(
-            ui,
-            sub_row,
-            tr("Latest releases from artists you follow"),
-            13.,
-            Weight::Regular,
-            MUTED,
-        );
-        ui.space(12.);
         let filters = [tr("All"), tr("Albums"), tr("Singles & EPs")];
         let mut x = 0.;
         let bar = row(ui, 32.);
@@ -2185,7 +2469,7 @@ impl Desk {
             );
             return;
         }
-        let gap = self.look.space.max(16.);
+        let gap = if cfg!(target_os = "android") { 12. } else { self.look.space.max(16.) };
         let w = ui.available_width();
         let cols = ((w + gap) / (self.look.card + gap)).floor().max(2.) as usize;
         let cell_w = ((w - gap * (cols.saturating_sub(1)) as f32) / cols as f32).max(80.);
@@ -2209,7 +2493,7 @@ impl Desk {
         if p.cards.is_empty() {
             return;
         }
-        let gap = self.look.space.max(16.);
+        let gap = if cfg!(target_os = "android") { 12. } else { self.look.space.max(16.) };
         let w = ui.available_width();
         let cols = ((w + gap) / (self.look.card + gap)).floor().max(2.) as usize;
         let cell_w = ((w - gap * (cols.saturating_sub(1)) as f32) / cols as f32).max(80.);
@@ -2321,9 +2605,18 @@ impl Desk {
     /// A titled row of tiles that scrolls sideways. `bleed` lets it run past the column on both sides.
     /// Returns whether the row is scrolled all the way to its end.
     fn strip(&mut self, ui: &mut Ui, title: &str, subtitle: Option<&str>, cards: &[Card], w: f32, bleed: (f32, f32)) -> bool {
-        let gap = self.look.space;
+        let gap = if cfg!(target_os = "android") { 12. } else { self.look.space };
+        let w = if cfg!(target_os = "android") {
+            (ui.available_width() * 0.41).clamp(136., 156.)
+        } else {
+            w
+        };
         // Tiles there light up a little past their edge.
-        let pad = if css::spotify() { 9. } else { 0. };
+        let pad = if css::spotify() {
+            if cfg!(target_os = "android") { 2. } else { 9. }
+        } else {
+            0.
+        };
         let head_h = if subtitle.is_some() { 48. } else { 34. };
         let head = row(ui, head_h);
         let a = row(ui, w + 50. + pad * 2.);
@@ -2331,12 +2624,17 @@ impl Desk {
             return false;
         }
         let mut near = false;
-        text(ui, sub(head, 0., 0., head.width() - 96., 32.), &css::cased(tr(title)), section_size(), Weight::Bold, WHITE);
-        if let Some(note) = subtitle {
-            text(ui, sub(head, 0., 28., head.width() - 96., 20.), note, 11.5, Weight::Regular, MUTED);
-        }
         let all_label = tr("Show all");
         let all_w = ui.ctx.measure(all_label, 12.5, Weight::Semibold).x + 12.;
+        let title_w = if cfg!(target_os = "android") {
+            (head.width() - all_w - 8.).max(80.)
+        } else {
+            head.width() - 96.
+        };
+        text(ui, sub(head, 0., 0., title_w, 32.), &css::cased(tr(title)), section_size(), Weight::Bold, WHITE);
+        if let Some(note) = subtitle {
+            text(ui, sub(head, 0., 28., title_w, 20.), note, 11.5, Weight::Regular, MUTED);
+        }
         let all_rect = sub(head, head.width() - all_w, if subtitle.is_some() { 12. } else { 4. }, all_w, 28.);
         let (all_hit, all_hover) = hit(ui, ("strip-all", title), all_rect, all_label);
         text(ui, all_rect, all_label, 12.5, Weight::Semibold, MUTED.lerp(text_color(), all_hover));
@@ -2713,6 +3011,9 @@ impl Desk {
     }
     /// The play button of a card, as visible as `shown` says.
     fn card_play(&self, ui: &mut Ui, id: Id, b: Rect, c: &Card, shown: f32) -> bool {
+        if cfg!(target_os = "android") {
+            return false;
+        }
         // Register the same target on every frame, even when the overlay is transparent.
         let u = if is_liked(&c.uri) { LIKED } else { &c.uri };
         let busy = self.v.pending_play.as_ref().is_some_and(|r| r.uri() == u);

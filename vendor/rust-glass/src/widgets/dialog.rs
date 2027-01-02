@@ -23,7 +23,7 @@ pub fn alert(
     buttons: &[&str],
 ) -> Option<usize> {
     let mut out = None;
-    let w = 300.0;
+    let w = 300.0_f32.min((ctx.screen.width() - 24.0).max(1.0));
     modal(ctx, id, open, w, |ui| {
         ui.align = crate::ui::Align::Center;
         ui.subheading(title);
@@ -75,8 +75,10 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
     let k = t.clamp(0.0, 1.0);
     let layer = ctx.layer(id, Order::Modal);
     let screen = ctx.screen;
+    let width = width.min((screen.width() - 24.0).max(1.0));
+    let pad = if screen.width() < 520.0 { 16.0 } else { 20.0 };
     ctx.interact(id.with("dim"), screen, Rect::EVERYTHING, layer, Sense::Click);
-    let h = s.h.max(80.0);
+    let h = s.h.max(80.0).min((screen.height() - 24.0).max(80.0));
     let scale = lerp(1.16, 1.0, t);
     let r = Rect::from_center_size(screen.center(), vec2(width, h) * scale);
     let mut g = Glass::new(r, Corner::Radius(30.0), ctx.theme.thick).presence(k);
@@ -85,14 +87,14 @@ pub fn modal(ctx: &mut Context, id: Id, open: &mut bool, width: f32, f: impl FnO
     let mut p = ctx.painter(layer, screen.expand(64.0));
     p.fill(screen.expand(64.0), 0.0, Color::black(0.28 * k));
     p.glass(&g);
-    let inner = Rect::from_center_size(screen.center(), vec2(width, h)).shrink(20.0);
+    let inner = Rect::from_center_size(screen.center(), vec2(width, h)).shrink(pad);
     let mut ui = Ui::new(ctx, layer, id, inner);
     ui.max_rect.max.y = 1.0e5;
     ui.opacity = smoothstep(0.35, 1.0, k);
     ui.surface = a.surface();
     ui.enabled = *open;
     f(&mut ui);
-    let used = ui.used().height() + 40.0;
+    let used = ui.used().height() + pad * 2.0;
     // The content comes into focus as the panel forms, and the blur fades
     // out with the panel when it closes.
     let blur = BLUR_WHILE_FORMING * (1.0 - smoothstep(0.35, 1.0, k));
@@ -121,6 +123,9 @@ pub fn sheet(ctx: &mut Context, id: Id, open: &mut bool, width: f32, height: f32
         s.init = true;
     }
     let screen = ctx.screen;
+    let width = width.min((screen.width() - 24.0).max(1.0));
+    let height = height.min((screen.height() - 28.0).max(80.0));
+    let side_pad = if screen.width() < 520.0 { 16.0 } else { 24.0 };
     let travel = height + 40.0;
     let layer = ctx.layer(id, Order::Modal);
     let target = if *open { s.drag / travel } else { 1.0 };
@@ -163,7 +168,7 @@ pub fn sheet(ctx: &mut Context, id: Id, open: &mut bool, width: f32, height: f32
     p.glass(&g);
     let c = a.surface().tertiary_color();
     p.fill(Rect::from_center_size(vec2(r.center().x, r.min.y + 12.0), vec2(40.0, 5.0)), Corner::Capsule, c);
-    let inner = Rect { min: r.min + vec2(24.0, 34.0), max: r.max - vec2(24.0, 20.0) };
+    let inner = Rect { min: r.min + vec2(side_pad, 34.0), max: r.max - vec2(side_pad, 20.0) };
     let mut ui = Ui::new(ctx, layer, id, inner);
     ui.surface = a.surface();
     ui.clip = body;

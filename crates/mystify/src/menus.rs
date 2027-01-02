@@ -352,12 +352,15 @@ enum Do {
 }
 use Menu::*;
 
-pub fn copy(ctx: &mut Context, uri: &str) {
-    let link = uri.strip_prefix("spotify:").map_or_else(
+pub fn share_url(uri: &str) -> String {
+    uri.strip_prefix("spotify:").map_or_else(
         || uri.to_owned(),
         |s| format!("https://open.spotify.com/{}", s.replace(':', "/")),
-    );
-    ctx.copy_text(link);
+    )
+}
+
+pub fn copy(ctx: &mut Context, uri: &str) {
+    ctx.copy_text(share_url(uri));
     ctx.toast(Some(Icon::Copy), tr("Link copied"))
 }
 
@@ -391,7 +394,7 @@ impl Desk {
             self.open_dj();
             return;
         }
-        self.v.menu_focus = matches!(menu, Edit { .. } | ProfileEdit { .. });
+        self.v.menu_focus = !cfg!(target_os = "android") && matches!(menu, Edit { .. } | ProfileEdit { .. });
         self.v.menu = Some(menu);
         self.v.menu_exit = None;
         self.v.menu_time = ctx.time;
@@ -460,16 +463,18 @@ impl Desk {
     }
     fn menu_size(ctx: &mut Context, m: &Menu, entries: &[Entry]) -> Vec2 {
         let dialog = m.is_dialog();
+        let max_w = (ctx.screen.width() - 24.).max(260.);
+        let max_h = (ctx.screen.height() - 48.).max(220.);
         let w = if matches!(m, ImportModal { .. }) {
-            580.
+            580_f32.min(max_w)
         } else if matches!(m, ProfileEdit { .. }) {
-            448.
+            448_f32.min(max_w)
         } else if matches!(m, Message { sections, buttons, .. } if !sections.is_empty() || !buttons.is_empty()) {
-            520.
+            520_f32.min(max_w)
         } else if dialog {
-            428.
+            428_f32.min(max_w)
         } else if matches!(m, ShuffleStyle) {
-            let max_w = (ctx.screen.width() - 24.).clamp(278., 380.);
+            let shuffle_max = max_w.min(380.);
             entries
                 .iter()
                 .map(|e| {
@@ -481,12 +486,13 @@ impl Desk {
                     lw + hw + MENU_PAD * 2. + 66.
                 })
                 .fold(278_f32, f32::max)
-                .min(max_w)
+                .min(shuffle_max)
         } else if matches!(m, Song(..)) || matches!(m, Artist { .. }) || matches!(m, TrackColumns) {
-            286.
+            286_f32.min(max_w)
         } else {
-            278.
+            278_f32.min(max_w)
         };
+        let inner_w = (w - DIALOG_PAD * 2.).max(160.);
         let content: f32 = entries
             .iter()
             .enumerate()
@@ -495,27 +501,62 @@ impl Desk {
         let h = match m {
             Edit { uri, folder, .. } if !uri.is_empty() && !*folder => 300.,
             Edit { .. } => 200.,
-            ProfileEdit { .. } => 330.,
-            ImportModal { items, .. } => if items.is_empty() { 340. } else { 446. },
-            Delete(..) | RemoveDownload(..) | PlaylistAdd(..) | Clear => 206.,
+            ProfileEdit { error, .. } => {
+                let disc_h = ctx
+                    .text
+                    .layout(
+                        dialogs::profile_disclaimer(),
+                        &TextStyle::new(14.).wrap(inner_w),
+                    )
+                    .size
+                    .y;
+                if inner_w >= 360. {
+                    let needed = DIALOG_PAD * 2. + 34. + 18. + 144. + 20. + disc_h;
+                    needed.max(330.)
+                } else {
+                    let stacked = inner_w < 280.;
+                    let body_h = if stacked {
+                        if *error { 214. } else { 188. }
+                    } else if *error {
+                        128.
+                    } else {
+                        112.
+                    };
+                    DIALOG_PAD * 2. + 34. + 18. + body_h + 20. + disc_h + 8.
+                }
+            }
+            ImportModal { items, .. } => {
+                if inner_w >= 480. {
+                    if items.is_empty() { 340. } else { 446. }
+                } else if items.is_empty() {
+                    DIALOG_PAD * 2. + 34. + 18. + 104. + 12. + 46. + 74. + 26. + 46. + 12.
+                } else {
+                    DIALOG_PAD * 2. + 34. + 18. + 172. + 340.
+                }
+            }
+            Delete(..) | RemoveDownload(..) | PlaylistAdd(..) | Clear => {
+                if inner_w < 360. { 220. } else { 206. }
+            }
             TrackColumns => 252.,
             // About as much as the text needs. The rest scrolls.
             Message { body, sections, progress, .. } => {
-                let mut lines: usize = body.lines().map(|l| l.chars().count().div_ceil(48).max(1)).sum();
+                let cpl = ((inner_w / 8.5).floor() as usize).clamp(24, 48);
+                let mut lines: usize = body.lines().map(|l| l.chars().count().div_ceil(cpl).max(1)).sum();
                 for s in sections {
                     if !s.heading.is_empty() {
                         lines += 2;
                     }
                     if !s.text.is_empty() {
-                        lines += s.text.lines().map(|l| l.chars().count().div_ceil(48).max(1)).sum::<usize>();
+                        lines += s.text.lines().map(|l| l.chars().count().div_ceil(cpl).max(1)).sum::<usize>();
                     }
                     lines += s.items.len();
                 }
                 let bar = if progress.is_some() { 26. } else { 0. };
-                (lines as f32 * 22. + 156. + bar).clamp(200., 540.).min((ctx.screen.height() - 24.).max(200.))
+                (lines as f32 * 22. + 156. + bar).clamp(200., 540.)
             }
             _ => (content + MENU_PAD * 2. + 2.).clamp(62., (ctx.screen.height() - 24.).max(62.)),
         };
+        let h = if dialog { h.min(max_h) } else { h };
         vec2(w, h)
     }
 

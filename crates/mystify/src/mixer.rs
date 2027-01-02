@@ -565,7 +565,20 @@ impl Desk {
             }
             let a = self.v.head_actions;
             let w = ui.ctx.measure(tr("Mix"), 14., Weight::Semibold).x + 51.;
-            if pill(ui, "mix", sub(a, a.width() - w, 1., w, 36.), tr("Mix"), Some(Icon::Sliders), on) {
+            let mobile_stacked = cfg!(target_os = "android") && a.width() < 460.;
+            if mobile_stacked {
+                if a.width() >= 310. {
+                    if pill(ui, "mix", sub(a, (a.width() - w - 42.).max(0.), 1., w, 36.), tr("Mix"), Some(Icon::Sliders), on) {
+                        self.toggle_mix(&l.uri)
+                    }
+                } else {
+                    let r = row(ui, 38.);
+                    if pill(ui, "mix", sub(r, 0., 1., w, 36.), tr("Mix"), Some(Icon::Sliders), on) {
+                        self.toggle_mix(&l.uri)
+                    }
+                    ui.space(4.);
+                }
+            } else if pill(ui, "mix", sub(a, a.width() - w, 1., w, 36.), tr("Mix"), Some(Icon::Sliders), on) {
                 self.toggle_mix(&l.uri)
             }
             return;

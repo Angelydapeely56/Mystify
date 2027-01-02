@@ -403,7 +403,7 @@ impl LocalCollectionIndex {
 }
 /// How an entry is drawn: a line of text, a cover next to two lines, or just a cover this large.
 #[derive(Clone, Copy)]
-enum Shape {
+pub(crate) enum Shape {
     Line,
     Row,
     Cover(f32),
@@ -648,7 +648,7 @@ impl Desk {
             ""
         }
     }
-    fn sorted(
+    pub(crate) fn sorted(
         &mut self,
         slot: usize,
         route: &Route,
@@ -981,7 +981,7 @@ impl Desk {
     /// Opens or closes the search of the library alone. It leaves the page next to it as it is.
     pub fn search_library(&mut self, ctx: &mut Context, on: bool) {
         self.v.library_search = on;
-        self.v.library_focus = on;
+        self.v.library_focus = on && !cfg!(target_os = "android");
         // It looks into folders, and gets another chance with those that did not load.
         self.errors.retain(|r, _| !matches!(r, Route::Library(u) if !u.is_empty()));
         self.v.library_query.clear();
@@ -1276,7 +1276,13 @@ impl Desk {
             return;
         }
         let (sort, view) = (self.extra.library_sort, self.extra.library_view);
-        let (item, rail_item) = if css::spotify() { (64., 64.) } else { (ITEM, RAIL_ITEM) };
+        let (item, rail_item) = if cfg!(target_os = "android") {
+            (76., 76.)
+        } else if css::spotify() {
+            (64., 64.)
+        } else {
+            (ITEM, RAIL_ITEM)
+        };
         let (shape, h, cols) = match view {
             _ if rail => (Shape::Cover(rail_item - if css::spotify() { 16. } else { 8. }), rail_item, 1),
             LibraryView::CompactList => (Shape::Line, LINE, 1),
@@ -1333,7 +1339,7 @@ impl Desk {
     }
     /// One library entry in `c`, with `cols` of them in a line. Returns a step when the arrow keys
     /// leave it.
-    fn item(&mut self, ui: &mut Ui, c: Rect, i: &LibraryItem, n: usize, shape: Shape, cols: usize) -> Option<isize> {
+    pub(crate) fn item(&mut self, ui: &mut Ui, c: Rect, i: &LibraryItem, n: usize, shape: Shape, cols: usize) -> Option<isize> {
         let id = ui.make_id(("item", &i.uri));
         let display = item_title(&i.uri, &i.name);
         self.v.right_targets.push((c, Menu::library_item(i)));
@@ -1344,7 +1350,11 @@ impl Desk {
         if n == self.v.shelf_row {
             ui.ctx.focusable(id)
         }
-        let h = ui.ctx.animate_bool(id.with("hover"), r.hovered, Tuning::SNAP);
+        let h = if cfg!(target_os = "android") {
+            0.
+        } else {
+            ui.ctx.animate_bool(id.with("hover"), r.hovered, Tuning::SNAP)
+        };
         let route = item_route(i);
         if r.hovered {
             self.foresee(ui.ctx, route.clone())
@@ -1354,7 +1364,11 @@ impl Desk {
         let plays = self.audio.is_context_active(route.as_ref().map_or(&i.uri, |r| r.uri()));
         let flat = css::spotify();
         let radius = if flat { 6. } else { 12. };
-        if can_drag_library_item(i) && ui.ctx.input.down && ui.ctx.is_active(id) && ui.ctx.dragged_id().is_none()
+        if !cfg!(target_os = "android")
+            && can_drag_library_item(i)
+            && ui.ctx.input.down
+            && ui.ctx.is_active(id)
+            && ui.ctx.dragged_id().is_none()
             && ui.ctx.input.pointer.is_some_and(|p| (p - ui.ctx.input.press_origin).length() > 6.)
         {
             ui.ctx.start_drag(
@@ -1453,10 +1467,19 @@ impl Desk {
                 }
             }
             Shape::Row => {
-                let (z, x, name, weight, small) = if flat { (48., 68., 16., Weight::Regular, 14.) } else { (36., 54., 14.5, Weight::Semibold, 12.5) };
+                let (z, x, name, weight, small) = if cfg!(target_os = "android") {
+                    (58., 78., 16.5, Weight::Semibold, 13.5)
+                } else if flat {
+                    (48., 68., 16., Weight::Regular, 14.)
+                } else {
+                    (36., 54., 14.5, Weight::Semibold, 12.5)
+                };
                 let mid = c.height() * 0.5;
-                self.item_art(ui, sub(c, 8., mid - z * 0.5, z, z), i);
-                let w = c.width() - x - if plays { 32. } else { 8. };
+                let left_pad = if cfg!(target_os = "android") { 10. } else { 8. };
+                let x = if cfg!(target_os = "android") { left_pad + z + 12. } else { x };
+                self.item_art(ui, sub(c, left_pad, mid - z * 0.5, z, z), i);
+                let is_folder = cfg!(target_os = "android") && i.kind == LibraryKind::Folder;
+                let w = (c.width() - x - if plays || is_folder { 34. } else { 10. }).max(40.);
                 let downloaded = self.is_downloaded(&i.uri);
                 let mut lead = 0.;
                 if i.pinned {
@@ -1466,17 +1489,28 @@ impl Desk {
                     lead += 16.;
                 }
                 // Without a second line the name sits in the middle.
-                let y = if line.is_empty() && lead == 0. { mid - 11. } else { mid - 19. };
-                text(ui, sub(c, x, y, w, 21.), display, name, weight, color);
+                let y = if line.is_empty() && lead == 0. {
+                    mid - 11.
+                } else if cfg!(target_os = "android") {
+                    mid - 20.
+                } else {
+                    mid - 19.
+                };
+                text(ui, sub(c, x, y, w, 22.), display, name, weight, color);
+                let sub_y = if cfg!(target_os = "android") { mid + 3. } else { mid + 1. };
+                let icon_y = if cfg!(target_os = "android") { mid + 12. } else { mid + 10. };
                 let mut icon_x = x;
                 if i.pinned {
-                    ui.painter().icon(vec2(c.left() + icon_x + 6., c.top() + mid + 10.), 13., Icon::Pin, accent_color());
+                    ui.painter().icon(vec2(c.left() + icon_x + 6., c.top() + icon_y), 13., Icon::Pin, accent_color());
                     icon_x += 16.;
                 }
                 if downloaded {
-                    ui.painter().icon(vec2(c.left() + icon_x + 6., c.top() + mid + 10.), 12., Icon::Download, accent_color());
+                    ui.painter().icon(vec2(c.left() + icon_x + 6., c.top() + icon_y), 12., Icon::Download, accent_color());
                 }
-                text(ui, sub(c, x + lead, mid + 1., w - lead, 18.), &line, small, Weight::Regular, MUTED)
+                text(ui, sub(c, x + lead, sub_y, (w - lead).max(20.), 19.), &line, small, Weight::Regular, MUTED);
+                if is_folder && !plays {
+                    ui.painter().icon(vec2(c.right() - 16., c.center().y), 18., Icon::ChevronRight, muted_color());
+                }
             }
             Shape::Line => {
                 let downloaded = self.is_downloaded(&i.uri);
@@ -1633,7 +1667,7 @@ impl Desk {
         self.covers(ui, &items, self.look.card)
     }
     /// Covers about `wish` wide with their names below, as many in a line as fit.
-    fn covers(&mut self, ui: &mut Ui, items: &[LibraryItem], wish: f32) {
+    pub(crate) fn covers(&mut self, ui: &mut Ui, items: &[LibraryItem], wish: f32) {
         let w = ui.available_width();
         let gap = self.look.space;
         let cols = ((w + gap) / (wish + gap)).round().max(2.) as usize;
@@ -2171,7 +2205,10 @@ impl Desk {
         let can_reorder = list.own.is_some()
             && self.playlist_sort_for(list.uri, liked_page).key == PlaylistSort::Custom
             && self.list_query().is_none();
-        let text_x = if list.art { 46. + h } else { 46. };
+        let mobile_rows = cfg!(target_os = "android") && w < 520.;
+        let idx_w = if mobile_rows { 28. } else { 42. };
+        let lead_x = if mobile_rows { 32. } else { 46. };
+        let text_x = if list.art { lead_x + h } else { lead_x };
         let cols = compute_track_columns(
             w - if dismissible { 34. } else { 0. },
             text_x,
@@ -2189,13 +2226,13 @@ impl Desk {
             let size = if flat { 12.5 } else { 12. };
             let a = sub(a, 0., 0., w, if flat { 32. } else { 26. });
             if flat {
-                center(ui, sub(a, 0., 0., 42., 26.), "#", size, Weight::Regular, muted_color());
+                center(ui, sub(a, 0., 0., idx_w, 26.), "#", size, Weight::Regular, muted_color());
                 ui.painter().fill(sub(a, 0., 31., w, 1.), 0., tone(0.1))
             }
             // Snapshot before processing any drop targets: a drop can consume the drag payload.
             let active_drag = ui.ctx.dragged::<DraggedTrackColumn>().map(|d| d.0);
             let mut picked_sort = None;
-            let title_x = if flat { 46. } else { text_x };
+            let title_x = if flat { lead_x } else { text_x };
             let title_rect = sub(a, title_x, 0., text_x + cols.title_w - title_x, 26.);
             let title_direction = (sort.key == PlaylistSort::Title).then_some(sort.desc);
             let title_r = track_header_hit(ui, ("track-title-hdr", list.uri), title_rect, tr("Title"), title_direction, false);
@@ -2373,17 +2410,19 @@ impl Desk {
                     }
                 }
             }
-            let btn_rect = sub(a, w - 34., 0., 26., 26.);
-            let menu_open = matches!(self.v.menu, Some(Menu::TrackColumns));
-            if icon(
-                ui,
-                ("track-cols-btn", list.uri),
-                btn_rect,
-                Icon::Sliders,
-                tr("Customize columns"),
-                menu_open,
-            ) {
-                self.popup(ui.ctx, Menu::TrackColumns);
+            if !mobile_rows {
+                let btn_rect = sub(a, w - 34., 0., 26., 26.);
+                let menu_open = matches!(self.v.menu, Some(Menu::TrackColumns));
+                if icon(
+                    ui,
+                    ("track-cols-btn", list.uri),
+                    btn_rect,
+                    Icon::Sliders,
+                    tr("Customize columns"),
+                    menu_open,
+                ) {
+                    self.popup(ui.ctx, Menu::TrackColumns);
+                }
             }
             if let Some(key) = picked_sort {
                 self.set_playlist_sort(list.uri, sort.click_header(key, PlaylistSortSetting::original(liked_page)));
@@ -2503,7 +2542,7 @@ impl Desk {
             if !available {
                 ui.opacity *= 0.42;
             }
-            let index = mid(0., 42.);
+            let index = mid(0., idx_w);
             if choosing && pickable {
                 let c = index.center();
                 if picked {
@@ -2526,7 +2565,8 @@ impl Desk {
             }
             if list.art {
                 let z = if flat { (h - 6.).min(40.) } else { h - 10. };
-                self.cover(ui, sub(b, if flat { 46. } else { 42. }, (b.height() - z) * 0.5, z, z), &t.art, false, Icon::Music);
+                let ax = if mobile_rows { lead_x } else if flat { 46. } else { 42. };
+                self.cover(ui, sub(b, ax, (b.height() - z) * 0.5, z, z), &t.art, false, Icon::Music);
             }
             let artists = !t.artist_names.is_empty();
             let y = b.height() * 0.5;
@@ -2631,6 +2671,12 @@ impl Desk {
             let old = ui.opacity;
             ui.opacity *= hover;
             let dismiss = dismissible && icon(ui, id.with("dismiss"), sub(b, cols.heart_x + 34., y - 17., 34., 34.), Icon::Close, tr("Hide song in this playlist"), false);
+            #[cfg(target_os = "android")]
+            let dots = {
+                ui.opacity = old;
+                icon(ui, id.with("dots"), sub(b, w - 38., y - 17., 34., 34.), Icon::Ellipsis, tr("Song options"), menu_open)
+            };
+            #[cfg(not(target_os = "android"))]
             let dots = icon(ui, id.with("dots"), sub(b, w - 38., y - 17., 34., 34.), Icon::Ellipsis, tr("Song options"), false);
             ui.opacity = old;
             if !available && r.hovered {

@@ -14,6 +14,10 @@ use windows::{
 /// Asks with the first dialog tool of the desktop that is installed.
 #[cfg(all(not(windows), not(target_os = "macos")))]
 fn run_dialog(zenity: &[&str], kdialog: &[&str]) -> Option<String> {
+    if cfg!(target_os = "android") {
+        let _ = (zenity, kdialog);
+        return None;
+    }
     [("zenity", zenity), ("kdialog", kdialog)].into_iter().find_map(|(bin, args)| {
         let out = std::process::Command::new(bin).args(args).output().ok()?;
         printed_path(out)
@@ -136,6 +140,8 @@ fn run_multi_dialog_filtered(
 }
 
 pub fn pick_folder() -> Option<String> {
+    #[cfg(target_os = "android")]
+    return crate::android::pick_folder();
     #[cfg(windows)]
     return run_dialog(FOS_PICKFOLDERS);
     #[cfg(target_os = "macos")]
@@ -143,11 +149,20 @@ pub fn pick_folder() -> Option<String> {
         r#"choose folder with prompt "{}""#,
         crate::i18n::tr("Choose a music folder")
     ));
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     run_dialog(&["--file-selection", "--directory"], &["--getexistingdirectory", "."])
 }
 
+pub fn pick_download_folder() -> Option<String> {
+    #[cfg(target_os = "android")]
+    return crate::android::pick_download_folder();
+    #[cfg(not(target_os = "android"))]
+    pick_folder()
+}
+
 pub fn pick_image() -> Option<String> {
+    #[cfg(target_os = "android")]
+    return crate::android::pick_image();
     #[cfg(windows)]
     return run_dialog_filtered(
         FOS_FILEMUSTEXIST,
@@ -155,7 +170,7 @@ pub fn pick_image() -> Option<String> {
     );
     #[cfg(target_os = "macos")]
     return run_dialog(r#"choose file with prompt "Choose cover image""#);
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     run_dialog(
         &["--file-selection", "--file-filter=Images | *.png *.jpg *.jpeg"],
         &["--getopenfilename", ".", "*.png *.jpg *.jpeg"],
@@ -202,6 +217,8 @@ pub fn pick_theme() -> Option<String> {
 }
 
 pub fn pick_audio_files() -> Vec<String> {
+    #[cfg(target_os = "android")]
+    return crate::android::pick_audio_files();
     #[cfg(windows)]
     return run_multi_dialog_filtered(
         FOS_FILEMUSTEXIST,
@@ -214,7 +231,7 @@ pub fn pick_audio_files() -> Vec<String> {
     return run_dialog(r#"choose file with prompt "Choose audio file to import""#)
         .into_iter()
         .collect();
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(not(any(windows, target_os = "macos", target_os = "android")))]
     {
         let single = run_dialog(
             &[
@@ -310,6 +327,10 @@ pub fn copy_image(image: &image::RgbaImage) -> Result<(), String> {
 /// Puts a picture on the clipboard with the tool of the desktop that is installed.
 #[cfg(all(not(windows), not(target_os = "macos")))]
 pub fn copy_image(image: &image::RgbaImage) -> Result<(), String> {
+    if cfg!(target_os = "android") {
+        let _ = image;
+        return Err("copying images to clipboard is not supported on Android".into());
+    }
     use std::{io::Write, process::{Command, Stdio}};
     let png = png(image)?;
     for (tool, args) in [("wl-copy", ["--type", "image/png"].as_slice()), ("xclip", &["-selection", "clipboard", "-t", "image/png"])] {

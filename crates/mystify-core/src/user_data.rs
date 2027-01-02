@@ -14,8 +14,21 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::OnceLock;
 
+#[cfg(target_os = "android")]
+static ANDROID_DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Sets the app's private data directory provided by Android's `NativeActivity`.
+#[cfg(target_os = "android")]
+pub fn set_data_dir(path: PathBuf) {
+    let _ = ANDROID_DATA_DIR.set(path);
+}
+
 /// The folder of the app where the system keeps such folders.
 fn system_dir(name: &str) -> PathBuf {
+    #[cfg(target_os = "android")]
+    if let Some(dir) = ANDROID_DATA_DIR.get() {
+        return dir.clone();
+    }
     #[cfg(windows)]
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from);
     #[cfg(target_os = "macos")]
@@ -33,6 +46,10 @@ const NAMES: [&str; 3] = ["mystify", PREVIOUS, OLD];
 static ACTIVE: AtomicUsize = AtomicUsize::new(0);
 
 pub fn data_dir() -> PathBuf {
+    #[cfg(target_os = "android")]
+    if let Some(dir) = ANDROID_DATA_DIR.get() {
+        return dir.clone();
+    }
     system_dir(NAMES[ACTIVE.load(Ordering::Relaxed)])
 }
 

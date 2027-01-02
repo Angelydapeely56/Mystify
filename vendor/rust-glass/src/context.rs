@@ -1669,6 +1669,9 @@ impl Context {
     }
     /// Reads plain text from the system clipboard if available.
     pub fn clipboard_text(&self) -> Option<String> {
+        #[cfg(target_os = "android")]
+        return crate::clipboard::android_get_text();
+        #[cfg(not(target_os = "android"))]
         arboard::Clipboard::new().ok()?.get_text().ok()
     }
 
