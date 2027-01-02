@@ -1,2 +1,12 @@
-/target/
-/dist/
+node_modules/
+.expo/
+dist/
+android/
+ios/
+*.apk
+*.aab
+*.keystore
+*.jks
+.env*
+credentials.json
+*.log
