@@ -252,7 +252,7 @@ impl Desk {
         text(
             ui,
             sub(a, 47., 0., a.width() - 96., 54.),
-            tr("This computer"),
+            tr(if cfg!(target_os = "android") { "This phone" } else { "This computer" }),
             16.,
             Weight::Bold,
             WHITE,

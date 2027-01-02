@@ -1812,7 +1812,11 @@ fn calendar_card(ui: &mut Ui, stats: &Stats, month: &mut Option<i64>, today: i64
 
 impl Desk {
     pub fn listening_page(&mut self, ui: &mut Ui) {
-        page_title(ui, tr("Listening history"));
+        if !cfg!(target_os = "android") {
+            page_title(ui, tr("Listening history"));
+        } else {
+            ui.space(4.);
+        }
         let log = &mut self.v.listening;
         if let Some(error) = log.error {
             para(ui, tr(error));

@@ -170,7 +170,9 @@ impl Desk {
             ui.in_rect("now", body, |ui| self.now_playing_view(ui));
             return;
         }
-        if icon(ui, "close", Rect::from_center_size(vec2(a.right() - 26., head.center().y), Vec2::splat(28.)), Icon::Close, tr("Close panel"), false) {
+        if !cfg!(target_os = "android")
+            && icon(ui, "close", Rect::from_center_size(vec2(a.right() - 26., head.center().y), Vec2::splat(28.)), Icon::Close, tr("Close panel"), false)
+        {
             self.v.pane = Pane::None
         }
         if pane == Pane::Queue {

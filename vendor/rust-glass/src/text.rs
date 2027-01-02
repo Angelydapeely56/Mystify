@@ -19,7 +19,7 @@ use crate::icon::Icon;
 pub(crate) const ATLAS_SIZE: u32 = 2048;
 /// The glyph atlas grows to this size before it is ever cleared.
 pub(crate) const MAX_ATLAS_SIZE: u32 = 4096;
-pub(crate) const SPRITE_ATLAS_SIZE: u32 = 512;
+pub(crate) const SPRITE_ATLAS_SIZE: u32 = if cfg!(target_os = "android") { 1024 } else { 512 };
 
 /// Font weight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
@@ -110,7 +110,8 @@ impl TextStyle {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
+#[cfg_attr(not(target_os = "android"), derive(Copy))]
 pub(crate) struct Glyph {
     /// UTF-8 start of the shaped cluster, including preceding source lines.
     pub start: usize,
@@ -120,6 +121,10 @@ pub(crate) struct Glyph {
     glyph: u16,
     weight: CtWeight,
     flags: CacheKeyFlags,
+    /// Source UTF-8 cluster when the glyph represents an emoji/pictograph, used as a
+    /// fallback key for Android's native Skia renderer when swash cannot rasterize COLRv1.
+    #[cfg(target_os = "android")]
+    emoji: Option<Box<str>>,
 }
 
 #[derive(Clone, Debug)]
@@ -268,6 +273,21 @@ enum Key {
     /// Its light, by the reach in tenths of a pixel.
     Glow(CacheKey, u32),
     Icon(Icon, u32),
+    /// Native Android-rendered color emoji keyed by (cluster hash, half-pixel size).
+    #[cfg(target_os = "android")]
+    Emoji(u64, u32),
+}
+
+#[cfg(target_os = "android")]
+static ANDROID_EMOJI: std::sync::OnceLock<
+    fn(&str, f32) -> Option<(u32, u32, Vec<u8>, f32, f32)>,
+> = std::sync::OnceLock::new();
+
+/// Registers the native Android Canvas emoji renderer used when `swash` cannot rasterize
+/// a color emoji font (e.g. `COLRv1` `NotoColorEmoji.ttf` on Android 13+ / HyperOS).
+#[cfg(target_os = "android")]
+pub fn set_android_emoji_renderer(f: fn(&str, f32) -> Option<(u32, u32, Vec<u8>, f32, f32)>) {
+    let _ = ANDROID_EMOJI.set(f);
 }
 
 /// Lays out text and keeps the fonts. Reach it through
@@ -343,32 +363,38 @@ impl TextEngine {
 
     fn load_system_db() -> (fontdb::Database, String, String) {
         let mut db = fontdb::Database::new();
-        db.load_system_fonts();
-        let has =
-            |db: &fontdb::Database, name: &str| db.faces().any(|f| f.families.iter().any(|x| x.0 == name));
-        let pick =
-            |db: &fontdb::Database, names: &[&str]| names.iter().find(|n| has(db, n)).map(|n| n.to_string());
-        // The platform's own interface font, so text matches other native apps.
-        let sans = pick(
-            &db,
-            &[
-                "SF Pro Text",
-                ".SF NS",
-                "Inter",
-                "Segoe UI Variable",
-                "Segoe UI",
-                "Cantarell",
-                "Noto Sans",
-                "DejaVu Sans",
-                "Arial",
-            ],
-        )
-        .unwrap_or_else(|| "sans-serif".into());
-        let mono = pick(
-            &db,
-            &["SF Mono", "Cascadia Mono", "Consolas", "JetBrains Mono", "Menlo", "DejaVu Sans Mono"],
-        )
-        .unwrap_or_else(|| "monospace".into());
+        #[cfg(target_os = "android")]
+        let (sans, mono) = load_android_system_fonts(&mut db);
+        #[cfg(not(target_os = "android"))]
+        let (sans, mono) = {
+            db.load_system_fonts();
+            let has =
+                |db: &fontdb::Database, name: &str| db.faces().any(|f| f.families.iter().any(|x| x.0 == name));
+            let pick =
+                |db: &fontdb::Database, names: &[&str]| names.iter().find(|n| has(db, n)).map(|n| n.to_string());
+            // The platform's own interface font, so text matches other native apps.
+            let sans = pick(
+                &db,
+                &[
+                    "SF Pro Text",
+                    ".SF NS",
+                    "Inter",
+                    "Segoe UI Variable",
+                    "Segoe UI",
+                    "Cantarell",
+                    "Noto Sans",
+                    "DejaVu Sans",
+                    "Arial",
+                ],
+            )
+            .unwrap_or_else(|| "sans-serif".into());
+            let mono = pick(
+                &db,
+                &["SF Mono", "Cascadia Mono", "Consolas", "JetBrains Mono", "Menlo", "DejaVu Sans Mono"],
+            )
+            .unwrap_or_else(|| "monospace".into());
+            (sans, mono)
+        };
         (db, sans, mono)
     }
 
@@ -378,7 +404,7 @@ impl TextEngine {
         mono: String,
         pending_system: Option<std::sync::mpsc::Receiver<(fontdb::Database, String, String)>>,
     ) -> Self {
-        let fonts = FontSystem::new_with_locale_and_db("en-US".into(), db);
+        let fonts = make_font_system("en-US".into(), db);
         let buffer = Buffer::new_empty(Metrics::new(16.0, 20.0));
         Self {
             fonts,
@@ -464,7 +490,7 @@ impl TextEngine {
             self.mono = mono;
         }
         let locale = self.fonts.locale().to_owned();
-        self.fonts = FontSystem::new_with_locale_and_db(locale, db);
+        self.fonts = make_font_system(locale, db);
         self.layouts.clear();
         self.char_fallback.clear();
         self.font_revision = self.font_revision.wrapping_add(1);
@@ -490,9 +516,9 @@ impl TextEngine {
             self.request_system_fonts();
         }
         if self.fonts.locale() != locale {
-            let empty = FontSystem::new_with_locale_and_db(String::new(), fontdb::Database::new());
+            let empty = make_font_system(String::new(), fontdb::Database::new());
             let (_, db) = std::mem::replace(&mut self.fonts, empty).into_locale_and_db();
-            self.fonts = FontSystem::new_with_locale_and_db(locale.into(), db);
+            self.fonts = make_font_system(locale.into(), db);
             self.layouts.clear();
             self.char_fallback.clear();
             self.font_revision = self.font_revision.wrapping_add(1);
@@ -650,6 +676,18 @@ impl TextEngine {
                 need_system = true;
             }
         }
+        let mut cjk_overrides: HashMap<char, (String, CtWeight)> = HashMap::new();
+        #[cfg(target_os = "android")]
+        if !text.is_ascii() && self.system_requested && self.pending_system.is_none() {
+            for c in text.chars() {
+                if (is_cjk_char(c) || is_emoji_char(c)) && !cjk_overrides.contains_key(&c) {
+                    if let Some(fam) = self.find_char_fallback(c) {
+                        let w = self.resolve_fallback_weight(&fam, attrs.weight);
+                        cjk_overrides.insert(c, (fam, w));
+                    }
+                }
+            }
+        }
         let b = &mut self.buffer;
         b.set_metrics(Metrics::new(px, line_h));
         // cosmic-text 0.19 drops the first LTR run of an RTL paragraph in its
@@ -658,8 +696,9 @@ impl TextEngine {
         b.set_wrap(Wrap::WordOrGlyph);
         b.set_size(st.wrap.map(|w| w * ppp), None);
         b.set_text(text, &attrs, Shaping::Advanced, align);
+        let initial_overrides = (!cjk_overrides.is_empty()).then_some(&cjk_overrides);
         if !text.is_ascii() {
-            if place_missing(b, &mut self.fonts, &attrs, &family, &companion, None) {
+            if place_missing(b, &mut self.fonts, &attrs, &family, &companion, initial_overrides) {
                 need_system = true;
             }
         }
@@ -681,15 +720,19 @@ impl TextEngine {
                 }
             }
             if !missing_chars.is_empty() {
-                let mut overrides = HashMap::new();
+                let mut added = false;
                 for c in missing_chars {
-                    if let Some(fam) = self.find_char_fallback(c) {
-                        overrides.insert(c, fam);
+                    if !cjk_overrides.contains_key(&c) {
+                        if let Some(fam) = self.find_char_fallback(c) {
+                            let w = self.resolve_fallback_weight(&fam, attrs.weight);
+                            cjk_overrides.insert(c, (fam, w));
+                            added = true;
+                        }
                     }
                 }
-                if !overrides.is_empty() {
+                if added {
                     let b = &mut self.buffer;
-                    place_missing(b, &mut self.fonts, &attrs, &family, &companion, Some(&overrides));
+                    place_missing(b, &mut self.fonts, &attrs, &family, &companion, Some(&cjk_overrides));
                     b.shape_until_scroll(&mut self.fonts, false);
                 }
             }
@@ -710,9 +753,16 @@ impl TextEngine {
         for run in b.layout_runs() {
             last_line = Some(run.line_i);
             let base = line_start.get(run.line_i).copied().unwrap_or(0);
+            #[cfg(target_os = "android")]
+            let line_text = b.lines.get(run.line_i).map(|l| l.text()).unwrap_or("");
             let mut stops: Vec<(usize, f32)> = Vec::with_capacity(run.glyphs.len() + 1);
             let (mut start, mut end) = (usize::MAX, 0);
             for g in run.glyphs {
+                #[cfg(target_os = "android")]
+                let emoji = line_text
+                    .get(g.start..g.end)
+                    .filter(|s| s.chars().any(is_emoji_char))
+                    .map(Box::<str>::from);
                 glyphs.push(Glyph {
                     start: base + g.start,
                     pos: vec2(
@@ -723,6 +773,8 @@ impl TextEngine {
                     glyph: g.glyph_id,
                     weight: g.font_weight,
                     flags: g.cache_key_flags,
+                    #[cfg(target_os = "android")]
+                    emoji,
                 });
                 stops.push((base + g.start, g.x / ppp));
                 start = start.min(base + g.start);
@@ -765,43 +817,163 @@ impl TextEngine {
         TextLayout { size: vec2(width, height), font_size: st.size, glyphs, lines }
     }
 
-    /// Finds a curated symbol/emoji/math font family that contains a glyph for `c`, cached across layouts.
+    /// Returns the requested weight if `family` provides it (statically or via a variable `wght` axis),
+    /// otherwise the closest static weight so cosmic-text's fallback selector matches `family` directly
+    /// instead of skipping it and scanning unrelated fonts.
+    fn resolve_fallback_weight(&mut self, family: &str, requested: CtWeight) -> CtWeight {
+        let candidate = self
+            .fonts
+            .db()
+            .query(&fontdb::Query {
+                families: &[Family::Name(family)],
+                weight: requested,
+                ..Default::default()
+            })
+            .and_then(|id| Some((id, self.fonts.db().face(id)?.weight)));
+        let Some((id, face_weight)) = candidate else {
+            return requested;
+        };
+        if face_weight == requested {
+            return requested;
+        }
+        if let Some(font) = self.fonts.get_font(id, face_weight) {
+            let wght = u32::from_be_bytes(*b"wght");
+            if let Some(axis) = font.as_swash().variations().find_by_tag(wght) {
+                let req = requested.0 as f32;
+                if req >= axis.min_value() && req <= axis.max_value() {
+                    return requested;
+                }
+            }
+        }
+        face_weight
+    }
+
+    /// Finds a curated fallback font family that contains a glyph for `c`, cached across layouts.
     /// Restricting the probe to known fallback families avoids loading hundreds of system fonts at startup.
     fn find_char_fallback(&mut self, c: char) -> Option<String> {
-        const SYMBOL_FALLBACKS: &[&str] = &[
-            "Segoe UI Emoji",
-            "Segoe UI Symbol",
-            "Cambria Math",
-            "Segoe UI Historic",
-            "Apple Color Emoji",
-            "Apple Symbols",
-            "Noto Color Emoji",
-            "Noto Sans Symbols",
-            "Noto Sans Symbols 2",
-            "Noto Sans Math",
-        ];
         if let Some(cached) = self.char_fallback.get(&c) {
             return cached.clone();
         }
         let mut found = None;
-        for &fam in SYMBOL_FALLBACKS {
-            let candidate = self
-                .fonts
+        let try_family = |fonts: &mut FontSystem, fam: &str, ch: char| -> bool {
+            let candidate = fonts
                 .db()
                 .query(&fontdb::Query {
                     families: &[Family::Name(fam)],
                     ..Default::default()
                 })
-                .and_then(|id| Some((id, CtWeight(self.fonts.db().face(id)?.weight.0))));
+                .and_then(|id| Some((id, CtWeight(fonts.db().face(id)?.weight.0))));
             if let Some((id, weight)) = candidate {
-                if let Some(font) = self.fonts.get_font(id, weight) {
-                    if font.as_swash().charmap().map(c) != 0 {
+                if let Some(font) = fonts.get_font(id, weight) {
+                    if font.as_swash().charmap().map(ch) != 0 {
+                        return true;
+                    }
+                }
+            }
+            false
+        };
+
+        #[cfg(target_os = "android")]
+        {
+            let locale = self.fonts.locale().to_owned();
+            if is_emoji_char(c) {
+                for fam in ["Noto Color Emoji", "Noto Color Emoji Legacy", "Samsung Color Emoji", "Twemoji"] {
+                    if try_family(&mut self.fonts, fam, c) {
+                        found = Some(fam.to_owned());
+                        break;
+                    }
+                }
+                if found.is_none() {
+                    let mut emoji_faces = Vec::new();
+                    let mut seen = std::collections::HashSet::new();
+                    for face in self.fonts.db().faces() {
+                        let Some((name, _)) = face.families.first() else { continue };
+                        if name.is_empty() || !seen.insert(name.clone()) {
+                            continue;
+                        }
+                        if face.post_script_name.contains("Emoji") || name.contains("Emoji") {
+                            emoji_faces.push((face.id, CtWeight(face.weight.0), name.clone()));
+                        }
+                    }
+                    for (id, weight, name) in emoji_faces {
+                        if let Some(font) = self.fonts.get_font(id, weight) {
+                            if font.as_swash().charmap().map(c) != 0 {
+                                found = Some(name);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            if found.is_none() {
+                if let Some(kind) = cjk_script_kind(c) {
+                    for &fam in android_cjk_families(kind, &locale) {
+                        if try_family(&mut self.fonts, fam, c) {
+                            found = Some(fam.to_owned());
+                            break;
+                        }
+                    }
+                }
+            }
+            if found.is_none() {
+                for &fam in ANDROID_FALLBACK_FAMILIES {
+                    if try_family(&mut self.fonts, fam, c) {
                         found = Some(fam.to_owned());
                         break;
                     }
                 }
             }
+            // Last resort for OEM fonts with unexpected family names (e.g. MiSans/ColorOS/OneUI variants).
+            // Probe non-emoji faces first so missing text glyphs never resolve to an emoji font if a text font exists.
+            if found.is_none() {
+                let mut text_faces = Vec::new();
+                let mut emoji_faces = Vec::new();
+                let mut seen_families = std::collections::HashSet::new();
+                for face in self.fonts.db().faces() {
+                    let Some((name, _)) = face.families.first() else { continue };
+                    if name.is_empty() || !seen_families.insert(name.clone()) {
+                        continue;
+                    }
+                    let entry = (face.id, CtWeight(face.weight.0), name.clone());
+                    if face.post_script_name.contains("Emoji") || name.contains("Emoji") {
+                        emoji_faces.push(entry);
+                    } else {
+                        text_faces.push(entry);
+                    }
+                }
+                for (id, weight, name) in text_faces.into_iter().chain(emoji_faces) {
+                    if let Some(font) = self.fonts.get_font(id, weight) {
+                        if font.as_swash().charmap().map(c) != 0 {
+                            found = Some(name);
+                            break;
+                        }
+                    }
+                }
+            }
         }
+
+        #[cfg(not(target_os = "android"))]
+        {
+            const SYMBOL_FALLBACKS: &[&str] = &[
+                "Segoe UI Emoji",
+                "Segoe UI Symbol",
+                "Cambria Math",
+                "Segoe UI Historic",
+                "Apple Color Emoji",
+                "Apple Symbols",
+                "Noto Color Emoji",
+                "Noto Sans Symbols",
+                "Noto Sans Symbols 2",
+                "Noto Sans Math",
+            ];
+            for &fam in SYMBOL_FALLBACKS {
+                if try_family(&mut self.fonts, fam, c) {
+                    found = Some(fam.to_owned());
+                    break;
+                }
+            }
+        }
+
         self.char_fallback.insert(c, found.clone());
         found
     }
@@ -813,21 +985,49 @@ impl TextEngine {
         let k = Key::Glyph(key);
         let origin = vec2(x as f32, y as f32);
         if let Some(e) = self.atlas.get(&k) {
-            return e.map(|e| (e, origin));
-        }
-        let entry = self.swash.get_image_uncached(&mut self.fonts, key).and_then(|img| {
-            let p = img.placement;
-            if p.width == 0 || p.height == 0 {
-                return None;
+            if e.is_some() {
+                return e.map(|e| (e, origin));
             }
-            let color = matches!(img.content, SwashContent::Color);
-            let data = match img.content {
-                SwashContent::SubpixelMask => img.data.as_chunks::<4>().0.iter().map(|c| c[1]).collect(),
-                _ => img.data,
-            };
-            self.insert(color, p.width, p.height, &data, vec2(p.left as f32, -p.top as f32))
-        });
-        self.atlas.insert(k, entry);
+        }
+        #[cfg_attr(not(target_os = "android"), allow(unused_mut))]
+        let mut entry = if !self.atlas.contains_key(&k) {
+            let raster = self.swash.get_image_uncached(&mut self.fonts, key).and_then(|img| {
+                let p = img.placement;
+                if p.width == 0 || p.height == 0 {
+                    return None;
+                }
+                let color = matches!(img.content, SwashContent::Color);
+                let data = match img.content {
+                    SwashContent::SubpixelMask => img.data.as_chunks::<4>().0.iter().map(|c| c[1]).collect(),
+                    _ => img.data,
+                };
+                self.insert(color, p.width, p.height, &data, vec2(p.left as f32, -p.top as f32))
+            });
+            self.atlas.insert(k, raster);
+            raster
+        } else {
+            None
+        };
+        #[cfg(target_os = "android")]
+        if entry.is_none() {
+            if let (Some(emoji), Some(renderer)) = (g.emoji.as_deref(), ANDROID_EMOJI.get()) {
+                let mut h = std::hash::DefaultHasher::new();
+                emoji.hash(&mut h);
+                let ek = Key::Emoji(h.finish(), (px * 2.0).round().max(1.0) as u32);
+                if let Some(cached) = self.atlas.get(&ek) {
+                    entry = *cached;
+                } else {
+                    let rendered = renderer(emoji, px).and_then(|(w, h, rgba, left, top)| {
+                        if w == 0 || h == 0 || rgba.len() != (w * h * 4) as usize {
+                            return None;
+                        }
+                        self.insert(true, w, h, &rgba, vec2(left, -top))
+                    });
+                    self.atlas.insert(ek, rendered);
+                    entry = rendered;
+                }
+            }
+        }
         entry.map(|e| (e, origin))
     }
 
@@ -920,6 +1120,438 @@ impl TextEngine {
     }
 }
 
+fn make_font_system(locale: String, db: fontdb::Database) -> FontSystem {
+    FontSystem::new_with_locale_and_db(locale, db)
+}
+
+#[cfg(any(target_os = "android", test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CjkScript {
+    Han,
+    Kana,
+    Hangul,
+}
+
+#[cfg(any(target_os = "android", test))]
+fn cjk_script_kind(c: char) -> Option<CjkScript> {
+    let u = c as u32;
+    match u {
+        // Hangul Syllables, Jamo, Compatibility Jamo, Jamo Extended-A/B
+        0xAC00..=0xD7AF | 0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97F | 0xD7B0..=0xD7FF => {
+            Some(CjkScript::Hangul)
+        }
+        // Hiragana, Katakana, Katakana Phonetic Extensions, Halfwidth Katakana
+        0x3040..=0x309F | 0x30A0..=0x30FF | 0x31F0..=0x31FF | 0xFF65..=0xFF9F => Some(CjkScript::Kana),
+        // CJK Symbols/Punct, Bopomofo, Ext A, Unified Ideographs, Compatibility, Fullwidth, Ext B..H
+        0x3000..=0x303F
+        | 0x3100..=0x312F
+        | 0x31A0..=0x31BF
+        | 0x3400..=0x4DBF
+        | 0x4E00..=0x9FFF
+        | 0xF900..=0xFAFF
+        | 0xFE30..=0xFE4F
+        | 0xFF00..=0xFF64
+        | 0xFFE0..=0xFFEF
+        | 0x20000..=0x2CEAF
+        | 0x2CEB0..=0x2EBEF
+        | 0x30000..=0x323AF => Some(CjkScript::Han),
+        _ => None,
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn is_cjk_char(c: char) -> bool {
+    cjk_script_kind(c).is_some()
+}
+
+#[cfg(any(target_os = "android", test))]
+fn is_emoji_char(c: char) -> bool {
+    let u = c as u32;
+    matches!(
+        u,
+        0x203C
+            | 0x2049
+            | 0x2122
+            | 0x2139
+            | 0x2194..=0x21AA
+            | 0x231A..=0x23FA
+            | 0x24C2
+            | 0x25AA..=0x27BF
+            | 0x2934..=0x2935
+            | 0x2B05..=0x2B55
+            | 0x3030
+            | 0x303D
+            | 0x3297
+            | 0x3299
+            | 0xFE0F
+            | 0x200D
+            | 0x1F000..=0x1FAFF
+            | 0xE0020..=0xE007F
+    )
+}
+
+#[cfg(any(target_os = "android", test))]
+const ANDROID_FALLBACK_FAMILIES: &[&str] = &[
+    "Noto Sans CJK SC",
+    "MiSans",
+    "MiSans VF",
+    "HarmonyOS Sans SC",
+    "Noto Sans CJK TC",
+    "Noto Sans CJK HK",
+    "Noto Sans CJK JP",
+    "Noto Sans CJK KR",
+    "Droid Sans Fallback",
+    "Noto Color Emoji",
+    "Noto Sans Symbols",
+    "Noto Sans Symbols 2",
+    "Noto Sans Math",
+    "Noto Sans Arabic",
+    "Noto Sans Devanagari",
+    "Noto Sans Bengali",
+    "Noto Sans Thai",
+    "Noto Sans Hebrew",
+    "Noto Sans Tamil",
+    "Noto Sans Telugu",
+    "Noto Sans Kannada",
+    "Noto Sans Malayalam",
+    "Noto Sans Gujarati",
+    "Noto Sans Gurmukhi",
+    "Noto Sans Oriya",
+    "Noto Sans Sinhala",
+    "Noto Sans Khmer",
+    "Noto Sans Lao",
+    "Noto Sans Myanmar",
+    "Noto Sans Tibetan",
+    "Noto Sans Armenian",
+    "Noto Sans Georgian",
+    "Noto Sans Ethiopic",
+    "Roboto",
+    "Noto Sans",
+];
+
+#[cfg(any(target_os = "android", test))]
+fn android_cjk_families(kind: CjkScript, locale: &str) -> &'static [&'static str] {
+    match kind {
+        CjkScript::Hangul => &[
+            "Noto Sans CJK KR",
+            "Noto Sans KR",
+            "Source Han Sans K",
+            "SamsungOneKorean",
+            "NanumGothic",
+            "MiSans",
+            "Droid Sans Fallback",
+            "Noto Sans CJK SC",
+            "Noto Sans CJK JP",
+        ],
+        CjkScript::Kana => &[
+            "Noto Sans CJK JP",
+            "Noto Sans JP",
+            "Source Han Sans",
+            "MiSans",
+            "Droid Sans Fallback",
+            "Noto Sans CJK SC",
+            "Noto Sans CJK TC",
+        ],
+        CjkScript::Han => {
+            let loc = locale.to_ascii_lowercase();
+            if loc.starts_with("zh-hk") || loc.contains("hant-hk") {
+                &[
+                    "Noto Sans CJK HK",
+                    "Noto Sans CJK TC",
+                    "Noto Sans TC",
+                    "HarmonyOS Sans TC",
+                    "Noto Sans CJK SC",
+                    "MiSans",
+                    "MiSans VF",
+                    "Source Han Sans TC",
+                    "Noto Sans CJK JP",
+                    "Noto Sans CJK KR",
+                    "Droid Sans Fallback",
+                ]
+            } else if loc.starts_with("zh-tw") || loc.contains("hant") {
+                &[
+                    "Noto Sans CJK TC",
+                    "Noto Sans TC",
+                    "Noto Sans CJK HK",
+                    "HarmonyOS Sans TC",
+                    "Noto Sans CJK SC",
+                    "MiSans",
+                    "MiSans VF",
+                    "Source Han Sans TC",
+                    "Noto Sans CJK JP",
+                    "Noto Sans CJK KR",
+                    "Droid Sans Fallback",
+                ]
+            } else if loc.starts_with("ja") {
+                &[
+                    "Noto Sans CJK JP",
+                    "Noto Sans JP",
+                    "Source Han Sans",
+                    "Noto Sans CJK SC",
+                    "Noto Sans CJK TC",
+                    "Noto Sans CJK HK",
+                    "Noto Sans CJK KR",
+                    "MiSans",
+                    "Droid Sans Fallback",
+                ]
+            } else if loc.starts_with("ko") {
+                &[
+                    "Noto Sans CJK KR",
+                    "Noto Sans KR",
+                    "Source Han Sans K",
+                    "Noto Sans CJK SC",
+                    "Noto Sans CJK TC",
+                    "Noto Sans CJK HK",
+                    "Noto Sans CJK JP",
+                    "MiSans",
+                    "Droid Sans Fallback",
+                ]
+            } else {
+                &[
+                    "Noto Sans CJK SC",
+                    "Noto Sans SC",
+                    "MiSans",
+                    "MiSans VF",
+                    "MiLanPro",
+                    "HarmonyOS Sans SC",
+                    "HarmonyOS Sans",
+                    "OPPO Sans",
+                    "OnePlus Sans",
+                    "vivo Sans",
+                    "Source Han Sans SC",
+                    "Source Han Sans",
+                    "Noto Sans CJK TC",
+                    "Noto Sans CJK HK",
+                    "Noto Sans CJK JP",
+                    "Noto Sans CJK KR",
+                    "Droid Sans Fallback",
+                ]
+            }
+        }
+    }
+}
+
+#[cfg(any(target_os = "android", test))]
+fn is_font_extension(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| {
+            e.eq_ignore_ascii_case("ttf")
+                || e.eq_ignore_ascii_case("ttc")
+                || e.eq_ignore_ascii_case("otf")
+                || e.eq_ignore_ascii_case("otc")
+        })
+}
+
+#[cfg(any(target_os = "android", test))]
+fn strip_xml_comments(xml: &str) -> String {
+    let mut out = String::with_capacity(xml.len());
+    let mut rest = xml;
+    while let Some(start) = rest.find("<!--") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 4..];
+        let Some(end) = after.find("-->") else {
+            return out;
+        };
+        rest = &after[end + 3..];
+    }
+    out.push_str(rest);
+    out
+}
+
+#[cfg(any(target_os = "android", test))]
+fn parse_android_font_xml(xml: &str, dirs: &[&str], out: &mut Vec<std::path::PathBuf>) {
+    let cleaned = strip_xml_comments(xml);
+    let mut rest = cleaned.as_str();
+    while let Some(start) = rest.find("<font") {
+        let after_tag = &rest[start + 5..];
+        let Some(first) = after_tag.as_bytes().first().copied() else { break };
+        if !first.is_ascii_whitespace() && first != b'>' {
+            rest = after_tag;
+            continue;
+        }
+        let Some(open_end) = after_tag.find('>') else { break };
+        let after_open = &after_tag[open_end + 1..];
+        if after_tag[..open_end].trim_end().ends_with('/') {
+            rest = after_open;
+            continue;
+        }
+        let Some(close) = after_open.find("</font>") else { break };
+        let raw = after_open[..close].trim();
+        rest = &after_open[close + 7..];
+        if raw.is_empty() {
+            continue;
+        }
+        let path = std::path::Path::new(raw);
+        if !is_font_extension(path) {
+            continue;
+        }
+        if path.is_absolute() {
+            if path.is_file() {
+                out.push(path.to_path_buf());
+            }
+        } else {
+            for dir in dirs {
+                let candidate = std::path::Path::new(dir).join(raw);
+                if candidate.is_file() {
+                    out.push(candidate);
+                    break;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "android")]
+fn load_android_system_fonts(db: &mut fontdb::Database) -> (String, String) {
+    use std::collections::HashSet;
+    use std::path::{Path, PathBuf};
+
+    const MAX_FONT_FILES: usize = 512;
+    const ANDROID_FONT_DIRS: &[&str] = &[
+        "/system/fonts",
+        "/product/fonts",
+        "/system_ext/fonts",
+        "/vendor/fonts",
+    ];
+    const ANDROID_FONT_XMLS: &[&str] = &[
+        "/system/etc/font_fallback.xml",
+        "/system/etc/fonts.xml",
+        "/product/etc/fonts_customization.xml",
+        "/system_ext/etc/fonts_customization.xml",
+        "/vendor/etc/fonts_customization.xml",
+    ];
+    const PRIORITY_FILES: &[&str] = &[
+        "/system/fonts/NotoSansCJK-Regular.ttc",
+        "/system/fonts/NotoSansCJK-Bold.ttc",
+        "/system/fonts/NotoSansCJK-Medium.ttc",
+        "/system/fonts/NotoSansCJK-Light.ttc",
+        "/system/fonts/NotoSerifCJK-Regular.ttc",
+        "/system/fonts/NotoSerifCJK-Bold.ttc",
+        "/system/fonts/DroidSansFallback.ttf",
+        "/system/fonts/DroidSansFallbackFull.ttf",
+        "/system/fonts/MiSansVF.ttf",
+        "/system/fonts/MiSans-Regular.ttf",
+        "/system/fonts/MiSans-Medium.ttf",
+        "/system/fonts/MiSans-Demibold.ttf",
+        "/system/fonts/MiSans-Bold.ttf",
+        "/system/fonts/MiLanProVF.ttf",
+        "/system/fonts/HarmonyOS_Sans_SC.ttf",
+        "/system/fonts/HarmonyOS_Sans_TC.ttf",
+        "/system/fonts/NotoSansSC-Regular.otf",
+        "/system/fonts/NotoSansSC-Bold.otf",
+        "/system/fonts/NotoSansTC-Regular.otf",
+        "/system/fonts/NotoSansJP-Regular.otf",
+        "/system/fonts/NotoSansKR-Regular.otf",
+        "/system/fonts/NotoColorEmoji.ttf",
+        "/system/fonts/NotoColorEmojiLegacy.ttf",
+        "/system/fonts/NotoColorEmojiFlags.ttf",
+        "/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
+        "/system/fonts/NotoSansSymbols-Regular-Subsetted2.ttf",
+        "/system/fonts/Roboto-Regular.ttf",
+        "/system/fonts/Roboto-Medium.ttf",
+        "/system/fonts/Roboto-Bold.ttf",
+        "/system/fonts/RobotoFlex-Regular.ttf",
+        "/system/fonts/DroidSansMono.ttf",
+    ];
+
+    let mut seen_files: HashSet<PathBuf> = HashSet::new();
+    let mut loaded = 0usize;
+    fn try_load(
+        db: &mut fontdb::Database,
+        path: &Path,
+        seen_files: &mut HashSet<PathBuf>,
+        loaded: &mut usize,
+    ) {
+        if *loaded >= MAX_FONT_FILES || !is_font_extension(path) {
+            return;
+        }
+        let key = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        if !seen_files.insert(key) {
+            return;
+        }
+        if db.load_font_file(path).is_ok() {
+            *loaded += 1;
+        }
+    }
+
+    // 1. Priority CJK, OEM, Emoji, Sans, and Mono paths first so they get loaded even if XML/read_dir misses symlinks.
+    for p in PRIORITY_FILES {
+        try_load(db, Path::new(p), &mut seen_files, &mut loaded);
+    }
+
+    // 2. Paths referenced by Android's font configuration XML files.
+    let mut xml_paths = Vec::new();
+    for xml_path in ANDROID_FONT_XMLS {
+        if let Ok(xml) = std::fs::read_to_string(xml_path) {
+            parse_android_font_xml(&xml, ANDROID_FONT_DIRS, &mut xml_paths);
+        }
+    }
+    for p in &xml_paths {
+        try_load(db, p, &mut seen_files, &mut loaded);
+    }
+
+    // 3. Scan standard Android font directories (depth <= 2) for any remaining vendor/OEM fonts.
+    let mut seen_dirs: HashSet<PathBuf> = HashSet::new();
+    let mut stack: Vec<(PathBuf, u8)> = ANDROID_FONT_DIRS
+        .iter()
+        .map(|d| (PathBuf::from(d), 0))
+        .collect();
+    while let Some((dir, depth)) = stack.pop() {
+        if loaded >= MAX_FONT_FILES {
+            break;
+        }
+        let dir_key = std::fs::canonicalize(&dir).unwrap_or_else(|_| dir.clone());
+        if !seen_dirs.insert(dir_key) {
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            if loaded >= MAX_FONT_FILES {
+                break;
+            }
+            let path = entry.path();
+            let Ok(meta) = std::fs::metadata(&path) else { continue };
+            if meta.is_file() {
+                try_load(db, &path, &mut seen_files, &mut loaded);
+            } else if meta.is_dir() && depth < 2 {
+                stack.push((path, depth + 1));
+            }
+        }
+    }
+
+    let has = |db: &fontdb::Database, name: &str| db.faces().any(|f| f.families.iter().any(|x| x.0 == name));
+    let pick =
+        |db: &fontdb::Database, names: &[&str]| names.iter().find(|n| has(db, n)).map(|n| n.to_string());
+    let sans = pick(
+        db,
+        &[
+            "Roboto",
+            "Roboto Flex",
+            "MiSans",
+            "MiSans VF",
+            "HarmonyOS Sans",
+            "Noto Sans",
+            "Droid Sans",
+            "DejaVu Sans",
+        ],
+    )
+    .unwrap_or_else(|| "sans-serif".into());
+    let mono = pick(
+        db,
+        &["Droid Sans Mono", "Noto Sans Mono", "Cutive Mono", "Roboto Mono", "DejaVu Sans Mono"],
+    )
+    .unwrap_or_else(|| "monospace".into());
+    if sans != "sans-serif" {
+        db.set_sans_serif_family(sans.clone());
+    }
+    if mono != "monospace" {
+        db.set_monospace_family(mono.clone());
+    }
+    log::info!("android fonts: loaded {loaded} files ({} faces), sans={sans}, mono={mono}", db.faces().count());
+    (sans, mono)
+}
+
 /// Chooses the font of the characters that `family` lacks, before cosmic-text does. It only takes
 /// a font of exactly the weight asked for. Few have a medium one, so on Windows medium Cyrillic
 /// came from Yu Gothic, where each letter is as wide as a Japanese character.
@@ -929,42 +1561,50 @@ fn place_missing(
     attrs: &Attrs,
     family: &str,
     companion: &str,
-    overrides: Option<&HashMap<char, String>>,
+    overrides: Option<&HashMap<char, (String, CtWeight)>>,
 ) -> bool {
     let face = |fonts: &FontSystem, family: &str, weight: CtWeight| {
         let families = &[Family::Name(family)];
         let id = fonts.db().query(&fontdb::Query { families, weight, ..Default::default() })?;
         Some((id, fonts.db().face(id)?.weight))
     };
-    let Some((id, has)) = face(fonts, family, attrs.weight) else { return true };
-    let weight = match attrs.weight {
-        w if w == has => w,
-        // A font without a medium weight draws it as regular.
-        CtWeight::MEDIUM => CtWeight::NORMAL,
-        // A font without a semibold weight draws it as bold.
-        CtWeight::SEMIBOLD => has,
-        // The system has fonts of the other weights that suit.
-        _ => return true,
-    };
-    let Some(own) = fonts.get_font(id, weight) else { return true };
-    let companion_font = face(fonts, companion, weight)
-        .filter(|(_, has)| *has == weight)
-        .and_then(|(id, _)| fonts.get_font(id, weight));
-    let system = attrs.clone().weight(weight);
+    let own_info = face(fonts, family, attrs.weight).and_then(|(id, has)| {
+        let weight = match attrs.weight {
+            w if w == has => w,
+            // A font without a medium weight draws it as regular.
+            CtWeight::MEDIUM => CtWeight::NORMAL,
+            // A font without a semibold weight draws it as bold.
+            CtWeight::SEMIBOLD => has,
+            // The system has fonts of the other weights that suit.
+            _ => return None,
+        };
+        fonts.get_font(id, weight).map(|own| (own, weight))
+    });
+    if own_info.is_none() && overrides.is_none() {
+        return true;
+    }
+    let companion_font = own_info.as_ref().and_then(|(_, weight)| {
+        face(fonts, companion, *weight)
+            .filter(|(_, has)| *has == *weight)
+            .and_then(|(id, _)| fonts.get_font(id, *weight))
+    });
+    let system_weight = own_info.as_ref().map_or(attrs.weight, |(_, w)| *w);
+    let system = attrs.clone().weight(system_weight);
     let beside = system.clone().family(Family::Name(companion));
     let has = |font: &cosmic_text::Font, c: char| font.as_swash().charmap().map(c) != 0;
-    let mut needs_system = false;
+    let mut needs_system = own_info.is_none();
     for line in &mut b.lines {
         let mut list = AttrsList::new(attrs);
         // By grapheme, so that marks stay in the font of their letter.
         for (at, g) in line.text().grapheme_indices(true) {
             let Some(c) = g.chars().next().filter(|c| !c.is_ascii()) else { continue };
-            if let Some(fam) = overrides.and_then(|m| m.get(&c)) {
-                let over = attrs.clone().family(Family::Name(fam));
+            if let Some((fam, weight)) = overrides.and_then(|m| m.get(&c)) {
+                let over = attrs.clone().family(Family::Name(fam)).weight(*weight);
                 list.add_span(at..at + g.len(), &over);
                 continue;
             }
-            if has(&own, c) {
+            let Some((own, _)) = own_info.as_ref() else { continue };
+            if has(own, c) {
                 continue;
             }
             let by_companion = companion_font.as_ref().is_some_and(|f| has(f, c));
@@ -1153,6 +1793,70 @@ mod tests {
                     ch as u32
                 );
             }
+        }
+    }
+
+    #[test]
+    fn android_cjk_script_classification_and_locale_order() {
+        assert_eq!(cjk_script_kind('中'), Some(CjkScript::Han));
+        assert_eq!(cjk_script_kind('龍'), Some(CjkScript::Han));
+        assert_eq!(cjk_script_kind('の'), Some(CjkScript::Kana));
+        assert_eq!(cjk_script_kind('ア'), Some(CjkScript::Kana));
+        assert_eq!(cjk_script_kind('한'), Some(CjkScript::Hangul));
+        assert_eq!(cjk_script_kind('A'), None);
+        assert_eq!(cjk_script_kind('é'), None);
+        assert_eq!(cjk_script_kind('ق'), None);
+        assert!(is_cjk_char('歌'));
+        assert!(!is_cjk_char('a'));
+
+        assert_eq!(android_cjk_families(CjkScript::Han, "zh")[0], "Noto Sans CJK SC");
+        assert_eq!(android_cjk_families(CjkScript::Han, "zh-TW")[0], "Noto Sans CJK TC");
+        assert_eq!(android_cjk_families(CjkScript::Han, "zh-HK")[0], "Noto Sans CJK HK");
+        assert_eq!(android_cjk_families(CjkScript::Han, "ja")[0], "Noto Sans CJK JP");
+        assert_eq!(android_cjk_families(CjkScript::Han, "ko")[0], "Noto Sans CJK KR");
+        assert_eq!(android_cjk_families(CjkScript::Kana, "zh")[0], "Noto Sans CJK JP");
+        assert_eq!(android_cjk_families(CjkScript::Hangul, "zh")[0], "Noto Sans CJK KR");
+        assert!(ANDROID_FALLBACK_FAMILIES.contains(&"MiSans"));
+        assert!(ANDROID_FALLBACK_FAMILIES.contains(&"Noto Color Emoji"));
+    }
+
+    #[test]
+    fn android_font_xml_parser_handles_comments_and_paths() {
+        let dir = std::env::temp_dir().join(format!("mystify-font-xml-test-{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&dir);
+        let cjk = dir.join("NotoSansCJK-Regular.ttc");
+        let commented = dir.join("CommentedOut.ttf");
+        let abs = dir.join("MiSansVF.ttf");
+        let txt = dir.join("notes.txt");
+        for p in [&cjk, &commented, &abs, &txt] {
+            let _ = std::fs::write(p, b"");
+        }
+        let xml = format!(
+            r#"<fonts version="23">
+                <!-- <font weight="400">CommentedOut.ttf</font> -->
+                <family lang="zh-Hans">
+                    <font weight="400" style="normal" index="2">NotoSansCJK-Regular.ttc</font>
+                    <font weight="400" style="normal"/>
+                    <font weight="400">notes.txt</font>
+                    <font weight="400">{}</font>
+                </family>
+            </fonts>"#,
+            abs.display()
+        );
+        let dir_s = dir.to_string_lossy().into_owned();
+        let mut out = Vec::new();
+        parse_android_font_xml(&xml, &[dir_s.as_str()], &mut out);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(out, vec![cjk, abs]);
+    }
+
+    #[test]
+    fn emoji_char_detection_covers_playlist_emojis() {
+        for c in ['🦊', '💿', '🎵', '🎤', '❤', '🔥', '✨', '🎧'] {
+            assert!(is_emoji_char(c), "expected emoji detection for {c:?}");
+        }
+        for c in ['a', 'Z', '0', ' ', '中', 'é'] {
+            assert!(!is_emoji_char(c), "did not expect emoji detection for {c:?}");
         }
     }
 }

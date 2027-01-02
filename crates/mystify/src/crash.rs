@@ -506,7 +506,7 @@ pub fn open_logs_folder() {
         }
         let _ = open.spawn();
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
         let _ = std::process::Command::new("xdg-open").arg(&dir).spawn();
     }
@@ -541,6 +541,8 @@ impl log::Log for MystifyLogger {
         }
         let target = short_target(record.target());
         let msg = format!("{}", record.args());
+        #[cfg(target_os = "android")]
+        crate::android::log_line(record.level(), &format!("[{target}] {msg}"));
         match record.level() {
             log::Level::Error => record_error_owned(&format!("log/{target}"), &msg),
             log::Level::Warn => record_owned(&format!("warn/{target}"), &msg),

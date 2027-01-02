@@ -1242,12 +1242,96 @@ mod macos {
 #[cfg(target_os = "macos")]
 pub use macos::{cover_bytes, Media};
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(target_os = "android")]
+pub struct Media {
+    pub direction: Arc<std::sync::atomic::AtomicI8>,
+    last_uri: String,
+    last_playing: bool,
+    last_buffering: bool,
+    last_pos_ms: u64,
+    last_dur_ms: u64,
+    last_sent: Instant,
+    had_track: bool,
+}
+
+#[cfg(target_os = "android")]
+impl Media {
+    pub fn start(_w: &Window, player: &Player) -> Option<Self> {
+        let direction = Arc::new(std::sync::atomic::AtomicI8::new(0));
+        crate::android::register_media_player(player, &direction);
+        Some(Self {
+            direction,
+            last_uri: String::new(),
+            last_playing: false,
+            last_buffering: false,
+            last_pos_ms: 0,
+            last_dur_ms: 0,
+            last_sent: Instant::now() - Duration::from_secs(10),
+            had_track: false,
+        })
+    }
+
+    pub fn sync(&mut self, a: &PlayerState) -> Result<(), ()> {
+        let Some(track) = a.now_playing.as_ref() else {
+            if self.had_track {
+                self.had_track = false;
+                self.last_uri.clear();
+                crate::android::update_media_state("", "", "", "", 0, 0, false, false, false);
+            }
+            return Ok(());
+        };
+        let playing = a.is_playing();
+        let buffering = a.audio_loading;
+        let pos = a.position_ms;
+        let dur = a.duration_ms.max(track.duration_ms);
+        let uri_changed = self.last_uri != track.uri;
+        let state_changed = self.last_playing != playing || self.last_buffering != buffering;
+        let dur_changed = self.last_dur_ms != dur;
+        let expected_pos = if self.last_playing {
+            self.last_pos_ms
+                .saturating_add(self.last_sent.elapsed().as_millis() as u64)
+        } else {
+            self.last_pos_ms
+        };
+        let seeked = pos.abs_diff(expected_pos) > 1500;
+        let periodic = playing && self.last_sent.elapsed() >= Duration::from_secs(3);
+
+        if uri_changed || state_changed || dur_changed || seeked || periodic || !self.had_track {
+            let album = track
+                .album
+                .as_ref()
+                .map(|al| al.name.as_str())
+                .unwrap_or("");
+            let art_url = track.art.pick_ref(640).unwrap_or("");
+            crate::android::update_media_state(
+                &track.title,
+                &track.artist_names,
+                album,
+                art_url,
+                dur,
+                pos,
+                playing,
+                buffering,
+                true,
+            );
+            self.had_track = true;
+            self.last_uri.clone_from(&track.uri);
+            self.last_playing = playing;
+            self.last_buffering = buffering;
+            self.last_pos_ms = pos;
+            self.last_dur_ms = dur;
+            self.last_sent = Instant::now();
+        }
+        Ok(())
+    }
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 pub struct Media {
     pub direction: Arc<std::sync::atomic::AtomicI8>,
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos")))]
+#[cfg(not(any(target_os = "windows", target_os = "linux", target_os = "macos", target_os = "android")))]
 impl Media {
     pub fn start(_w: &Window, _player: &Player) -> Option<Self> {
         None

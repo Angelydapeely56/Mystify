@@ -345,18 +345,38 @@ impl Desk {
         }
         settings::setting_hint(ui, tr("Match buttons, highlights, and progress bars to the playing album cover."));
         if self.extra.dynamic_accent {
-            let sb = self.setting(ui, tr("Apply cover theme to"));
             let slabels = DynamicThemeScope::ALL.map(|(_, label)| tr(label));
             let mut sidx = DynamicThemeScope::ALL
                 .iter()
                 .position(|(s, _)| *s == self.extra.dynamic_theme_scope)
                 .unwrap_or(0);
-            if ui
-                .in_rect("dynamic-theme-scope", sb, |ui| {
+            let changed = if cfg!(target_os = "android") {
+                let label = tr("Apply cover theme to");
+                let w = ui.available_width();
+                let l = ui.layout_text(label, &TextStyle::new(15.).weight(Weight::Medium).wrap(w - 30.));
+                let card = row(ui, l.size.y + 66.);
+                let theme = css::active();
+                let bg = theme.surface_bg.unwrap_or_else(|| tone(0.052));
+                let border = theme.surface_border.unwrap_or_else(|| tone(0.07));
+                let fg = theme.text.unwrap_or(WHITE);
+                let radius = theme.card_radius.unwrap_or(12.);
+                ui.painter().fill(card, radius, bg.fade(theme.surface_opacity.unwrap_or(1.0)));
+                ui.painter().stroke(card, radius, 1., border);
+                ui.painter().text(vec2(card.left() + 15., card.top() + 12.), &l, fg);
+                self.v.settings_find.mark(ui, card, label);
+                let sb = sub(card, 14., l.size.y + 22., (w - 28.).max(120.), 34.);
+                ui.in_rect("dynamic-theme-scope", sb, |ui| {
                     ui.add(Segmented::new(&mut sidx, &slabels).width(sb.width()))
                 })
                 .changed()
-            {
+            } else {
+                let sb = self.setting(ui, tr("Apply cover theme to"));
+                ui.in_rect("dynamic-theme-scope", sb, |ui| {
+                    ui.add(Segmented::new(&mut sidx, &slabels).width(sb.width()))
+                })
+                .changed()
+            };
+            if changed {
                 self.extra.dynamic_theme_scope = DynamicThemeScope::ALL[sidx].0;
                 self.save();
                 ui.ctx.request_repaint();

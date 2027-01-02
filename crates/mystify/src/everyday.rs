@@ -373,14 +373,18 @@ impl Desk {
                 this.extra.everyday.no_sleep_fade ^= true;
                 this.save();
             }
-            if this.setting_switch(ui, tr("Automatically switch to new audio output"), this.auto_switch_output()) {
-                this.set_auto_switch_output(!this.auto_switch_output());
+            #[cfg(not(target_os = "android"))]
+            {
+                if this.setting_switch(ui, tr("Automatically switch to new audio output"), this.auto_switch_output()) {
+                    this.set_auto_switch_output(!this.auto_switch_output());
+                }
+                settings::setting_hint(ui, tr("Switch automatically when a new audio output connects or the system default changes. Turn off to stay on the currently playing output."));
             }
-            settings::setting_hint(ui, tr("Switch automatically when a new audio output connects or the system default changes. Turn off to stay on the currently playing output."));
             if this.setting_switch(ui, tr("Pause when the audio output disconnects"), this.pause_on_disconnect()) {
                 this.set_pause_on_disconnect(!this.pause_on_disconnect());
             }
             settings::setting_hint(ui, tr("Pause playback when your active output unplugs or disconnects (like Bluetooth headphones). Turn off to continue on the next available output."));
+            #[cfg(not(target_os = "android"))]
             settings::setting_hint(ui, tr("Each output remembers its volume, normalization and equalizer settings."));
             let stamp = now();
             let mut active: Vec<_> = this.extra.everyday.snoozes.iter().filter(|(_, (_, until))| *until > stamp).collect();

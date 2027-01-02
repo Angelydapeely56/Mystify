@@ -49,14 +49,22 @@ pub(super) fn device_name() -> &'static str {
         if !env.is_empty() {
             return env.to_owned();
         }
-        #[cfg(not(windows))]
+        #[cfg(not(any(windows, target_os = "android")))]
         if let Ok(host) = std::fs::read_to_string("/etc/hostname") {
             let host = host.trim();
             if !host.is_empty() {
                 return host.to_owned();
             }
         }
-        "PC".to_owned()
+        #[cfg(target_os = "android")]
+        if let Some(model) = crate::android::device_model() {
+            return model;
+        }
+        if cfg!(target_os = "android") {
+            "Android".to_owned()
+        } else {
+            "PC".to_owned()
+        }
     })
 }
 
@@ -64,7 +72,11 @@ fn device(id: &str, volume: f32) -> DeviceInfo {
     DeviceInfo {
         name: device_name().into(),
         device_id: id.into(),
-        device_type: DeviceType::COMPUTER.into(),
+        device_type: if cfg!(target_os = "android") {
+            DeviceType::SMARTPHONE.into()
+        } else {
+            DeviceType::COMPUTER.into()
+        },
         device_software_version: mystify_core::client::SPOTIFY_DESKTOP_VERSION.into(),
         spirc_version: "3.2.6".into(),
         volume: (volume.clamp(0., 1.) * 65535.).round() as u32,
@@ -206,7 +218,7 @@ impl DeviceView {
     }
     pub fn subtitle(&self) -> String {
         if self.is_self {
-            return tr("This computer").into();
+            return tr(if cfg!(target_os = "android") { "This phone" } else { "This computer" }).into();
         }
         if self.is_offline {
             return tr("Offline").into();

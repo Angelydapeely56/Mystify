@@ -453,7 +453,7 @@ pub fn open_folder(path: &Path) {
         }
         let _ = open.spawn();
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     let _ = Command::new("xdg-open").arg(parent).spawn();
 }
 
@@ -497,7 +497,7 @@ pub fn open_file(path: &Path) {
     {
         let _ = std::process::Command::new("open").arg(path).spawn();
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }

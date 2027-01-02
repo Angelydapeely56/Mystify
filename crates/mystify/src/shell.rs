@@ -552,6 +552,9 @@ impl Desk {
                     }
                 }
             }
+            #[cfg(target_os = "android")]
+            self.mobile_layout(ctx);
+            #[cfg(not(target_os = "android"))]
             self.spotify_layout(ctx)
         } else {
             if desktop {
@@ -575,6 +578,9 @@ impl Desk {
             } else {
                 self.backdrop(ctx, g);
             }
+            #[cfg(target_os = "android")]
+            self.mobile_layout(ctx);
+            #[cfg(not(target_os = "android"))]
             self.layout(ctx)
         }
         self.overlays(ctx, show_news);

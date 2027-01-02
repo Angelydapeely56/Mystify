@@ -3,6 +3,7 @@ use super::*;
 use std::cell::Cell;
 use menus::Menu;
 
+#[cfg(not(target_os = "android"))]
 const FIXED_SHORTCUTS: [(&str, &str); 4] = [
     ("Alt ← →", "Back or forward"),
     ("Esc", "Close"),
@@ -137,7 +138,12 @@ impl Desk {
             p.fill(r, 16., tone(0.028));
             p.stroke(r, 16., 1., tone(0.09));
         }
-        ui.padded(vec2(14., 12.), |ui| {
+        let card_pad = if cfg!(target_os = "android") {
+            vec2(12., 12.)
+        } else {
+            vec2(14., 12.)
+        };
+        ui.padded(card_pad, |ui| {
             let old = ui.spacing;
             ui.spacing = 8.;
             body(self, ui);
@@ -179,6 +185,10 @@ impl Desk {
         let mut line = Vec::new();
         let mut used = 0.;
         for tab in SettingsTab::ALL {
+            #[cfg(target_os = "android")]
+            if tab == SettingsTab::Controls {
+                continue;
+            }
             let w = ui.ctx.measure(tr(tab.label()), 13., Weight::Semibold).x + 26.;
             if !line.is_empty() && used + w > full {
                 lines.push(std::mem::take(&mut line));
@@ -210,7 +220,19 @@ impl Desk {
     pub fn settings(&mut self, ui: &mut Ui) {
         self.v.settings_find.count.set(0);
         self.v.settings_find.target.set(None);
-        page_title(ui, tr("Settings"));
+        #[cfg(target_os = "android")]
+        {
+            ui.space(10.);
+            ui.padded(vec2(12., 0.), |ui| self.settings_body(ui));
+        }
+        #[cfg(not(target_os = "android"))]
+        {
+            page_title(ui, tr("Settings"));
+            self.settings_body(ui);
+        }
+    }
+
+    fn settings_body(&mut self, ui: &mut Ui) {
         self.account_settings(ui);
         self.settings_tabs(ui);
         let searching = !self.v.settings_find.query.is_empty();
@@ -218,12 +240,18 @@ impl Desk {
             ui.space(6.);
             setting_hint(ui, tr("Showing all categories while searching."));
         }
-        let tab = if searching { SettingsTab::All } else { self.v.settings_tab };
+        let current_tab = if cfg!(target_os = "android") && self.v.settings_tab == SettingsTab::Controls {
+            SettingsTab::General
+        } else {
+            self.v.settings_tab
+        };
+        let tab = if searching { SettingsTab::All } else { current_tab };
         let show = |target: SettingsTab| tab == SettingsTab::All || tab == target;
         if show(SettingsTab::General) {
             self.general_settings(ui);
             self.features_debloat_settings(ui);
             self.connect_settings(ui);
+            #[cfg(not(target_os = "android"))]
             self.discord_settings(ui);
             self.listening_settings(ui);
             self.home_settings(ui);
@@ -241,11 +269,13 @@ impl Desk {
         if show(SettingsTab::Performance) {
             self.performance_settings(ui);
         }
+        #[cfg(not(target_os = "android"))]
         if show(SettingsTab::Controls) {
             self.control_settings(ui);
         }
         if show(SettingsTab::System) {
             self.storage_settings(ui);
+            #[cfg(not(target_os = "android"))]
             self.extension_settings(ui);
             self.proxy_settings(ui);
             self.about_settings(ui);
@@ -299,29 +329,43 @@ impl Desk {
 
     /// Who is signed in.
     fn account_settings(&mut self, ui: &mut Ui) {
-        let a = row(ui, 94.);
+        let mobile = cfg!(target_os = "android");
+        let card_h = if mobile { 84. } else { 94. };
+        let a = row(ui, card_h);
         surface(ui, a, 23., 0.);
-        let exit = button_width(ui, tr("Sign out"), 14., 32., 118.);
+        let exit = button_width(
+            ui,
+            tr("Sign out"),
+            if mobile { 13. } else { 14. },
+            if mobile { 24. } else { 32. },
+            if mobile { 82. } else { 118. },
+        );
+        let exit_right = if mobile { 12. } else { 19. };
         if let Some(p) = self.pages.get(&Route::Profile).cloned() {
             if let Page::Profile(user) = p.as_ref() {
-                let card = sub(a, 8., 8., a.width() - exit - 40., 78.);
+                let card = sub(a, 8., 8., (a.width() - exit - if mobile { 26. } else { 40. }).max(60.), card_h - 16.);
                 let (r, h) = hit(ui, "own-profile", card, tr("Profile"));
                 ui.painter().fill(card, 18., tone(0.06 * h));
                 if r.clicked() {
                     self.go(Route::User(format!("spotify:user:{}", user.username)));
                 }
+                let av = if mobile { 54. } else { 66. };
+                let av_x = if mobile { 12. } else { 15. };
+                let av_y = if mobile { (card_h - av) * 0.5 } else { 14. };
                 self.cover(
                     ui,
-                    sub(a, 15., 14., 66., 66.),
+                    sub(a, av_x, av_y, av, av),
                     &user.avatar,
                     true,
                     Icon::User,
                 );
+                let text_x = if mobile { 76. } else { 98. };
+                let text_w = (a.width() - exit - if mobile { 100. } else { 137. }).max(40.);
                 text(
                     ui,
-                    sub(a, 98., 14., a.width() - exit - 137., 36.),
+                    sub(a, text_x, if mobile { 16. } else { 14. }, text_w, if mobile { 28. } else { 36. }),
                     &user.display_name,
-                    22.,
+                    if mobile { 19. } else { 22. },
                     Weight::Bold,
                     WHITE,
                 );
@@ -332,9 +376,9 @@ impl Desk {
                 };
                 text(
                     ui,
-                    sub(a, 98., 49., a.width() - exit - 137., 25.),
+                    sub(a, text_x, if mobile { 46. } else { 49. }, text_w, 24.),
                     &status,
-                    14.,
+                    if mobile { 13. } else { 14. },
                     Weight::Regular,
                     MUTED,
                 )
@@ -352,7 +396,7 @@ impl Desk {
         if pill(
             ui,
             "exit",
-            sub(a, a.width() - 19. - exit, 28., exit, 38.),
+            sub(a, a.width() - exit_right - exit, (card_h - 38.) * 0.5, exit, 38.),
             tr("Sign out"),
             None,
             false,
@@ -440,6 +484,7 @@ impl Desk {
                 ui.space(4.);
                 let hdr = row(ui, 22.);
                 text(ui, hdr, tr("Main UI & Navigation"), 12., Weight::Bold, accent_color().lerp(WHITE, 0.45));
+                #[cfg(not(target_os = "android"))]
                 if this.setting_switch(
                     ui,
                     tr("Compact header icons (move into profile menu)"),
@@ -465,6 +510,7 @@ impl Desk {
                     this.extra.features.disable_history ^= true;
                     this.save();
                 }
+                #[cfg(not(target_os = "android"))]
                 if this.setting_switch(
                     ui,
                     tr("Local files tab"),
@@ -519,6 +565,7 @@ impl Desk {
                     }
                     this.save();
                 }
+                #[cfg(not(target_os = "android"))]
                 if this.setting_switch(
                     ui,
                     tr("BPM, key & audio quality in player bar"),
@@ -549,7 +596,13 @@ impl Desk {
                 // --- Social, Extensions & Remote ---
                 ui.space(6.);
                 let hdr = row(ui, 22.);
-                text(ui, hdr, tr("Social, Extensions & Remote"), 12., Weight::Bold, accent_color().lerp(WHITE, 0.45));
+                let social_title = if cfg!(target_os = "android") {
+                    tr("Social & Remote")
+                } else {
+                    tr("Social, Extensions & Remote")
+                };
+                text(ui, hdr, social_title, 12., Weight::Bold, accent_color().lerp(WHITE, 0.45));
+                #[cfg(not(target_os = "android"))]
                 if this.setting_switch(
                     ui,
                     tr("Extensions (JavaScript runtime)"),
@@ -584,6 +637,7 @@ impl Desk {
                     }
                     this.save();
                 }
+                #[cfg(not(target_os = "android"))]
                 if this.setting_switch(ui, tr("Discord Rich Presence"), this.extra.discord_rpc) {
                     this.extra.discord_rpc ^= true;
                     if !this.extra.discord_rpc {
@@ -596,11 +650,16 @@ impl Desk {
     }
 
     fn general_settings(&mut self, ui: &mut Ui) {
+        let subtitle = if cfg!(target_os = "android") {
+            tr("Language")
+        } else {
+            tr("Language, startup, and window behavior")
+        };
         self.settings_card(
             ui,
             "general",
             tr("General"),
-            tr("Language, startup, and window behavior"),
+            subtitle,
             |this, ui| {
                 let b = this.setting(ui, tr("Language"));
                 let current = this.extra.language.unwrap_or_else(i18n::current);
@@ -620,6 +679,7 @@ impl Desk {
                         ui.ctx.text.set_locale(next.code());
                         this.v.lang_at = ui.ctx.time.max(0.001);
                         this.save();
+                        #[cfg(not(target_os = "android"))]
                         crate::tray::refresh_language();
                         #[cfg(target_os = "macos")]
                         {
@@ -639,55 +699,58 @@ impl Desk {
                 this.startup_setting(ui);
                 #[cfg(windows)]
                 this.links_setting(ui);
-                if !this.v.monitors.is_empty() {
-                    let b = this.setting(ui, tr("Startup display"));
-                    let mut choices: Vec<(Option<String>, String)> =
-                        vec![(None, tr("Last used").to_owned())];
-                    for (id, label) in &this.v.monitors {
-                        choices.push((Some(id.clone()), label.clone()));
-                    }
-                    let labels: Vec<&str> = choices.iter().map(|(_, l)| l.as_str()).collect();
-                    let mut idx = this
-                        .extra
-                        .startup_monitor
-                        .as_deref()
-                        .and_then(|saved| {
-                            choices
-                                .iter()
-                                .position(|(id, _)| id.as_deref() == Some(saved))
-                        })
-                        .unwrap_or(0);
-                    let picked = ui.in_rect("startup-display", b, |ui| {
-                        ComboBox::new(&mut idx, &labels)
-                            .width(b.width())
-                            .max_height(260.)
-                            .show(ui)
-                    });
-                    if picked {
-                        let next = choices.get(idx).and_then(|(id, _)| id.clone());
-                        if next != this.extra.startup_monitor {
-                            this.extra.startup_monitor = next;
-                            this.save();
+                #[cfg(not(target_os = "android"))]
+                {
+                    if !this.v.monitors.is_empty() {
+                        let b = this.setting(ui, tr("Startup display"));
+                        let mut choices: Vec<(Option<String>, String)> =
+                            vec![(None, tr("Last used").to_owned())];
+                        for (id, label) in &this.v.monitors {
+                            choices.push((Some(id.clone()), label.clone()));
                         }
+                        let labels: Vec<&str> = choices.iter().map(|(_, l)| l.as_str()).collect();
+                        let mut idx = this
+                            .extra
+                            .startup_monitor
+                            .as_deref()
+                            .and_then(|saved| {
+                                choices
+                                    .iter()
+                                    .position(|(id, _)| id.as_deref() == Some(saved))
+                            })
+                            .unwrap_or(0);
+                        let picked = ui.in_rect("startup-display", b, |ui| {
+                            ComboBox::new(&mut idx, &labels)
+                                .width(b.width())
+                                .max_height(260.)
+                                .show(ui)
+                        });
+                        if picked {
+                            let next = choices.get(idx).and_then(|(id, _)| id.clone());
+                            if next != this.extra.startup_monitor {
+                                this.extra.startup_monitor = next;
+                                this.save();
+                            }
+                        }
+                        setting_hint(
+                            ui,
+                            tr("Choose which monitor Mystify opens on, or remember the last window position."),
+                        );
+                    }
+                    let minimize = this.extra.close_behavior == CloseBehavior::MinimizeToTray;
+                    if this.setting_switch(ui, tr("Close button should minimize the Mystify window"), minimize) {
+                        this.extra.close_behavior = if minimize { CloseBehavior::Quit } else { CloseBehavior::MinimizeToTray };
+                        this.save();
                     }
                     setting_hint(
                         ui,
-                        tr("Choose which monitor Mystify opens on, or remember the last window position."),
+                        match (tray::enabled(), minimize) {
+                            (false, _) => tr("This desktop has no tray, so closing the window quits Mystify."),
+                            (true, true) => tr("Mystify keeps playing and waits in the tray."),
+                            (true, false) => tr("Closing the window quits Mystify."),
+                        },
                     );
                 }
-                let minimize = this.extra.close_behavior == CloseBehavior::MinimizeToTray;
-                if this.setting_switch(ui, tr("Close button should minimize the Mystify window"), minimize) {
-                    this.extra.close_behavior = if minimize { CloseBehavior::Quit } else { CloseBehavior::MinimizeToTray };
-                    this.save();
-                }
-                setting_hint(
-                    ui,
-                    match (tray::enabled(), minimize) {
-                        (false, _) => tr("This desktop has no tray, so closing the window quits Mystify."),
-                        (true, true) => tr("Mystify keeps playing and waits in the tray."),
-                        (true, false) => tr("Closing the window quits Mystify."),
-                    },
-                );
                 #[cfg(target_os = "macos")]
                 {
                     let shown = !this.extra.hide_menu_song;
@@ -855,6 +918,7 @@ impl Desk {
     }
 
     /// The phone as a remote control, and the listening history.
+    #[cfg(not(target_os = "android"))]
     fn discord_settings(&mut self, ui: &mut Ui) {
         self.settings_card(
             ui,
@@ -918,10 +982,12 @@ impl Desk {
                 if this.setting_switch(ui, tr("Private session"), this.extra.private_session) {
                     this.set_private_session(!this.extra.private_session);
                 }
-                setting_hint(
-                    ui,
-                    tr("Pause Spotify listening history, local history, and Discord Rich Presence while active."),
-                );
+                let private_hint = if cfg!(target_os = "android") {
+                    tr("Pause Spotify listening history and local history while active.")
+                } else {
+                    tr("Pause Spotify listening history, local history, and Discord Rich Presence while active.")
+                };
+                setting_hint(ui, private_hint);
                 this.history_setting(ui)
             },
         );
@@ -938,11 +1004,16 @@ impl Desk {
 
     /// What the app looks like.
     fn appearance_settings(&mut self, ui: &mut Ui) {
+        let subtitle = if cfg!(target_os = "android") {
+            tr("Layout, theme, and colors")
+        } else {
+            tr("Layout, theme, colors, and zoom")
+        };
         self.settings_card(
             ui,
             "appearance",
             tr("Appearance"),
-            tr("Layout, theme, colors, and zoom"),
+            subtitle,
             |this, ui| {
                 use skin::Choice;
                 let a = row(ui, skin::cards_height(ui.available_width(), Choice::ALL.len()));
@@ -972,24 +1043,27 @@ impl Desk {
                 }
                 this.background_settings(ui);
                 ui.space(4.);
-                this.zoom_level(ui);
-                // The bar of the other version always reaches over the whole window.
-                if !css::spotify() && this.setting_switch(ui, tr("Player bar across the whole window"), this.extra.wide_bar) {
-                    this.extra.wide_bar ^= true;
-                    this.save()
-                }
-                if this.setting_switch(ui, tr("Library as covers only"), this.extra.compact) {
-                    let next = !this.extra.compact;
-                    this.fold_library(next)
-                }
-                if this.setting_switch(ui, tr("Auto-hide sidebar (show on hover)"), this.extra.auto_hide_sidebar) {
-                    this.extra.auto_hide_sidebar ^= true;
-                    this.v.sidebar_hover_open = false;
-                    this.v.sidebar_leave_at = None;
-                    this.save();
-                }
-                if this.extra.auto_hide_sidebar {
-                    setting_hint(ui, tr("Hides the left sidebar until you move the pointer to the left edge of the window."));
+                #[cfg(not(target_os = "android"))]
+                {
+                    this.zoom_level(ui);
+                    // The bar of the other version always reaches over the whole window.
+                    if !css::spotify() && this.setting_switch(ui, tr("Player bar across the whole window"), this.extra.wide_bar) {
+                        this.extra.wide_bar ^= true;
+                        this.save()
+                    }
+                    if this.setting_switch(ui, tr("Library as covers only"), this.extra.compact) {
+                        let next = !this.extra.compact;
+                        this.fold_library(next)
+                    }
+                    if this.setting_switch(ui, tr("Auto-hide sidebar (show on hover)"), this.extra.auto_hide_sidebar) {
+                        this.extra.auto_hide_sidebar ^= true;
+                        this.v.sidebar_hover_open = false;
+                        this.v.sidebar_leave_at = None;
+                        this.save();
+                    }
+                    if this.extra.auto_hide_sidebar {
+                        setting_hint(ui, tr("Hides the left sidebar until you move the pointer to the left edge of the window."));
+                    }
                 }
                 if this.setting_switch(ui, tr("Hide scrollbars"), this.extra.hide_scrollbars) {
                     this.extra.hide_scrollbars ^= true;
@@ -1002,48 +1076,51 @@ impl Desk {
                 if this.extra.canvas {
                     setting_hint(ui, tr("Requires Canvas to be enabled in your Spotify account settings (Content and display → Canvas)."));
                 }
-                if this.setting_switch(
-                    ui,
-                    tr("Hide BPM, key, and audio quality in player bar"),
-                    this.extra.hide_bar_meta,
-                ) {
-                    this.extra.hide_bar_meta ^= true;
-                    this.save();
-                }
-                if this.setting_switch(
-                    ui,
-                    tr("Compact top bar (move icons into profile menu)"),
-                    this.extra.compact_header_menu,
-                ) {
-                    this.extra.compact_header_menu ^= true;
-                    this.save();
-                }
-                let css_state = if this.extra.custom_css { tr("On") } else { tr("Off") };
-                if this.fold(ui, "custom-css", tr("Custom CSS"), css_state) {
-                    this.fold_body(ui, |this, ui| {
-                        if this.setting_switch(ui, tr("Custom CSS (hot-reload)"), this.extra.custom_css) {
-                            this.extra.custom_css ^= true;
-                            this.save();
-                        }
-                        if this.extra.custom_css {
-                            let css_path = css::default_css_path();
-                            setting_hint(
-                                ui,
-                                &tf(
-                                    "CSS file: {path}",
-                                    &[("path", &css_path.display().to_string())],
-                                ),
-                            );
-                            ui.horizontal(|ui| {
-                                if action(ui, tr("Open folder"), Icon::Folder, false) {
-                                    css::open_folder(&css_path);
-                                }
-                                if action(ui, tr("Open file"), Icon::Pencil, false) {
-                                    css::open_file(&css_path);
-                                }
-                            });
-                        }
-                    });
+                #[cfg(not(target_os = "android"))]
+                {
+                    if this.setting_switch(
+                        ui,
+                        tr("Hide BPM, key, and audio quality in player bar"),
+                        this.extra.hide_bar_meta,
+                    ) {
+                        this.extra.hide_bar_meta ^= true;
+                        this.save();
+                    }
+                    if this.setting_switch(
+                        ui,
+                        tr("Compact top bar (move icons into profile menu)"),
+                        this.extra.compact_header_menu,
+                    ) {
+                        this.extra.compact_header_menu ^= true;
+                        this.save();
+                    }
+                    let css_state = if this.extra.custom_css { tr("On") } else { tr("Off") };
+                    if this.fold(ui, "custom-css", tr("Custom CSS"), css_state) {
+                        this.fold_body(ui, |this, ui| {
+                            if this.setting_switch(ui, tr("Custom CSS (hot-reload)"), this.extra.custom_css) {
+                                this.extra.custom_css ^= true;
+                                this.save();
+                            }
+                            if this.extra.custom_css {
+                                let css_path = css::default_css_path();
+                                setting_hint(
+                                    ui,
+                                    &tf(
+                                        "CSS file: {path}",
+                                        &[("path", &css_path.display().to_string())],
+                                    ),
+                                );
+                                ui.horizontal(|ui| {
+                                    if action(ui, tr("Open folder"), Icon::Folder, false) {
+                                        css::open_folder(&css_path);
+                                    }
+                                    if action(ui, tr("Open file"), Icon::Pencil, false) {
+                                        css::open_file(&css_path);
+                                    }
+                                });
+                            }
+                        });
+                    }
                 }
             },
         );
@@ -1176,7 +1253,12 @@ impl Desk {
                     this.save();
                     ui.ctx.request_repaint();
                 }
-                setting_hint(ui, tr("Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app."));
+                let size_hint = if cfg!(target_os = "android") {
+                    tr("Set separate lyrics sizes for the side panel and full-screen player.")
+                } else {
+                    tr("Set separate lyrics sizes for the side panel and full-screen player. Use Zoom level under Appearance to resize the app.")
+                };
+                setting_hint(ui, size_hint);
                 let b = this.setting(ui, tr("Lyrics provider"));
                 let mut provider_idx = this.extra.lyrics_provider as usize;
                 let provider_labels = lyrics::LyricsProvider::ALL.map(|p| tr(p.label()));
@@ -1308,6 +1390,7 @@ impl Desk {
     }
 
     /// Keys.
+    #[cfg(not(target_os = "android"))]
     fn control_settings(&mut self, ui: &mut Ui) {
         self.settings_card(
             ui,
@@ -1498,11 +1581,16 @@ impl Desk {
 
     /// Songs on this computer.
     fn storage_settings(&mut self, ui: &mut Ui) {
+        let subtitle = if cfg!(target_os = "android") {
+            tr("Download quality and cache size")
+        } else {
+            tr("Download quality, folder location, and cache size")
+        };
         self.settings_card(
             ui,
             "storage",
             tr("Downloads and storage"),
-            tr("Download quality, folder location, and cache size"),
+            subtitle,
             |this, ui| {
                 let labels: Vec<&str> = AudioQuality::ALL.iter().map(|q| tr(q.label())).collect();
                 let b = this.setting(ui, tr("Download quality"));
@@ -1517,14 +1605,17 @@ impl Desk {
                     this.save();
                 }
                 setting_hint(ui, tr(this.extra.download_quality.detail()));
-                let a = this.setting(ui, tr("Download folder"));
-                if pill(ui, "download-folder", a, tr("Change…"), Some(Icon::Folder), false) {
-                    this.pick_download_folder(ui.ctx, None);
+                #[cfg(not(target_os = "android"))]
+                {
+                    let a = this.setting(ui, tr("Download folder"));
+                    if pill(ui, "download-folder", a, tr("Change…"), Some(Icon::Folder), false) {
+                        this.pick_download_folder(ui.ctx, None);
+                    }
+                    let folder = this.download_dir().display().to_string();
+                    let a = row(ui, 22.);
+                    let l = clamp(ui, &folder, 12.5, Weight::Regular, (a.width() - 12.).max(40.), 1);
+                    ui.painter().text(vec2(a.left() + 12., a.center().y - l.size.y * 0.5), &l, faint_color());
                 }
-                let folder = this.download_dir().display().to_string();
-                let a = row(ui, 22.);
-                let l = clamp(ui, &folder, 12.5, Weight::Regular, (a.width() - 12.).max(40.), 1);
-                ui.painter().text(vec2(a.left() + 12., a.center().y - l.size.y * 0.5), &l, faint_color());
                 this.download_list(ui);
                 if let Some(exp) = this.v.export.as_ref() {
                     let (done, total, current, canceling) =
@@ -1702,22 +1793,41 @@ impl Desk {
                         }
                     });
                 }
-                let u = row(ui, 42.);
-                let whats_new_w = button_width(ui, tr("What’s new"), 14., 40., 126.);
-                let debug_w = 176.;
-                text(ui, sub(u, 0., 0., (u.width() - debug_w - whats_new_w - 24.).max(40.), 42.), &debug_info::build(), 14., Weight::Medium, MUTED);
-                if pill(ui, "whats-new-btn", sub(u, u.width() - debug_w - whats_new_w - 8., 2., whats_new_w, 38.), tr("What’s new"), Some(Icon::Sparkles), false) {
-                    this.news = Some(updater::News::open_now(ui.ctx.time));
-                    ui.ctx.request_repaint();
-                }
-                if pill(ui, "copy-debug-info", sub(u, u.width() - debug_w, 2., debug_w, 38.), tr("Copy debug info"), Some(Icon::Copy), false) {
-                    this.v.copy_debug_info = true
-                }
-                ui.horizontal(|ui| {
-                    if action(ui, tr("Open logs folder"), Icon::Folder, false) {
-                        this.v.open_logs_folder = true;
+                #[cfg(target_os = "android")]
+                {
+                    let info_row = row(ui, 24.);
+                    text(ui, info_row, &debug_info::build(), 13.5, Weight::Medium, MUTED);
+                    let btns = row(ui, 40.);
+                    let whats_new_w = button_width(ui, tr("What’s new"), 13.5, 34., 118.);
+                    let debug_w = button_width(ui, tr("Copy debug info"), 13.5, 34., 148.)
+                        .min((btns.width() - whats_new_w - 8.).max(96.));
+                    if pill(ui, "whats-new-btn", sub(btns, 0., 1., whats_new_w, 38.), tr("What’s new"), Some(Icon::Sparkles), false) {
+                        this.news = Some(updater::News::open_now(ui.ctx.time));
+                        ui.ctx.request_repaint();
                     }
-                });
+                    if pill(ui, "copy-debug-info", sub(btns, whats_new_w + 8., 1., debug_w, 38.), tr("Copy debug info"), Some(Icon::Copy), false) {
+                        this.v.copy_debug_info = true
+                    }
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    let u = row(ui, 42.);
+                    let whats_new_w = button_width(ui, tr("What’s new"), 14., 40., 126.);
+                    let debug_w = 176.;
+                    text(ui, sub(u, 0., 0., (u.width() - debug_w - whats_new_w - 24.).max(40.), 42.), &debug_info::build(), 14., Weight::Medium, MUTED);
+                    if pill(ui, "whats-new-btn", sub(u, u.width() - debug_w - whats_new_w - 8., 2., whats_new_w, 38.), tr("What’s new"), Some(Icon::Sparkles), false) {
+                        this.news = Some(updater::News::open_now(ui.ctx.time));
+                        ui.ctx.request_repaint();
+                    }
+                    if pill(ui, "copy-debug-info", sub(u, u.width() - debug_w, 2., debug_w, 38.), tr("Copy debug info"), Some(Icon::Copy), false) {
+                        this.v.copy_debug_info = true
+                    }
+                    ui.horizontal(|ui| {
+                        if action(ui, tr("Open logs folder"), Icon::Folder, false) {
+                            this.v.open_logs_folder = true;
+                        }
+                    });
+                }
                 setting_hint(ui, tr("For bug reports: this build, your system, recent errors and any crash summary. No account, file or song names."));
                 setting_hint(ui, tr("PlayPlay resources by SpotiRip-Lossless, CC BY-NC-SA 4.0."));
                 ui.hyperlink(
@@ -1728,6 +1838,7 @@ impl Desk {
                 crate::setup::portable_action(ui, &mut this.setup_child);
             },
         );
+        #[cfg(not(target_os = "android"))]
         self.settings_card(
             ui,
             "updates",
@@ -1773,6 +1884,7 @@ impl Desk {
         }
     }
 
+    #[cfg(not(target_os = "android"))]
     fn zoom_level(&mut self, ui: &mut Ui) {
         let now = self.extra.percent();
         let w = ui.available_width();

@@ -119,11 +119,22 @@ pub fn background_bleed(ctx: &mut Context, g: ImageId, color: u32, bleed: f32) {
     }
 }
 pub fn welcome_panel(id: impl Hash, screen: Rect, t: f32, offset: f32) -> Panel {
+    welcome_panel_sized(id, screen, vec2(534., 422.), t, offset)
+}
+
+pub fn welcome_panel_sized(id: impl Hash, screen: Rect, desired: Vec2, t: f32, offset: f32) -> Panel {
+    let narrow = screen.width() < 480.;
+    let pad = if narrow { 22. } else { 29. };
+    let corner = if narrow { 28. } else { 36. };
+    let size = vec2(
+        desired.x.min((screen.width() - 28.).max(260.)),
+        desired.y.min((screen.height() - 48.).max(280.)),
+    );
     let area = Rect::from_center_size(
         screen.center() + vec2(0., offset + 15. * (1. - t)),
-        vec2(534., 422.),
+        size,
     );
-    Panel::new(id, area).corner(36.).padding(29.).presence(t)
+    Panel::new(id, area).corner(corner).padding(pad).presence(t)
 }
 
 /// The picture of the app, kept for the next frames.
@@ -140,7 +151,9 @@ fn logo(ctx: &mut Context) -> ImageId {
 pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bool) {
     let a = ui.available();
     let w = a.width();
-    let area = sub(a, 0., 0., w, 58.);
+    let narrow = w < 380.;
+    let logo_h = if narrow { 52. } else { 58. };
+    let area = sub(a, 0., 0., w, logo_h);
     let time = (ui.ctx.time % 3600.) as f32;
     let moving = !ui.ctx.theme.reduce_motion;
     if moving && ui.ctx.input.focused {
@@ -151,8 +164,12 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
         }));
     }
     let logo = logo(ui.ctx);
+    let bars = if narrow { 13i32 } else { 19i32 };
+    let bar_base = if narrow { 20. } else { 24. };
+    let bar_step = if narrow { 8.5 } else { 10. };
+    let bar_w = if narrow { 3.5 } else { 4. };
     let mut p = ui.painter();
-    for i in -19i32..=19 {
+    for i in -bars..=bars {
         let n = i.abs() as f32;
         // The logo covers the middle.
         if n <= 2. {
@@ -168,13 +185,17 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
             } else {
                 (n * 0.74).sin().powi(2) * 0.68
             };
+            let fade_span = (bars + 1) as f32;
             (
-                i.signum() as f32 * (24. + 10. * n),
-                4.,
-                (5. + level * if busy { 35. } else { 29. }) * (0.25 + 0.75 * t),
-                (20. - n) * (0.026 + 0.015 * level),
+                i.signum() as f32 * (bar_base + bar_step * n),
+                bar_w,
+                (5. + level * if busy { 32. } else { 26. }) * (0.25 + 0.75 * t),
+                (fade_span - n) * (0.032 + 0.015 * level) * if narrow { 1.2 } else { 1.0 },
             )
         };
+        if x.abs() > w * 0.5 - 2. {
+            continue;
+        }
         let bar = Rect::from_center_size(
             area.center() + vec2(x, 0.),
             vec2(width, height),
@@ -187,10 +208,22 @@ pub fn welcome_header(ui: &mut Ui, title: &str, subtitle: &str, t: f32, busy: bo
             vec2(0.2, 1.),
         );
     }
-    p.image(Rect::from_center_size(area.center(), vec2(74., 74.)), 0., logo, UV, WHITE);
+    let logo_sz = if narrow { 60. } else { 74. };
+    p.image(Rect::from_center_size(area.center(), vec2(logo_sz, logo_sz)), 0., logo, UV, WHITE);
     drop(p);
-    center(ui, sub(a, 0., 66., w, 38.), title, 30., Weight::Bold, WHITE);
-    center(ui, sub(a, 0., 105., w, 24.), subtitle, 14., Weight::Medium, MUTED);
+    let title_y = if narrow { 58. } else { 66. };
+    let title_sz = if narrow { 24. } else { 30. };
+    center(ui, sub(a, 0., title_y, w, if narrow { 32. } else { 38. }), title, title_sz, Weight::Bold, WHITE);
+    if narrow {
+        let style = TextStyle::new(13.)
+            .weight(Weight::Medium)
+            .wrap(w)
+            .align(TextAlign::Center);
+        let l = ui.layout_text(subtitle, &style);
+        ui.painter().text(vec2(a.left() + (w - l.size.x) * 0.5, a.top() + 94.), &l, muted_color());
+    } else {
+        center(ui, sub(a, 0., 105., w, 24.), subtitle, 14., Weight::Medium, MUTED);
+    }
 }
 
 pub fn row(ui: &mut Ui, h: f32) -> Rect {

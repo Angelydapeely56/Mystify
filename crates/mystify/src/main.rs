@@ -1,4 +1,6 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+#[cfg(target_os = "android")]
+mod android;
 mod artist_modal;
 #[cfg(windows)]
 mod autostart;
@@ -39,6 +41,7 @@ mod media;
 mod mini;
 mod mixer;
 mod mix_ui;
+mod mobile;
 mod found;
 mod moods;
 mod model;
@@ -156,6 +159,9 @@ struct Mystify {
     idle_trimmed: bool,
 }
 /// The smallest window the layout is made for, in points.
+#[cfg(target_os = "android")]
+const MIN_SIZE: (f32, f32) = (360., 560.);
+#[cfg(not(target_os = "android"))]
 const MIN_SIZE: (f32, f32) = (760., 540.);
 /// The interface at 100 %, compared to the points its layout is counted in.
 const USUAL: f32 = 1.07;
@@ -574,6 +580,8 @@ impl Mystify {
         Auth::Start(tr("Your code expired. Request a new one."))
     }
     fn login_screen(&mut self, ctx: &mut Context) {
+        #[cfg(target_os = "android")]
+        return self.mobile_login_screen(ctx);
         use updater::{update_primary, update_secondary};
         let t = if ctx.theme.reduce_motion {
             1.
@@ -810,9 +818,18 @@ pub fn add_fonts(ctx: &mut Context) {
 
 impl App for Mystify {
     fn layout_min_size(&self, normal: (f32, f32)) -> (f32, f32) {
+        #[cfg(target_os = "android")]
+        if let Some(w) = &self.window {
+            let s = w.inner_size();
+            return if s.width > s.height { (560., 360.) } else { (360., 560.) };
+        }
         self.mini.layout_min_size().unwrap_or(normal)
     }
     fn zoom(&self) -> f32 {
+        #[cfg(target_os = "android")]
+        return 1.;
+        #[cfg(not(target_os = "android"))]
+        {
         if self.mini.active() { return 1.; }
         // Spotify's 100 % is about a step smaller than the glass layout's usual size.
         let usual = if self.skin() == Some(Skin::Spotify) { USUAL * 0.9 } else { USUAL };
@@ -822,13 +839,14 @@ impl App for Mystify {
                 .desk
                 .as_ref()
                 .map_or(self.stored_zoom, |d| d.extra.percent()) as f32 / 100.
+        }
     }
     fn decorations(&self) -> bool {
         !chrome::OWN_FRAME
     }
     fn corner_radius(&self) -> f32 {
         // DWM rounds the window on Windows.
-        if cfg!(any(windows, target_os = "macos")) {
+        if cfg!(any(windows, target_os = "macos", target_os = "android")) {
             0.
         } else {
             14.
@@ -1174,6 +1192,7 @@ impl App for Mystify {
             background(ctx, self.glow.unwrap(), 0x8056fa);
             self.login_screen(ctx)
         }
+        #[cfg(not(target_os = "android"))]
         if !drew_mini {
             if let Some(w) = &self.window {
                 chrome::controls(ctx, w)
@@ -1229,7 +1248,9 @@ impl App for Mystify {
         true
     }
 }
-fn run_app() -> Result<(), String> {
+fn run_app(
+    #[cfg(target_os = "android")] android_app: rust_glass::winit::platform::android::activity::AndroidApp,
+) -> Result<(), String> {
     #[cfg(windows)]
     if let Some(result) = setup::startup() {
         return result;
@@ -1379,19 +1400,20 @@ fn run_app() -> Result<(), String> {
         mini: mini::MiniWindow::default(),
         idle_trimmed: false,
     };
-    let result = run(
-        Options {
-            #[cfg(windows)]
-            visible: !app.start_minimized,
-            title: tr("Mystify").into(),
-            app_id: "mystify".into(),
-            icon: Some(chrome::app_icon()),
-            size: initial_size,
-            min_size: MIN_SIZE,
-            ..Default::default()
-        },
-        app,
-    );
+    let options = Options {
+        #[cfg(windows)]
+        visible: !app.start_minimized,
+        title: tr("Mystify").into(),
+        app_id: "mystify".into(),
+        icon: (!cfg!(target_os = "android")).then(chrome::app_icon),
+        size: initial_size,
+        min_size: MIN_SIZE,
+        ..Default::default()
+    };
+    #[cfg(target_os = "android")]
+    let result = rust_glass::run_android(android_app, options, app);
+    #[cfg(not(target_os = "android"))]
+    let result = run(options, app);
     drop(instance);
     drop(entered);
     // Dropping the runtime would wait for a running file scan or an open folder dialog.
@@ -1418,7 +1440,9 @@ fn report_startup_error(error: &str) {
             );
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "android")]
+    crate::android::log_line(log::Level::Error, &format!("Mystify couldn’t start: {error}"));
+    #[cfg(not(any(windows, target_os = "android")))]
     eprintln!("Mystify couldn’t start: {error}");
 }
 
@@ -1449,6 +1473,19 @@ pub fn block_on<F: std::future::Future>(fut: F) -> F::Output {
     }
 }
 
+#[cfg(target_os = "android")]
+pub(crate) fn android_entry(app: rust_glass::winit::platform::android::activity::AndroidApp) {
+    crash::install();
+    mystify_core::proxy::init_tls();
+    native::tune_allocator();
+    let _ = i18n::init_for_launch();
+    if let Err(error) = run_app(app) {
+        crash::record_error("startup", &error);
+        report_startup_error(&error);
+    }
+}
+
+#[cfg(not(target_os = "android"))]
 fn main() {
     #[cfg(all(feature = "lab", target_os = "macos"))]
     now_playing::lock::preview();

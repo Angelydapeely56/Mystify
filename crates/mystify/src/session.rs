@@ -1668,7 +1668,7 @@ fn evict_page_map(
             .or_else(|| {
                 device.map(|d| {
                     if d.is_self {
-                        tr("This computer").into()
+                        tr(if cfg!(target_os = "android") { "This phone" } else { "This computer" }).into()
                     } else {
                         tf("Playing on {device}", &[("device", &d.name)])
                     }
