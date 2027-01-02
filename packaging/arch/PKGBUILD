@@ -1,0 +1,60 @@
+# Arch Linux PKGBUILD for Mystify.
+#
+# Local build (packs this checkout into a source tarball first):
+#   ./packaging/arch/build-pkg.sh
+#
+# The result lands in dist/arch/. The tarball is packed from the checkout so a
+# release tag does not exist yet. When packaging for the AUR, replace Source0
+# with the release tag tarball and fill in the real checksum.
+
+pkgname=mystify
+pkgver=0.10.7
+pkgrel=1
+pkgdesc="Native Spotify client written in Rust"
+arch=('x86_64')
+url="https://github.com/Angelydapeely56/Mystify"
+license=('MIT' 'CC-BY-NC-SA-4.0' 'OFL-1.1')
+depends=(
+  'alsa-lib'
+  'libpulse'
+  'openssl'
+  'dbus'
+  'libxkbcommon'
+  'wayland'
+  'libx11'
+  'libxcb'
+  'hicolor-icon-theme'
+  'desktop-file-utils'
+  'vulkan-icd-loader'
+)
+makedepends=('cargo' 'rust' 'pkgconf' 'gcc')
+optdepends=('vulkan-swrast: software Vulkan renderer when no GPU is available')
+source=("mystify-$pkgver.tar.gz")
+sha256sums=('SKIP')
+# makepkg's LTO flags reach rquickjs-sys's bundled QuickJS C build and drop its
+# native objects at link time. Cargo's release profile already runs fat LTO on
+# the Rust side, and it strips symbols itself.
+options=('!lto' '!debug')
+
+build() {
+  cd "Mystify-$pkgver"
+  unset RUSTFLAGS
+  cargo build --locked --release -p mystify
+}
+
+package() {
+  cd "Mystify-$pkgver"
+  install -Dm755 target/release/Mystify "$pkgdir/usr/bin/Mystify"
+  install -Dm644 packaging/linux/mystify.desktop \
+    "$pkgdir/usr/share/applications/mystify.desktop"
+  install -Dm644 assets/logo-256.png \
+    "$pkgdir/usr/share/icons/hicolor/256x256/apps/mystify.png"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 THIRD_PARTY_LICENSES.md \
+    "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_LICENSES.md"
+}
+
+check() {
+  cd "Mystify-$pkgver"
+  desktop-file-validate packaging/linux/mystify.desktop
+}
