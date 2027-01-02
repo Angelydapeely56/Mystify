@@ -1111,7 +1111,6 @@ impl Desk {
             match idx {
                 0 => self.go(Route::home()),
                 1 => {
-                    self.v.focus_search = true;
                     self.go(Route::Search(self.v.query.clone()));
                 }
                 _ => self.go(Route::library()),

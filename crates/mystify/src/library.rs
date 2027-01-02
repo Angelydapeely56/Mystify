@@ -981,7 +981,7 @@ impl Desk {
     /// Opens or closes the search of the library alone. It leaves the page next to it as it is.
     pub fn search_library(&mut self, ctx: &mut Context, on: bool) {
         self.v.library_search = on;
-        self.v.library_focus = on;
+        self.v.library_focus = on && !cfg!(target_os = "android");
         // It looks into folders, and gets another chance with those that did not load.
         self.errors.retain(|r, _| !matches!(r, Route::Library(u) if !u.is_empty()));
         self.v.library_query.clear();

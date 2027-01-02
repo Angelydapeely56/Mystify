@@ -31,6 +31,8 @@ struct Edit {
     anchor: usize,
     scroll: f32,
     blink: f64,
+    #[cfg(target_os = "android")]
+    ime_requested: bool,
 }
 
 impl Edit {
@@ -218,6 +220,14 @@ impl Widget for TextEdit<'_> {
             ui.ctx.set_focus(Some(id));
             r.focused = true;
             e.blink = now;
+            #[cfg(target_os = "android")]
+            {
+                e.ime_requested = true;
+            }
+        }
+        #[cfg(target_os = "android")]
+        if !r.focused {
+            e.ime_requested = false;
         }
         if let Some(v) = ui.ctx.take_access_text(id) {
             hist.record(Kind::Other, self.text, &e, now);
@@ -419,8 +429,16 @@ impl Widget for TextEdit<'_> {
                 let next = if phase < 0.56 { 0.56 - phase } else { 1.06 - phase };
                 ui.ctx.request_repaint_after(std::time::Duration::from_secs_f64(next.max(0.001)));
             }
-            let c = origin + vec2(cx, cy);
-            ui.ctx.ime_area = Some(Rect { min: c, max: c + vec2(1.0, ch) });
+            #[cfg(target_os = "android")]
+            if e.ime_requested {
+                let c = origin + vec2(cx, cy);
+                ui.ctx.ime_area = Some(Rect { min: c, max: c + vec2(1.0, ch) });
+            }
+            #[cfg(not(target_os = "android"))]
+            {
+                let c = origin + vec2(cx, cy);
+                ui.ctx.ime_area = Some(Rect { min: c, max: c + vec2(1.0, ch) });
+            }
         }
         let hint = ui.layout_text(self.hint, &st);
         let old_clip = ui.clip;

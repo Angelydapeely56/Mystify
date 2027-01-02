@@ -394,7 +394,7 @@ impl Desk {
             self.open_dj();
             return;
         }
-        self.v.menu_focus = matches!(menu, Edit { .. } | ProfileEdit { .. });
+        self.v.menu_focus = !cfg!(target_os = "android") && matches!(menu, Edit { .. } | ProfileEdit { .. });
         self.v.menu = Some(menu);
         self.v.menu_exit = None;
         self.v.menu_time = ctx.time;
