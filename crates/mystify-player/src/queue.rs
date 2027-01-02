@@ -871,6 +871,11 @@ impl QueueModel {
         if let Some(track) = self.previous_played() {
             return Some(track);
         }
+        self.previous_context_track()
+    }
+
+    /// Walks backward through the current playback context order, ignoring listening history.
+    pub fn previous_context_track(&mut self) -> Option<Track> {
         self.listening.manual = false;
         let len = self.context_tracks.len();
         if len == 0 {
