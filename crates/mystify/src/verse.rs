@@ -261,6 +261,11 @@ fn a_song_keeps_its_own_timing() {
     assert!(!extra.track_offsets.contains_key("spotify:track:a"));
 }
 
+pub(crate) fn supports_online_lyrics(song: &Track) -> bool {
+    song.uri.starts_with("spotify:track:")
+        || mystify_core::cloud_import::is_cloud_local_episode(song)
+}
+
 impl Desk {
     /// A panel above its button that moves the lines of one song. The setting stays as it is for the others.
     fn song_offset_popup(&mut self, ui: &mut Ui, song: &Track, offset_btn: Rect) {
@@ -509,30 +514,37 @@ impl Desk {
             self.save()
         }
     }
+    /// Caches track metadata for the background lyrics worker without locking on every frame.
+    pub(crate) fn remember_lyric_track(&self, song: &Track) {
+        if supports_online_lyrics(song) || local_files::is_local_uri(&song.uri) {
+            if let Ok(mut map) = self.jobs.tracks.lock() {
+                if map.len() > 256 {
+                    map.clear();
+                }
+                map.entry(song.uri.clone()).or_insert_with(|| song.clone());
+            }
+        }
+    }
     /// The page with the lyrics of `song`, which starts to load if it is not there yet.
     pub fn lyrics_of(&mut self, song: &Track) -> Option<Arc<Page>> {
         let key = Route::Lyrics(song.uri.clone());
         let is_local = local_files::is_local_uri(&song.uri);
-        let has_lyrics_source =
-            song.uri.starts_with("spotify:track:") || is_local;
+        let has_lyrics_source = supports_online_lyrics(song) || is_local;
         if has_lyrics_source && (is_local || !self.v.offline) {
-            if song.uri.starts_with("spotify:track:") {
-                if let Ok(mut map) = self.jobs.tracks.lock() {
-                    if map.len() > 256 {
-                        map.clear();
-                    }
-                    map.entry(song.uri.clone()).or_insert_with(|| song.clone());
-                }
+            if !self.pages.contains_key(&key)
+                && !self.loading.contains_key(&key)
+                && !self.errors.contains_key(&key)
+            {
+                self.remember_lyric_track(song);
+                self.ensure(&key);
             }
-            self.ensure(&key)
         }
         self.pages.get(&key).cloned()
     }
     pub fn verse(&mut self, ui: &mut Ui, a: Rect, song: &Track, pos: u64, big: bool) {
         let key = Route::Lyrics(song.uri.clone());
         let is_local = local_files::is_local_uri(&song.uri);
-        let has_lyrics_source =
-            song.uri.starts_with("spotify:track:") || is_local;
+        let has_lyrics_source = supports_online_lyrics(song) || is_local;
         let page = self.lyrics_of(song);
         let Some(Page::Lyrics(l)) = page.as_deref() else {
             if self.v.offline && !is_local {
@@ -565,6 +577,7 @@ impl Desk {
                     self.import_local_lyrics_file(ui.ctx, song);
                 }
                 if pill(ui, "retry", rect(x0 + add_w + imp_w + 16., row_y, retry_w, 36.), tr("Retry"), Some(Icon::Repeat), false) {
+                    self.remember_lyric_track(song);
                     self.reload(key)
                 }
             } else if has_lyrics_source
@@ -577,6 +590,7 @@ impl Desk {
                     false,
                 )
             {
+                self.remember_lyric_track(song);
                 self.reload(key)
             }
             return;

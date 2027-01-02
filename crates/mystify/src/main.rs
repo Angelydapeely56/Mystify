@@ -719,6 +719,7 @@ impl Mystify {
                         let mut d = Desk::new(session);
                         d.v.monitors = self.monitors.clone();
                         d.v.offline = true;
+                        d.jobs.net_online.store(false, std::sync::atomic::Ordering::Release);
                         self.desk = Some(d);
                         self.login_since = None;
                         self.proxy = None;

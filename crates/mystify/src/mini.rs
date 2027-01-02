@@ -471,6 +471,7 @@ pub struct MiniLyricsCache{
     uri:Option<String>,path:Option<PathBuf>,ready:bool,requested:bool,page:Option<Arc<Page>>,
     worker:Option<(PathBuf,mpsc::Receiver<Option<Arc<Page>>>)>,
 }
+#[allow(dead_code)]
 impl MiniLyricsCache{
     pub fn clear(&mut self){self.uri=None;self.path=None;self.ready=false;self.requested=false;self.page=None;}
     fn uri_path(&mut self,uri:Option<&str>){
@@ -1167,28 +1168,29 @@ impl Desk {
         let volume=self.remote_target().and_then(|id|self.v.connect_volume.as_ref()
             .filter(|v|v.target==id).map(|v|v.value)).unwrap_or(self.audio.volume);
         let need_lyrics = lyrics_open || lyrics_bar;
+        let _ = ctx;
         let lyric_panel=if !need_lyrics { LyricsPanel::default() }
             else {
                 let scale=verse::lyric_scale(self.extra.lyric_size);
                 let mut panel=if let Some(t)=song.as_ref() {
-                    if local_files::is_local_uri(&t.uri){
-                        self.v.mini_lyrics.load_uri(ctx,Some(&t.uri))
-                    }else{
-                        self.v.mini_lyrics.clear();
-                        let key=Route::Lyrics(t.uri.clone());
-                        let mut panel=LyricsPanel{open:true,page:self.pages.get(&key).cloned(),..Default::default()};
-                        if remote_lyrics_route(&t.uri).is_some() {
-                            if self.v.offline && panel.page.is_none() {
-                                panel.offline=true;
-                            } else if self.errors.contains_key(&key) {
-                                panel.can_load=true;
-                            } else {
+                    self.v.mini_lyrics.clear();
+                    let is_local=local_files::is_local_uri(&t.uri);
+                    let key=Route::Lyrics(t.uri.clone());
+                    let mut panel=LyricsPanel{open:true,local:is_local,page:self.pages.get(&key).cloned(),..Default::default()};
+                    if is_local || remote_lyrics_route(&t.uri).is_some() || mystify_core::cloud_import::is_cloud_local_episode(t) {
+                        if self.v.offline && !is_local && panel.page.is_none() {
+                            panel.offline=true;
+                        } else if self.errors.contains_key(&key) {
+                            panel.can_load=true;
+                        } else {
+                            if panel.page.is_none() && !self.loading.contains_key(&key) {
+                                self.remember_lyric_track(t);
                                 self.ensure(&key);
-                                panel.loading=self.loading.contains_key(&key);
                             }
+                            panel.loading=self.loading.contains_key(&key);
                         }
-                        panel
                     }
+                    panel
                 }else{self.v.mini_lyrics.clear();LyricsPanel{open:true,..Default::default()}};
                 panel.scale=scale;
                 panel.offset=song.as_ref().map_or(0,|t|self.extra.effective_lyric_offset(&t.uri));
@@ -1219,10 +1221,15 @@ impl Desk {
     }
 
     pub fn request_mini_lyrics(&mut self){
-        if let Some(t)=self.audio.now_playing.as_ref(){
+        if let Some(t)=self.audio.now_playing.clone(){
             let uri=t.uri.clone();
-            if local_files::is_local_uri(&uri){self.v.mini_lyrics.request_uri(Some(&uri));}
-            else if let Some(route)=remote_lyrics_route(&uri){self.reload(route);}
+            if local_files::is_local_uri(&uri)
+                || remote_lyrics_route(&uri).is_some()
+                || mystify_core::cloud_import::is_cloud_local_episode(&t)
+            {
+                self.remember_lyric_track(&t);
+                self.reload(Route::Lyrics(uri));
+            }
         }
     }
     pub fn mini_action(&mut self,action:MiniAction,now:f64){

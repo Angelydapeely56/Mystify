@@ -1238,12 +1238,12 @@ fn is_safe_public_https_url(url: &reqwest::Url) -> bool {
 }
 
 async fn load_binilyrics(api: &ApiClient, title: &str, artist: &str, duration_ms: u64) -> Option<Lyrics> {
-    let seconds = (duration_ms as f64 / 1000.).round().to_string();
-    let url = reqwest::Url::parse_with_params(
-        "https://lrc.red/api/v1",
-        [("track", title), ("artist", artist), ("duration", seconds.as_str())],
-    )
-    .ok()?;
+    let seconds = (duration_ms > 0).then(|| (duration_ms as f64 / 1000.).round().to_string());
+    let mut query = vec![("track", title), ("artist", artist)];
+    if let Some(secs) = seconds.as_deref() {
+        query.push(("duration", secs));
+    }
+    let url = reqwest::Url::parse_with_params("https://lrc.red/api/v1", query).ok()?;
     let bytes = api
         .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
         .await
@@ -1503,8 +1503,11 @@ async fn load_lyricsplus(
     album: &str,
     duration_ms: u64,
 ) -> Option<CommunityCandidate> {
-    let seconds = (duration_ms as f64 / 1000.).round().to_string();
-    let mut query = vec![("title", title), ("artist", artist), ("duration", seconds.as_str())];
+    let seconds = (duration_ms > 0).then(|| (duration_ms as f64 / 1000.).round().to_string());
+    let mut query = vec![("title", title), ("artist", artist)];
+    if let Some(secs) = seconds.as_deref() {
+        query.push(("duration", secs));
+    }
     if !album.is_empty() {
         query.push(("album", album));
     }
@@ -1584,40 +1587,78 @@ async fn load_lrclib(
     album: &str,
     duration_ms: u64,
 ) -> Option<CommunityCandidate> {
-    let seconds = (duration_ms as f64 / 1000.).round().to_string();
-    let query = [("track_name", title), ("artist_name", artist), ("album_name", album), ("duration", &seconds)];
-    let exact = match reqwest::Url::parse_with_params("https://lrclib.net/api/get", query) {
-        Ok(url) => api
-            .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
-            .await
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .and_then(|v| parse_lrclib(&v)),
-        Err(_) => None,
-    };
-    if let Some(lyrics) = &exact {
-        if precision(lyrics) >= 2 {
-            return Some(CommunityCandidate {
-                lyrics: exact.unwrap(),
-                metadata_verified: true,
-            });
-        }
-    }
-    // Exact album lookup missed or only returned unsynced text; search for the same
-    // recording under alternate albums/capitalization on LRCLIB.
+    let can_exact = duration_ms > 0 && !album.is_empty();
     let clean_title = clean_search_title(title);
     let clean_artist = clean_search_artist(artist);
-    let mut searched = match reqwest::Url::parse_with_params(
-        "https://lrclib.net/api/search",
-        [("track_name", clean_title.as_str()), ("artist_name", clean_artist.as_str())],
-    ) {
-        Ok(url) => api
-            .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
-            .await
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-            .and_then(|v| v.as_array().and_then(|arr| pick_lrclib_search(arr, title, match_artists, album, duration_ms))),
-        Err(_) => None,
+    let exact_fut = async {
+        if !can_exact {
+            return None;
+        }
+        let seconds = (duration_ms as f64 / 1000.).round().to_string();
+        let query = [
+            ("track_name", title),
+            ("artist_name", artist),
+            ("album_name", album),
+            ("duration", &seconds),
+        ];
+        match reqwest::Url::parse_with_params("https://lrclib.net/api/get", query) {
+            Ok(url) => api
+                .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
+                .await
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .and_then(|v| parse_lrclib(&v)),
+            Err(_) => None,
+        }
+    };
+    let search_fut = async {
+        match reqwest::Url::parse_with_params(
+            "https://lrclib.net/api/search",
+            [("track_name", clean_title.as_str()), ("artist_name", clean_artist.as_str())],
+        ) {
+            Ok(url) => api
+                .get_public_bytes_limited(url.as_str(), &[("User-Agent", LRCLIB_AGENT)], MAX_LYRICS_API_BYTES)
+                .await
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+                .and_then(|v| v.as_array().and_then(|arr| pick_lrclib_search(arr, title, match_artists, album, duration_ms))),
+            Err(_) => None,
+        }
+    };
+    // Query exact `/api/get` and `/api/search` concurrently so a miss on `/api/get`
+    // never pays a second sequential round-trip; cancel `/api/search` immediately
+    // if `/api/get` wins with synced lyrics.
+    let (exact, mut searched) = if can_exact {
+        tokio::pin!(exact_fut, search_fut);
+        let (mut exact, mut searched) = (None, None);
+        let (mut exact_done, mut search_done) = (false, false);
+        while !(exact_done && search_done) {
+            tokio::select! {
+                res = &mut exact_fut, if !exact_done => {
+                    exact_done = true;
+                    exact = res;
+                    if exact.as_ref().is_some_and(|l| precision(l) >= 2) {
+                        return Some(CommunityCandidate {
+                            lyrics: exact.unwrap(),
+                            metadata_verified: true,
+                        });
+                    }
+                }
+                res = &mut search_fut, if !search_done => {
+                    search_done = true;
+                    searched = res;
+                    if searched.as_ref().is_some_and(|l| precision(l) >= 2) {
+                        return Some(CommunityCandidate {
+                            lyrics: searched.unwrap(),
+                            metadata_verified: true,
+                        });
+                    }
+                }
+            }
+        }
+        (exact, searched)
+    } else {
+        (None, search_fut.await)
     };
     // Multi-artist soundtrack credits (common on Indian/Bollywood releases) often list composer + singers + lyricists,
     // while LRCLIB indexes only one artist or just the track title. Retry once with the primary artist, still strictly
@@ -2108,6 +2149,198 @@ pub async fn load_lyrics_with_track(
     track_hint: Option<&crate::catalog::Track>,
 ) -> Result<Lyrics, SpotifyError> {
     load_lyrics_with_provider(api, track_uri, track_hint, preferred_provider()).await
+}
+
+fn is_placeholder_artist(s: &str) -> bool {
+    let t = s.trim();
+    t.is_empty()
+        || t.eq_ignore_ascii_case("local files")
+        || t.eq_ignore_ascii_case("unknown artist")
+}
+
+fn is_placeholder_album(s: &str) -> bool {
+    let t = s.trim();
+    t.is_empty()
+        || t.eq_ignore_ascii_case("local files")
+        || t.eq_ignore_ascii_case("unknown album")
+}
+
+fn track_search_fields(track: &crate::catalog::Track) -> Option<(&str, &str, &str, &str, u64)> {
+    let title = track.title.trim();
+    if title.is_empty() {
+        return None;
+    }
+    let artist = track
+        .artists
+        .first()
+        .map(|a| a.name.trim())
+        .filter(|s| !is_placeholder_artist(s))
+        .or_else(|| {
+            let names = track.artist_names.trim();
+            (!is_placeholder_artist(names)).then_some(names)
+        })?;
+    let match_artists = {
+        let names = track.artist_names.trim();
+        if !is_placeholder_artist(names) {
+            names
+        } else {
+            artist
+        }
+    };
+    let album = track
+        .album
+        .as_ref()
+        .map(|a| a.name.trim())
+        .filter(|s| !is_placeholder_album(s))
+        .unwrap_or("");
+    Some((title, artist, match_artists, album, track.duration_ms))
+}
+
+fn pick_best_community_lyrics(candidates: Vec<CommunityCandidate>) -> Option<Lyrics> {
+    candidates
+        .into_iter()
+        .filter(|c| c.metadata_verified && !c.lyrics.lines.is_empty())
+        .map(|c| c.lyrics)
+        .max_by_key(precision)
+}
+
+/// Adaptive extra wait after a verified community provider responds so fast
+/// providers render immediately instead of stalling for slower/hanging ones.
+fn community_grace_for_precision(prec: u8) -> Option<Duration> {
+    match prec {
+        4.. => None,
+        3 => Some(Duration::from_millis(250)),
+        2 => Some(Duration::from_millis(550)),
+        1 => Some(Duration::from_millis(1200)),
+        _ => Some(Duration::from_millis(3000)),
+    }
+}
+
+/// Loads lyrics purely from community providers (LyricsPlus, lrc.red, LRCLIB)
+/// using known track metadata, without calling Spotify's track or lyrics APIs.
+/// Used for Spotify cloud "Local Files" (`spotify:episode:` uploaded songs) and
+/// as an online fallback for local audio files without embedded/sidecar lyrics.
+pub async fn load_community_lyrics_for_track(
+    api: &ApiClient,
+    track: &crate::catalog::Track,
+) -> Result<Lyrics, SpotifyError> {
+    load_community_lyrics_with_provider(api, track, preferred_provider()).await
+}
+
+/// Like [`load_community_lyrics_for_track`], honoring an explicit [`LyricsProvider`].
+/// When `Spotify` or `Auto` is selected, queries all community providers concurrently
+/// and picks the highest-precision metadata-verified match.
+pub async fn load_community_lyrics_with_provider(
+    api: &ApiClient,
+    track: &crate::catalog::Track,
+    provider: LyricsProvider,
+) -> Result<Lyrics, SpotifyError> {
+    let Some((title, artist, match_artists, album, duration_ms)) = track_search_fields(track) else {
+        return Err(SpotifyError::Status {
+            status: 404,
+            body: "insufficient track metadata for lyrics".into(),
+        });
+    };
+
+    let mut lp_done = false;
+    let mut bini_done = false;
+    let mut lrc_done = false;
+    let direct_wait = Duration::from_millis(2200);
+
+    match provider {
+        LyricsProvider::Lrclib => {
+            lrc_done = true;
+            if let Ok(Some(c)) = tokio::time::timeout(
+                direct_wait,
+                load_lrclib(api, title, artist, match_artists, album, duration_ms),
+            )
+            .await
+            {
+                if !c.lyrics.lines.is_empty() {
+                    return Ok(c.lyrics);
+                }
+            }
+        }
+        LyricsProvider::LrcRed => {
+            bini_done = true;
+            if let Ok(Some(lyrics)) = tokio::time::timeout(
+                direct_wait,
+                load_binilyrics(api, title, match_artists, duration_ms),
+            )
+            .await
+            {
+                if !lyrics.lines.is_empty() {
+                    return Ok(lyrics);
+                }
+            }
+        }
+        LyricsProvider::LyricsPlus => {
+            lp_done = true;
+            if let Ok(Some(c)) = tokio::time::timeout(
+                direct_wait,
+                load_lyricsplus(api, title, artist, match_artists, album, duration_ms),
+            )
+            .await
+            {
+                if c.metadata_verified && !c.lyrics.lines.is_empty() {
+                    return Ok(c.lyrics);
+                }
+            }
+        }
+        LyricsProvider::Auto | LyricsProvider::Spotify => {}
+    }
+
+    let lp = load_lyricsplus(api, title, artist, match_artists, album, duration_ms);
+    let bini = async {
+        load_binilyrics(api, title, match_artists, duration_ms)
+            .await
+            .map(|lyrics| CommunityCandidate {
+                lyrics,
+                metadata_verified: true,
+            })
+    };
+    let lrc = load_lrclib(api, title, artist, match_artists, album, duration_ms);
+    tokio::pin!(lp, bini, lrc);
+
+    let mut candidates = Vec::with_capacity(3);
+    let mut best_prec = 0u8;
+    let global_deadline = tokio::time::Instant::now() + Duration::from_millis(3000);
+    let deadline = tokio::time::sleep_until(global_deadline);
+    tokio::pin!(deadline);
+
+    while !(lp_done && bini_done && lrc_done) {
+        let cand = tokio::select! {
+            res = &mut lp, if !lp_done => { lp_done = true; res }
+            res = &mut bini, if !bini_done => { bini_done = true; res }
+            res = &mut lrc, if !lrc_done => { lrc_done = true; res }
+            _ = &mut deadline => break,
+        };
+        if let Some(c) = cand {
+            let p = if c.metadata_verified {
+                precision(&c.lyrics)
+            } else {
+                0
+            };
+            candidates.push(c);
+            if p >= 4 {
+                break;
+            }
+            if p > best_prec {
+                best_prec = p;
+                if let Some(grace) = community_grace_for_precision(p) {
+                    let target = (tokio::time::Instant::now() + grace).min(global_deadline);
+                    if target < deadline.as_ref().deadline() {
+                        deadline.as_mut().reset(target);
+                    }
+                }
+            }
+        }
+    }
+
+    pick_best_community_lyrics(candidates).ok_or_else(|| SpotifyError::Status {
+        status: 404,
+        body: "no community lyrics".into(),
+    })
 }
 
 /// Resolves lyrics honoring an explicit [`LyricsProvider`] preference. When a specific community
@@ -2868,5 +3101,67 @@ mod tests {
         assert_eq!(clean_search_title("Apna Bana Le (Original Motion Picture Soundtrack)"), "Apna Bana Le");
         assert!(titles_compatible("Kesariya (From \"Brahmastra\")", "Kesariya"));
         assert!(titles_compatible("Tum Hi Ho - From \"Aashiqui 2\"", "Tum Hi Ho"));
+    }
+
+    #[test]
+    fn community_track_search_rejects_placeholder_metadata_and_picks_best_verified() {
+        let placeholder = crate::catalog::Track {
+            uri: "spotify:episode:cloud1".into(),
+            title: "Song".into(),
+            artist_names: "Unknown artist".into(),
+            duration_ms: 180_000,
+            ..Default::default()
+        };
+        assert!(track_search_fields(&placeholder).is_none());
+
+        let valid = crate::catalog::Track {
+            uri: "spotify:episode:cloud2".into(),
+            title: "  One More Time ".into(),
+            artists: vec![crate::catalog::ArtistRef {
+                uri: String::new(),
+                name: "Daft Punk".into(),
+            }],
+            artist_names: "Daft Punk".into(),
+            album: Some(crate::catalog::AlbumRef {
+                uri: String::new(),
+                name: "Local Files".into(),
+            }),
+            duration_ms: 320_000,
+            ..Default::default()
+        };
+        assert_eq!(
+            track_search_fields(&valid),
+            Some(("One More Time", "Daft Punk", "Daft Punk", "", 320_000))
+        );
+
+        let unverified_word = CommunityCandidate {
+            metadata_verified: false,
+            lyrics: Lyrics {
+                sync_type: "LINE_SYNCED".into(),
+                lines: vec![LyricLine {
+                    start_ms: 1000,
+                    words: "Wrong song".into(),
+                    syllables: vec![Syllable { start: 0, start_ms: 1000, end_ms: Some(1500) }],
+                    ..Default::default()
+                }],
+                provider: Some("lyricsplus".into()),
+                ..Default::default()
+            },
+        };
+        let verified_line = CommunityCandidate {
+            metadata_verified: true,
+            lyrics: Lyrics {
+                sync_type: "LINE_SYNCED".into(),
+                lines: vec![LyricLine {
+                    start_ms: 1000,
+                    words: "One more time".into(),
+                    ..Default::default()
+                }],
+                provider: Some("lrclib".into()),
+                ..Default::default()
+            },
+        };
+        let picked = pick_best_community_lyrics(vec![unverified_word, verified_line]).unwrap();
+        assert_eq!(picked.provider.as_deref(), Some("lrclib"));
     }
 }

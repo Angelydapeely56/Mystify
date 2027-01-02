@@ -23,6 +23,42 @@ pub const MULTIPART_CHUNK_BYTES: u64 = 5 * 1024 * 1024;
 pub const CLOUD_LOCAL_FILES_PLAYLIST_ID: &str = "37i9dQZEVXhds8kU6ckEgw";
 pub const CLOUD_LOCAL_FILES_PLAYLIST_URI: &str = "spotify:playlist:37i9dQZEVXhds8kU6ckEgw";
 
+/// Returns `true` when `track` is a song uploaded to Spotify's cloud "Local Files"
+/// (represented as a `spotify:episode:` without a podcast `spotify:show:` URI, or
+/// under the `"Local Files"` album), distinguishing it from regular podcasts and
+/// audiobooks so community lyrics providers only run for uploaded music.
+pub fn is_cloud_local_episode(track: &crate::catalog::Track) -> bool {
+    if !track.uri.starts_with("spotify:episode:") {
+        return false;
+    }
+    if track
+        .album
+        .as_ref()
+        .is_some_and(|a| a.name.eq_ignore_ascii_case("Local Files"))
+    {
+        return true;
+    }
+    let has_show_uri = track
+        .album
+        .as_ref()
+        .is_some_and(|a| a.uri.starts_with("spotify:show:"))
+        || track
+            .artists
+            .iter()
+            .any(|a| a.uri.starts_with("spotify:show:"));
+    if has_show_uri {
+        return false;
+    }
+    if track.album.as_ref().is_some_and(|a| a.uri.is_empty()) {
+        return true;
+    }
+    let artist = track.artist_names.trim();
+    !track.title.trim().is_empty()
+        && !artist.is_empty()
+        && !artist.eq_ignore_ascii_case("local files")
+        && !artist.eq_ignore_ascii_case("unknown artist")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportQuota {
     pub quota_file_count: u64,
@@ -896,5 +932,51 @@ mod tests {
         assert_eq!(chunk_count_for_size(5 * 1024 * 1024), 1);
         assert_eq!(chunk_count_for_size(5 * 1024 * 1024 + 1), 2);
         assert_eq!(chunk_count_for_size(12 * 1024 * 1024), 3);
+    }
+
+    #[test]
+    fn detects_cloud_local_episodes_and_excludes_podcasts() {
+        use crate::catalog::{AlbumRef, ArtistRef, Track};
+
+        let imported_with_album = Track {
+            uri: "spotify:episode:abc123".into(),
+            title: "Houkai Jokyoku".into(),
+            artists: vec![ArtistRef { uri: String::new(), name: "MALICE MIZER".into() }],
+            artist_names: "MALICE MIZER".into(),
+            album: Some(AlbumRef { uri: String::new(), name: "Bara no Seidou".into() }),
+            duration_ms: 295_000,
+            ..Default::default()
+        };
+        assert!(is_cloud_local_episode(&imported_with_album));
+
+        let imported_default_album = Track {
+            uri: "spotify:episode:def456".into(),
+            title: "Instant Crush".into(),
+            artists: vec![ArtistRef { uri: String::new(), name: "Daft Punk".into() }],
+            artist_names: "Daft Punk".into(),
+            album: Some(AlbumRef { uri: String::new(), name: "Local Files".into() }),
+            duration_ms: 337_000,
+            ..Default::default()
+        };
+        assert!(is_cloud_local_episode(&imported_default_album));
+
+        let podcast = Track {
+            uri: "spotify:episode:pod789".into(),
+            title: "Episode 42".into(),
+            artists: vec![ArtistRef { uri: "spotify:show:s1".into(), name: "Tech Show".into() }],
+            artist_names: "Tech Show".into(),
+            album: Some(AlbumRef { uri: "spotify:show:s1".into(), name: "Tech Show".into() }),
+            duration_ms: 3_600_000,
+            ..Default::default()
+        };
+        assert!(!is_cloud_local_episode(&podcast));
+
+        let normal_track = Track {
+            uri: "spotify:track:t1".into(),
+            title: "Song".into(),
+            artist_names: "Artist".into(),
+            ..Default::default()
+        };
+        assert!(!is_cloud_local_episode(&normal_track));
     }
 }

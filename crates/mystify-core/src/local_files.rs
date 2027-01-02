@@ -203,6 +203,117 @@ fn is_placeholder_artist(s: &str) -> bool {
     matches!(norm_meta(s).as_str(), "" | "local files" | "unknown artist")
 }
 
+fn is_placeholder_album(s: &str) -> bool {
+    matches!(norm_meta(s).as_str(), "" | "local files" | "unknown album")
+}
+
+/// Resolves searchable metadata for a `spotify:local:` track without touching
+/// the filesystem, merging an in-memory `Track` hint, an already-looked-up
+/// [`LocalFile`] registry entry, and the parsed URI components.
+///
+/// Returns `None` if either the title or a non-placeholder artist is missing.
+pub fn resolve_local_track_metadata(
+    uri: &str,
+    hint: Option<&Track>,
+    file: Option<&LocalFile>,
+) -> Option<Track> {
+    let parsed = parse_local_uri(uri);
+
+    let title = hint
+        .map(|t| t.title.trim())
+        .filter(|s| !s.is_empty())
+        .or_else(|| file.map(|f| f.title.trim()).filter(|s| !s.is_empty()))
+        .or_else(|| parsed.as_ref().map(|p| p.title.trim()).filter(|s| !s.is_empty()))?
+        .to_owned();
+
+    let hint_artists: Vec<ArtistRef> = hint
+        .map(|t| {
+            t.artists
+                .iter()
+                .filter(|a| !is_placeholder_artist(&a.name))
+                .cloned()
+                .collect()
+        })
+        .unwrap_or_default();
+    let hint_artist_names = hint
+        .map(|t| t.artist_names.trim())
+        .filter(|s| !is_placeholder_artist(s));
+
+    let (artists, artist_names) = if !hint_artists.is_empty() || hint_artist_names.is_some() {
+        let names = hint_artist_names
+            .map(str::to_owned)
+            .unwrap_or_else(|| {
+                hint_artists
+                    .iter()
+                    .map(|a| a.name.trim())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            });
+        let list = if hint_artists.is_empty() {
+            vec![ArtistRef {
+                uri: String::new(),
+                name: names.clone(),
+            }]
+        } else {
+            hint_artists
+        };
+        (list, names)
+    } else if let Some(artist) = file
+        .map(|f| f.artist.trim())
+        .filter(|s| !is_placeholder_artist(s))
+        .or_else(|| {
+            parsed
+                .as_ref()
+                .map(|p| p.artist.trim())
+                .filter(|s| !is_placeholder_artist(s))
+        })
+    {
+        let artist = artist.to_owned();
+        (
+            vec![ArtistRef {
+                uri: String::new(),
+                name: artist.clone(),
+            }],
+            artist,
+        )
+    } else {
+        return None;
+    };
+
+    let album = hint
+        .and_then(|t| t.album.as_ref())
+        .map(|a| a.name.trim())
+        .filter(|s| !is_placeholder_album(s))
+        .or_else(|| file.map(|f| f.album.trim()).filter(|s| !is_placeholder_album(s)))
+        .or_else(|| {
+            parsed
+                .as_ref()
+                .map(|p| p.album.trim())
+                .filter(|s| !is_placeholder_album(s))
+        })
+        .map(|name| AlbumRef {
+            uri: String::new(),
+            name: name.to_owned(),
+        });
+
+    let duration_ms = hint
+        .map(|t| t.duration_ms)
+        .filter(|&d| d > 0)
+        .or_else(|| file.map(|f| f.duration_ms).filter(|&d| d > 0))
+        .or_else(|| parsed.as_ref().map(|p| p.duration_ms).filter(|&d| d > 0))
+        .unwrap_or(0);
+
+    Some(Track {
+        uri: uri.to_owned(),
+        title,
+        artists,
+        artist_names,
+        album,
+        duration_ms,
+        ..Default::default()
+    })
+}
+
 impl RegistryIndex {
     fn from_files(files: Vec<LocalFile>) -> Self {
         let mut by_uri = HashMap::with_capacity(files.len().saturating_mul(2));
@@ -768,11 +879,14 @@ pub fn save_local_lyrics(uri: &str, content: &str) -> Result<PathBuf, String> {
     Ok(fallback)
 }
 
-/// Loads local lyrics for a `spotify:local:` URI from a sibling `.lrc`/`.txt`/`.xml`
-/// file, custom saved `.lrc` in Mystify's data folder, or embedded tags (`USLT` / `LYRICS`).
-pub fn load_local_lyrics(uri: &str) -> Option<crate::lyrics::Lyrics> {
-    let mut parsed = if let Some(path) = path_for_uri(uri) {
-        if let Some((timed, bytes)) = lyric_sidecar(&path) {
+/// Loads local lyrics for a `spotify:local:` URI using an already-resolved
+/// [`LocalFile`] (avoiding duplicate registry lookups): checks sibling
+/// `.lrc`/`.txt`/`.xml`, custom saved `.lrc` in Mystify's data folder, and
+/// embedded audio tags (`USLT` / `LYRICS`).
+pub fn load_local_lyrics_with_file(uri: &str, file: Option<&LocalFile>) -> Option<crate::lyrics::Lyrics> {
+    let path = file.map(|f| f.path.as_path());
+    let mut parsed = if let Some(path) = path {
+        if let Some((timed, bytes)) = lyric_sidecar(path) {
             crate::lyrics::parse_lrc(timed, &bytes)
         } else {
             None
@@ -789,8 +903,8 @@ pub fn load_local_lyrics(uri: &str) -> Option<crate::lyrics::Lyrics> {
         }
     }
     if parsed.is_none() {
-        if let Some(path) = path_for_uri(uri) {
-            if let Some(text) = mystify_audio::local::probe_embedded_lyrics(&path) {
+        if let Some(path) = path {
+            if let Some(text) = mystify_audio::local::probe_embedded_lyrics(path) {
                 let timed = text.contains('[') && text.contains(':');
                 parsed = crate::lyrics::parse_lrc(timed, text.as_bytes());
             }
@@ -800,6 +914,13 @@ pub fn load_local_lyrics(uri: &str) -> Option<crate::lyrics::Lyrics> {
         l.provider_display_name = Some("Local file".into());
         l
     })
+}
+
+/// Loads local lyrics for a `spotify:local:` URI from a sibling `.lrc`/`.txt`/`.xml`
+/// file, custom saved `.lrc` in Mystify's data folder, or embedded tags (`USLT` / `LYRICS`).
+pub fn load_local_lyrics(uri: &str) -> Option<crate::lyrics::Lyrics> {
+    let file = file_for_uri(uri);
+    load_local_lyrics_with_file(uri, file.as_ref())
 }
 
 /// Read an optional bounded user-provided local lyric sidecar using the
@@ -1161,5 +1282,35 @@ mod tests {
         assert_eq!(loaded[0].uri, found[0].uri);
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn resolves_local_track_metadata_from_hint_file_and_uri() {
+        let uri = "spotify:local:Daft+Punk:Discovery:One+More+Time:320";
+        let from_uri = resolve_local_track_metadata(uri, None, None).unwrap();
+        assert_eq!(from_uri.title, "One More Time");
+        assert_eq!(from_uri.artist_names, "Daft Punk");
+        assert_eq!(from_uri.album.as_ref().unwrap().name, "Discovery");
+        assert_eq!(from_uri.duration_ms, 320_000);
+
+        let file_without_artist = LocalFile {
+            uri: uri.into(),
+            path: PathBuf::from("one_more_time.mp3"),
+            title: "One More Time".into(),
+            artist: String::new(),
+            album: String::new(),
+            duration_ms: 320_400,
+            track_number: 1,
+            disc_number: 1,
+        };
+        let hint = file_without_artist.as_track();
+        assert_eq!(hint.artist_names, "Unknown artist");
+        let merged = resolve_local_track_metadata(uri, Some(&hint), Some(&file_without_artist)).unwrap();
+        assert_eq!(merged.artist_names, "Daft Punk");
+        assert_eq!(merged.album.as_ref().unwrap().name, "Discovery");
+        assert_eq!(merged.duration_ms, 320_400);
+
+        let untagged = "spotify:local:::Voice+Memo:45";
+        assert!(resolve_local_track_metadata(untagged, None, None).is_none());
     }
 }

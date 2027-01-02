@@ -1229,7 +1229,9 @@ fn ask_lyrics(d: &Desk, t: &Track) {
     }
     let route = Route::Lyrics(t.uri.clone());
     let known = d.pages.get(&route).cloned();
-    let load = known.is_none() && (t.uri.starts_with("spotify:track:") || local_files::is_local_uri(&t.uri));
+    let is_local = local_files::is_local_uri(&t.uri);
+    let has_lyrics = verse::supports_online_lyrics(t) || is_local;
+    let load = known.is_none() && has_lyrics && (is_local || !d.v.offline);
     NOW.with_borrow_mut(|n| {
         n.asked = t.uri.clone();
         n.lyrics = known;
@@ -1237,6 +1239,9 @@ fn ask_lyrics(d: &Desk, t: &Track) {
     });
     if load {
         if let Ok(mut tracks) = d.jobs.tracks.lock() {
+            if tracks.len() > 256 {
+                tracks.clear();
+            }
             tracks.entry(t.uri.clone()).or_insert_with(|| t.clone());
         }
         let (jobs, uri) = (d.jobs.clone(), t.uri.clone());
