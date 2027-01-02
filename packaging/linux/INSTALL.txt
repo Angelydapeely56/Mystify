@@ -1,5 +1,9 @@
 Mystify for Linux. It runs where it is: ./Mystify
 
+If this machine has no GPU, install a software Vulkan driver (vulkan-swrast
+on Arch Linux, mesa-vulkan-drivers on Debian/Ubuntu/Fedora) so Mystify can
+still start.
+
 To give it a name and a picture in the launcher, the bar and the tray:
 
   install -Dm755 Mystify ~/.local/bin/Mystify

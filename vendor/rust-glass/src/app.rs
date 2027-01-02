@@ -677,6 +677,32 @@ impl<A: App> Host<A> {
                     }
                 }
             }
+        } else if cfg!(target_os = "linux") && std::env::var_os("WGPU_BACKEND").is_none() {
+            match open(Gpu::instance(), false) {
+                Ok((gpu, surface)) if gpu.adapter.get_info().device_type != wgpu::DeviceType::Cpu => {
+                    (gpu, surface)
+                }
+                first => {
+                    // No hardware GPU, or the normal adapter failed: fall back to
+                    // Vulkan, first on hardware and then on a CPU adapter
+                    // (lavapipe/SwiftShader), so a machine without a GPU still runs.
+                    match open(Gpu::instance_for(wgpu::Backends::VULKAN), false) {
+                        Ok((gpu, surface))
+                            if gpu.adapter.get_info().device_type != wgpu::DeviceType::Cpu =>
+                        {
+                            (gpu, surface)
+                        }
+                        vulkan => first
+                            .ok()
+                            .or(vulkan.ok())
+                            .or_else(|| open(Gpu::instance_for(wgpu::Backends::VULKAN), true).ok())
+                            .ok_or_else(|| {
+                                "no usable graphics adapter (Vulkan hardware and software fallback failed; install a Vulkan driver such as vulkan-swrast)"
+                                    .to_string()
+                            })?,
+                    }
+                }
+            }
         } else {
             match open(Gpu::instance(), false) {
                 Ok(gpu) => gpu,

@@ -193,9 +193,13 @@ cd Mystify
 cargo run --locked --release -p mystify
 ```
 
+If there is no GPU, Mystify falls back to a software Vulkan driver when one is installed (`vulkan-swrast` on Arch Linux, included in `mesa-vulkan-drivers` on Ubuntu and Fedora).
+
 If Wayland misbehaves on your GPU driver, try launching with `WINIT_UNIX_BACKEND=x11`.
 
 On Fedora, `packaging/fedora/build-rpm.sh` builds an RPM from a checkout (`sudo dnf install rpm-build` first; the `-devel` packages above are needed too). The package lands in `dist/fedora/`.
+
+On Arch Linux, `packaging/arch/build-pkg.sh` builds a pacman package from a checkout (`base-devel` is needed first). The package lands in `dist/arch/` and installs with `sudo pacman -U dist/arch/mystify-*.pkg.tar.zst`.
 
 </details>
 
