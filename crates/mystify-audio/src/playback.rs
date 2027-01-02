@@ -840,6 +840,7 @@ impl Stream {
             stream.set_paused(paused);
         }
         #[cfg(target_os = "windows")]
+        #[allow(irrefutable_let_patterns)]
         if let Self::Device { stream, pause_seq, hw_paused, .. } = self {
             let ticket = pause_seq.fetch_add(1, Ordering::AcqRel).wrapping_add(1);
             if !paused {
