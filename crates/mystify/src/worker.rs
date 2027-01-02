@@ -577,7 +577,13 @@ impl Jobs {
                 match r {
                     Route::Item(u, _) => offline
                         .get(u)
-                        .map(|p| Page::List(p.to_page()))
+                        .map(|p| {
+                            if p.is_album() {
+                                Page::Album(p.to_album_page())
+                            } else {
+                                Page::List(p.to_page())
+                            }
+                        })
                         .ok_or(e),
                     Route::Library(f) if f.is_empty() && !offline.is_empty() => {
                         Ok(Page::Library(offline.library()))
@@ -1745,6 +1751,15 @@ async fn download_playlist_job(
 ) -> DownloadOutcome {
     let playlist = match snapshot {
         Some(p) => p,
+        None if uri.starts_with("spotify:album:") => {
+            let pf = Pathfinder::new(j.api.clone());
+            let loaded = wait_or_cancel(load_album(&pf, uri), cancel).await;
+            match loaded {
+                None => return DownloadOutcome::Cancelled,
+                Some(Ok(album)) => OfflinePlaylist::from(&album),
+                Some(Err(e)) => return DownloadOutcome::Failed(download_error(&e)),
+            }
+        }
         None => {
             let sp = SpClient::new(j.api.clone()).with_quality(quality);
             let viewer = (!j.user.is_empty()).then_some(j.user.as_str());

@@ -855,7 +855,12 @@ impl Desk {
                     if let Some(p) = self.downloads.get(u) {
                         self.errors.remove(&r);
                         self.loading.remove(&r);
-                        self.pages.insert(r, Arc::new(Page::List(p.to_page())));
+                        let page = if p.is_album() {
+                            Page::Album(p.to_album_page())
+                        } else {
+                            Page::List(p.to_page())
+                        };
+                        self.pages.insert(r, Arc::new(page));
                         return;
                     }
                 }

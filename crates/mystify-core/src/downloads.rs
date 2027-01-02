@@ -7,8 +7,8 @@
 
 use crate::cache::AudioCache;
 use crate::catalog::{
-    ImageSet, LibraryItem, LibraryKind, LibraryV3, PlaylistPage, Track, COLLECTION_TRACKS_URI,
-    LIKED_SONGS_PLAYLIST_ID, LIKED_SONGS_URI,
+    AlbumPage, ArtistRef, ImageSet, LibraryItem, LibraryKind, LibraryV3, PlaylistPage, Track,
+    COLLECTION_TRACKS_URI, LIKED_SONGS_PLAYLIST_ID, LIKED_SONGS_URI,
 };
 use crate::error::SpotifyError;
 use crate::user_data;
@@ -53,6 +53,18 @@ pub struct OfflinePlaylist {
     pub followers: u64,
     pub collaborative: bool,
     pub collaborators: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub artists: Vec<ArtistRef>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub year: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub release_date: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub album_type: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub label: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub copyright: String,
 }
 
 impl From<&PlaylistPage> for OfflinePlaylist {
@@ -73,11 +85,54 @@ impl From<&PlaylistPage> for OfflinePlaylist {
             followers: p.followers,
             collaborative: p.collaborative,
             collaborators: p.collaborators.clone(),
+            artists: Vec::new(),
+            year: String::new(),
+            release_date: String::new(),
+            album_type: String::new(),
+            label: String::new(),
+            copyright: String::new(),
+        }
+    }
+}
+
+impl From<&AlbumPage> for OfflinePlaylist {
+    fn from(a: &AlbumPage) -> Self {
+        let total_ms = if a.total_ms > 0 {
+            a.total_ms
+        } else {
+            a.tracks.iter().map(|t| t.duration_ms).sum()
+        };
+        Self {
+            uri: canonical_uri(&a.uri),
+            title: a.title.clone(),
+            description: String::new(),
+            owner: a.artist_names.clone(),
+            owner_id: String::new(),
+            format: String::new(),
+            art: a.art.clone(),
+            color: a.color,
+            tracks: a.tracks.clone(),
+            uids: Vec::new(),
+            total_tracks: a.tracks.len() as u64,
+            total_ms,
+            followers: 0,
+            collaborative: false,
+            collaborators: Vec::new(),
+            artists: a.artists.clone(),
+            year: a.year.clone(),
+            release_date: a.release_date.clone(),
+            album_type: a.album_type.clone(),
+            label: a.label.clone(),
+            copyright: a.copyright.clone(),
         }
     }
 }
 
 impl OfflinePlaylist {
+    pub fn is_album(&self) -> bool {
+        self.uri.starts_with("spotify:album:")
+    }
+
     pub fn to_page(&self) -> PlaylistPage {
         PlaylistPage {
             uri: self.uri.clone(),
@@ -100,6 +155,73 @@ impl OfflinePlaylist {
             collaborative: self.collaborative,
             collaborators: self.collaborators.clone(),
             signals: Vec::new(),
+        }
+    }
+
+    pub fn to_album_page(&self) -> AlbumPage {
+        let artist_names = if !self.owner.is_empty() {
+            self.owner.clone()
+        } else {
+            self.artists
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let total_ms = if self.total_ms > 0 {
+            self.total_ms
+        } else {
+            self.tracks.iter().map(|t| t.duration_ms).sum()
+        };
+        AlbumPage {
+            uri: self.uri.clone(),
+            title: self.title.clone(),
+            artists: self.artists.clone(),
+            artist_names,
+            art: self.art.clone(),
+            color: self.color,
+            tracks: self.tracks.clone(),
+            total_ms,
+            year: self.year.clone(),
+            release_date: self.release_date.clone(),
+            album_type: self.album_type.clone(),
+            label: self.label.clone(),
+            copyright: self.copyright.clone(),
+        }
+    }
+
+    pub fn to_library_item(&self) -> LibraryItem {
+        let liked = self.uri == COLLECTION_TRACKS_URI;
+        let album = self.is_album();
+        let subtitle = if liked {
+            String::new()
+        } else if !self.owner.is_empty() {
+            self.owner.clone()
+        } else {
+            self.artists
+                .iter()
+                .map(|a| a.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        LibraryItem {
+            uri: self.uri.clone(),
+            kind: if liked {
+                LibraryKind::LikedSongs
+            } else if album {
+                LibraryKind::Album
+            } else {
+                LibraryKind::Playlist
+            },
+            name: self.title.clone(),
+            subtitle,
+            art: self.art.clone(),
+            color: self.color,
+            pinned: true,
+            count: (!album).then_some(self.tracks.len() as u64),
+            added_at: String::new(),
+            played_at: String::new(),
+            collaborative: self.collaborative,
         }
     }
 
@@ -391,30 +513,7 @@ impl OfflineManifest {
         let mut items: Vec<LibraryItem> = self
             .playlists
             .values()
-            .map(|p| {
-                let liked = p.uri == COLLECTION_TRACKS_URI;
-                LibraryItem {
-                    uri: p.uri.clone(),
-                    kind: if liked {
-                        LibraryKind::LikedSongs
-                    } else {
-                        LibraryKind::Playlist
-                    },
-                    name: p.title.clone(),
-                    subtitle: if liked {
-                        String::new()
-                    } else {
-                        p.owner.clone()
-                    },
-                    art: p.art.clone(),
-                    color: p.color,
-                    pinned: true,
-                    count: Some(p.tracks.len() as u64),
-                    added_at: String::new(),
-                    played_at: String::new(),
-                    collaborative: p.collaborative,
-                }
-            })
+            .map(OfflinePlaylist::to_library_item)
             .collect();
         items.sort_by_cached_key(|i| i.name.to_lowercase());
         LibraryV3 {
@@ -494,6 +593,47 @@ mod tests {
         assert_eq!(library.items[0].name, "Road");
         assert_eq!(library.items[0].kind, LibraryKind::Playlist);
         assert!(library.items[0].pinned);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn album_download_roundtrip_and_library_kind() {
+        let dir = temp("album");
+        let path = dir.join("downloads.json");
+        let album = AlbumPage {
+            uri: "spotify:album:disc1".into(),
+            title: "Discovery".into(),
+            artists: vec![ArtistRef {
+                uri: "spotify:artist:dp".into(),
+                name: "Daft Punk".into(),
+            }],
+            artist_names: "Daft Punk".into(),
+            tracks: vec![track("a", "One More Time"), track("b", "Aerodynamic")],
+            total_ms: 246_000,
+            year: "2001".into(),
+            release_date: "2001-03-12".into(),
+            album_type: "ALBUM".into(),
+            ..Default::default()
+        };
+        let mut manifest = OfflineManifest::default();
+        let offline = OfflinePlaylist::from(&album);
+        assert!(offline.is_album());
+        assert_eq!(offline.download_uris().len(), 2);
+        manifest.insert(offline);
+        manifest.save(&path).unwrap();
+
+        let loaded = OfflineManifest::load(&path);
+        let got = loaded.get("spotify:album:disc1").expect("saved album");
+        assert!(got.is_album());
+        let restored = got.to_album_page();
+        assert_eq!(restored.title, "Discovery");
+        assert_eq!(restored.artist_names, "Daft Punk");
+        assert_eq!(restored.year, "2001");
+        assert_eq!(restored.tracks.len(), 2);
+        let library = loaded.library();
+        assert_eq!(library.items.len(), 1);
+        assert_eq!(library.items[0].kind, LibraryKind::Album);
+        assert_eq!(library.items[0].subtitle, "Daft Punk");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

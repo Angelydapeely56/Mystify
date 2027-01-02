@@ -694,6 +694,22 @@ impl Desk {
                     _ => false,
                 })
             });
+        let extra_downloaded: Vec<LibraryItem> = if downloaded && *route == Route::library() {
+            self.downloads
+                .library()
+                .items
+                .into_iter()
+                .filter(|dl| {
+                    let dl_key = canonical_uri(&dl.uri);
+                    !lists.iter().any(|p| match &**p {
+                        Page::Library(l) => l.items.iter().any(|i| canonical_uri(&i.uri) == dl_key),
+                        _ => false,
+                    })
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         let hide_podcasts = self.extra.features.disable_podcasts;
         let all = lists
             .iter()
@@ -702,6 +718,7 @@ impl Desk {
                 _ => &[],
             })
             .chain(cloud_local)
+            .chain(extra_downloaded.iter())
             .filter(|i| {
                 !hide_podcasts
                     || !matches!(
@@ -1181,7 +1198,14 @@ impl Desk {
         let mut choices: Vec<(Option<usize>, &str, bool)> = (0..KINDS.len())
             .filter(|k| {
                 (!self.extra.features.disable_podcasts || !matches!(*k, 3 | 4))
-                    && (self.v.kind == Some(*k) || all.iter().any(|i| fits(i, *k)))
+                    && (self.v.kind == Some(*k)
+                        || all.iter().any(|i| fits(i, *k))
+                        || (self.v.library_downloaded
+                            && match *k {
+                                0 => self.downloads.playlists.values().any(|p| !p.is_album()),
+                                1 => self.downloads.playlists.values().any(OfflinePlaylist::is_album),
+                                _ => false,
+                            }))
             })
             .map(|k| (Some(k), tr(KINDS[k]), self.v.kind == Some(k)))
             .collect();

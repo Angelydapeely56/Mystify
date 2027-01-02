@@ -296,7 +296,7 @@ impl Desk {
             return;
         }
         let uri = canonical_uri(uri);
-        if !uri.starts_with("spotify:playlist:") && uri != LIKED {
+        if !uri.starts_with("spotify:playlist:") && !uri.starts_with("spotify:album:") && uri != LIKED {
             return;
         }
         self.v.download_sync_failed.remove(&uri);
@@ -308,6 +308,11 @@ impl Desk {
             .iter()
             .find(|i| canonical_uri(&i.uri) == uri)
             .map(|i| item_title(&i.uri, &i.name).to_owned())
+            .or_else(|| match self.pages.get(&Route::item(&uri)).map(AsRef::as_ref) {
+                Some(Page::List(l)) => Some(l.title.clone()),
+                Some(Page::Album(a)) => Some(a.title.clone()),
+                _ => None,
+            })
             .unwrap_or_default();
         if self.download.is_some() {
             self.v.download_queue.push(QueuedDownload { uri, title });
@@ -400,6 +405,7 @@ impl Desk {
         let QueuedDownload { uri, title } = next;
         let snapshot = match self.pages.get(&Route::item(&uri)).map(AsRef::as_ref) {
             Some(Page::List(l)) => Some(OfflinePlaylist::from(l)),
+            Some(Page::Album(a)) => Some(OfflinePlaylist::from(a)),
             _ => None,
         };
         let title = snapshot.as_ref().map_or(title, |p| p.title.clone());

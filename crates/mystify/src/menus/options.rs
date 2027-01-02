@@ -648,6 +648,12 @@ impl Desk {
                     Do::CoverReset(u.clone()),
                 ));
             }
+        }
+        if u.starts_with("spotify:playlist:")
+            || u.starts_with("spotify:album:")
+            || u == LIKED
+            || matches!(item.map(|i| i.kind), Some(LibraryKind::LikedSongs))
+        {
             if self.is_downloading(&u) {
                 list.push(Entry::new(
                     Icon::Close,
