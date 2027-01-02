@@ -821,6 +821,23 @@ impl SpClient {
         }
     }
 
+    async fn send_extended_metadata(
+        &self,
+        url: &str,
+        body: Vec<u8>,
+        client_token: Option<&str>,
+    ) -> Result<Vec<u8>, SpotifyError> {
+        let mut headers = Vec::with_capacity(5);
+        headers.push(("Content-Type", "application/protobuf"));
+        headers.push(("Accept", "application/protobuf"));
+        headers.push(("App-Platform", "Win32"));
+        headers.push(("Spotify-App-Version", DESKTOP_VERSION));
+        if let Some(token) = client_token {
+            headers.push(("Client-Token", token));
+        }
+        self.api.post_bytes_with_headers(url, body, &headers).await
+    }
+
     pub(crate) async fn extended_metadata(&self, uris: &[impl AsRef<str>], kind: u64) -> Result<Vec<u8>, SpotifyError> {
         let mut query = Vec::new();
         field_varint(&mut query, 1, kind);
@@ -831,22 +848,115 @@ impl SpClient {
             field_bytes(&mut ent, 2, &query);
             field_bytes(&mut body, 2, &ent);
         }
-        self.api
-            .post_bytes_with_headers(
-                &format!("{SPCLIENT_BASE}{PATH_EXTENDED_METADATA_V0}"),
-                body,
-                &[
-                    ("Content-Type", "application/protobuf"),
-                    ("Accept", "application/protobuf"),
-                    ("App-Platform", "Win32"),
-                ],
-            )
-            .await
+        let url = format!("{SPCLIENT_BASE}{PATH_EXTENDED_METADATA_V0}");
+        let client_token = self.client_token_cached().await.ok();
+        match self.send_extended_metadata(&url, body.clone(), client_token.as_deref()).await {
+            Err(SpotifyError::Status { status: 401 | 403, .. }) if client_token.is_some() => {
+                self.invalidate_client_token();
+                let fresh = self.client_token_cached().await.ok();
+                self.send_extended_metadata(&url, body, fresh.as_deref()).await
+            }
+            res => res,
+        }
+    }
+
+    async fn send_metadata_v4(
+        &self,
+        url: &str,
+        client_token: Option<&str>,
+    ) -> Result<Vec<u8>, SpotifyError> {
+        let mut headers = Vec::with_capacity(2);
+        headers.push(("Accept", "application/protobuf"));
+        if let Some(token) = client_token {
+            headers.push(("Client-Token", token));
+        }
+        self.api.get_with_headers(url, &headers).await
+    }
+
+    /// Legacy `/metadata/4/{track|episode}/{gid_hex}` protobuf endpoint used as
+    /// a fallback when `extended-metadata` omits audio files or alternatives.
+    async fn metadata_v4_proto(&self, uri: &str) -> Result<Vec<u8>, SpotifyError> {
+        let Some((kind, gid_hex)) = gid_hex_from_uri(uri) else {
+            return Err(metadata_error("metadata/4: unsupported uri"));
+        };
+        let url = format!("{SPCLIENT_BASE}{PATH_METADATA_V4}{kind}/{gid_hex}");
+        let client_token = self.client_token_cached().await.ok();
+        match self.send_metadata_v4(&url, client_token.as_deref()).await {
+            Err(SpotifyError::Status { status: 401 | 403, .. }) if client_token.is_some() => {
+                self.invalidate_client_token();
+                let fresh = self.client_token_cached().await.ok();
+                self.send_metadata_v4(&url, fresh.as_deref()).await
+            }
+            res => res,
+        }
     }
 
     async fn alternative_tracks(&self, track_uri: &str) -> Result<Vec<String>, SpotifyError> {
-        let raw = self.extended_metadata(&[track_uri], 10).await?;
-        parse_alternatives(extension_value(&raw)?)
+        if let Ok(raw) = self.extended_metadata(&[track_uri], 10).await {
+            if let Ok(value) = extension_value_for(&raw, Some(10)) {
+                if let Ok(alts) = parse_alternatives(value) {
+                    if !alts.is_empty() {
+                        return Ok(alts);
+                    }
+                }
+            }
+        }
+        let raw = self.metadata_v4_proto(track_uri).await?;
+        parse_alternatives(&raw)
+    }
+
+    async fn audio_files_from_xmeta_kind5(
+        &self,
+        track_uri: &str,
+    ) -> Result<Vec<AudioFileEntry>, SpotifyError> {
+        // Audio files = extension kind 5 (verified against live backend).
+        let raw = self.extended_metadata(&[track_uri], 5).await?;
+        let value = extension_value_for(&raw, Some(5))?;
+        parse_xmeta_audio_files(track_uri, value)
+    }
+
+    async fn audio_files_for_track_once(
+        &self,
+        track_uri: &str,
+    ) -> Result<Vec<AudioFileEntry>, SpotifyError> {
+        let primary_err = match self.audio_files_from_xmeta_kind5(track_uri).await {
+            Ok(files) => return Ok(files),
+            Err(e) if e.is_network() || matches!(e, SpotifyError::Status { status: 429, .. }) => {
+                return Err(e);
+            }
+            Err(e) => e,
+        };
+
+        // Fallback 1: `/metadata/4/{track|episode}/{gid_hex}` protobuf.
+        if let Ok(raw) = self.metadata_v4_proto(track_uri).await {
+            if let Ok(files) = parse_metadata_v4_audio_files(&raw) {
+                if !files.is_empty() {
+                    return Ok(files);
+                }
+            }
+        }
+
+        // Fallback 2: `extended-metadata` TRACK_V4 (10) / EPISODE_V4 (12).
+        let entity_kind = if track_uri.starts_with("spotify:track:") {
+            Some(10)
+        } else if track_uri.starts_with("spotify:episode:") {
+            Some(12)
+        } else {
+            None
+        };
+        if let Some(kind) = entity_kind {
+            if let Ok(raw) = self.extended_metadata(&[track_uri], kind).await {
+                if let Ok(value) = extension_value_for(&raw, Some(kind)) {
+                    if let Ok(files) = parse_metadata_v4_audio_files(value) {
+                        if !files.is_empty() {
+                            return Ok(files);
+                        }
+                    }
+                }
+            }
+        }
+
+        Err(primary_err)
     }
 
     /// Fetch extended-metadata audio file entries (Ogg/FLAC/AAC formats).
@@ -854,41 +964,18 @@ impl SpClient {
         &self,
         track_uri: &str,
     ) -> Result<Vec<AudioFileEntry>, SpotifyError> {
-        // Audio files = extension kind 5 (verified against live backend).
-        let raw = self.extended_metadata(&[track_uri], 5).await?;
-        let value_fields = parse_fields(extension_value(&raw)?)?;
-
-        if let Some(loudness) = first_bytes(&value_fields, 2).and_then(parse_loudness) {
-            remember_loudness(track_uri, loudness);
-        }
-        let mut out = Vec::new();
-        for field in value_fields {
-            if field.num != 1 || field.wire != 2 {
-                continue;
+        match self.audio_files_for_track_once(track_uri).await {
+            Ok(files) => Ok(files),
+            Err(e) if is_retryable_metadata_error(&e) => {
+                self.invalidate_client_token();
+                if self.api.force_refresh().await {
+                    self.audio_files_for_track_once(track_uri).await
+                } else {
+                    Err(e)
+                }
             }
-            let entry_fields = parse_fields(field.bytes)?;
-            let audio_file = match first_bytes(&entry_fields, 1) {
-                Some(b) => b,
-                None => continue,
-            };
-            let af = parse_fields(audio_file)?;
-            let file_id_bytes = match first_bytes(&af, 1) {
-                Some(b) => b,
-                None => continue,
-            };
-            let file_id: String = file_id_bytes.iter().map(|b| format!("{b:02x}")).collect();
-            let format = first_varint(&af, 2).unwrap_or(0) as u32;
-            let size_hint = first_varint(&entry_fields, 4).unwrap_or(0);
-            out.push(AudioFileEntry {
-                file_id,
-                format,
-                size_hint,
-            });
+            Err(e) => Err(e),
         }
-        if out.is_empty() {
-            return Err(metadata_error("xmeta: no audio files found"));
-        }
-        Ok(out)
     }
 
     /// `[verified]` POST /playplay/v1/key/{file_id} -> 24-byte raw response.
@@ -938,7 +1025,7 @@ impl SpClient {
         track_uri: &str,
     ) -> Result<(u32, Vec<u8>), SpotifyError> {
         let refused = match self.fetch_release(track_uri).await {
-            Err(e) if is_forbidden(&e) => e,
+            Err(e) if should_try_alternatives(&e) => e,
             result => return result,
         };
         for uri in self.alternative_tracks(track_uri).await.unwrap_or_default() {
@@ -1117,7 +1204,7 @@ impl SpClient {
             .stream_release(track_uri, cache_uri, cache, &mut ready)
             .await
         {
-            Err(e) if is_forbidden(&e) && ready.is_some() => e,
+            Err(e) if should_try_alternatives(&e) && ready.is_some() => e,
             result => return result,
         };
         for uri in self.alternative_tracks(track_uri).await.unwrap_or_default() {
@@ -1152,12 +1239,8 @@ impl SpClient {
         // Unpacking the decryption engine takes about as long as a request, so
         // it runs next to them.
         let engine = tokio::task::spawn_blocking(PlayPlayEngine::new);
-        let (files, token) = tokio::join!(
-            self.audio_files_for_track(track_uri),
-            self.client_token_cached()
-        );
-        let files = files?;
-        let mut token = token?;
+        let files = self.audio_files_for_track(track_uri).await?;
+        let mut token = self.client_token_cached().await?;
         let candidates = shared_format_access()
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -1308,8 +1391,24 @@ impl SpClient {
     }
 }
 
-fn is_forbidden(e: &SpotifyError) -> bool {
-    matches!(e, SpotifyError::Status { status: 403, .. })
+fn is_retryable_metadata_error(e: &SpotifyError) -> bool {
+    match e {
+        SpotifyError::Status { status: 401 | 403, .. } => true,
+        SpotifyError::Status { status: 200, body } => {
+            body.starts_with("xmeta:") || body.starts_with("metadata/4:")
+        }
+        _ => false,
+    }
+}
+
+fn should_try_alternatives(e: &SpotifyError) -> bool {
+    match e {
+        SpotifyError::Status { status: 403 | 404, .. } => true,
+        SpotifyError::Status { status: 200, body } => {
+            body.starts_with("xmeta:") || body.starts_with("metadata/4:")
+        }
+        _ => false,
+    }
 }
 
 fn metadata_error(msg: &'static str) -> SpotifyError {
@@ -1319,17 +1418,172 @@ fn metadata_error(msg: &'static str) -> SpotifyError {
     }
 }
 
-fn extension_value(raw: &[u8]) -> Result<&[u8], SpotifyError> {
-    let mut value = raw;
-    for (field, missing) in [
-        (2, "xmeta: no outer field2"),
-        (3, "xmeta: no extension field3"),
-        (3, "xmeta: no extension payload"),
-        (2, "xmeta: no value field2"),
-    ] {
-        value = first_bytes(&parse_fields(value)?, field).ok_or_else(|| metadata_error(missing))?;
+fn extension_value_for(raw: &[u8], expected_kind: Option<u64>) -> Result<&[u8], SpotifyError> {
+    let outer = parse_fields(raw)?;
+    let mut saw_outer = false;
+    let mut saw_entry = false;
+    let mut saw_any = false;
+    let mut inner_status: Option<u16> = None;
+
+    for array_field in outer.iter().filter(|f| f.num == 2 && f.wire == 2) {
+        saw_outer = true;
+        let array = parse_fields(array_field.bytes)?;
+        if let Some(want) = expected_kind {
+            if let Some(got) = first_varint(&array, 2) {
+                if got != want {
+                    continue;
+                }
+            }
+        }
+        if let Some(hdr_bytes) = first_bytes(&array, 1) {
+            if let Ok(hdr) = parse_fields(hdr_bytes) {
+                if let Some(code) = first_varint(&hdr, 1).and_then(|c| u16::try_from(c).ok()) {
+                    if (400..600).contains(&code) && inner_status.is_none() {
+                        inner_status = Some(code);
+                    }
+                }
+            }
+        }
+        for data_field in array.iter().filter(|f| f.num == 3 && f.wire == 2) {
+            saw_entry = true;
+            let data = parse_fields(data_field.bytes)?;
+            if let Some(hdr_bytes) = first_bytes(&data, 1) {
+                if let Ok(hdr) = parse_fields(hdr_bytes) {
+                    let code = first_varint(&hdr, 4)
+                        .filter(|c| (400..600).contains(c))
+                        .or_else(|| first_varint(&hdr, 1).filter(|c| (400..600).contains(c)))
+                        .and_then(|c| u16::try_from(c).ok());
+                    if let Some(code) = code.filter(|_| inner_status.is_none()) {
+                        inner_status = Some(code);
+                    }
+                }
+            }
+            if let Some(any_bytes) = first_bytes(&data, 3) {
+                saw_any = true;
+                let any = parse_fields(any_bytes)?;
+                if let Some(val) = first_bytes(&any, 2) {
+                    if !val.is_empty() {
+                        return Ok(val);
+                    }
+                }
+            }
+        }
     }
-    Ok(value)
+
+    if let Some(status) = inner_status {
+        return Err(SpotifyError::Status {
+            status,
+            body: format!("xmeta: extension status {status}"),
+        });
+    }
+    let msg = if !saw_outer {
+        "xmeta: no outer field2"
+    } else if !saw_entry {
+        "xmeta: no extension field3"
+    } else if !saw_any {
+        "xmeta: no extension payload"
+    } else {
+        "xmeta: no value field2"
+    };
+    Err(metadata_error(msg))
+}
+
+fn parse_xmeta_audio_files(
+    track_uri: &str,
+    value: &[u8],
+) -> Result<Vec<AudioFileEntry>, SpotifyError> {
+    let value_fields = parse_fields(value)?;
+    if let Some(loudness) = first_bytes(&value_fields, 2).and_then(parse_loudness) {
+        remember_loudness(track_uri, loudness);
+    }
+    let mut out = Vec::new();
+    for field in value_fields {
+        if field.num != 1 || field.wire != 2 {
+            continue;
+        }
+        let entry_fields = parse_fields(field.bytes)?;
+        let audio_file = match first_bytes(&entry_fields, 1) {
+            Some(b) => b,
+            None => continue,
+        };
+        let af = parse_fields(audio_file)?;
+        let file_id_bytes = match first_bytes(&af, 1) {
+            Some(b) => b,
+            None => continue,
+        };
+        let file_id: String = file_id_bytes.iter().map(|b| format!("{b:02x}")).collect();
+        let format = first_varint(&af, 2).unwrap_or(0) as u32;
+        let size_hint = first_varint(&entry_fields, 4).unwrap_or(0);
+        out.push(AudioFileEntry {
+            file_id,
+            format,
+            size_hint,
+        });
+    }
+    if out.is_empty() {
+        return Err(metadata_error("xmeta: no audio files found"));
+    }
+    Ok(out)
+}
+
+/// Parses `repeated AudioFile` (field 12) from a Spotify `metadata.Track` or
+/// `metadata.Episode` protobuf, falling back to `alternative` tracks (field 13)
+/// if the top-level message has no direct files.
+fn parse_metadata_v4_audio_files(msg: &[u8]) -> Result<Vec<AudioFileEntry>, SpotifyError> {
+    fn collect_files(fields: &[crate::proto::Field<'_>], out: &mut Vec<AudioFileEntry>) {
+        for field in fields.iter().filter(|f| f.num == 12 && f.wire == 2) {
+            let Ok(af) = parse_fields(field.bytes) else {
+                continue;
+            };
+            let Some(file_id_bytes) = first_bytes(&af, 1) else {
+                continue;
+            };
+            if file_id_bytes.is_empty() {
+                continue;
+            }
+            let file_id: String = file_id_bytes.iter().map(|b| format!("{b:02x}")).collect();
+            let format = first_varint(&af, 2).unwrap_or(0) as u32;
+            if !out.iter().any(|existing| existing.file_id == file_id && existing.format == format) {
+                out.push(AudioFileEntry {
+                    file_id,
+                    format,
+                    size_hint: 0,
+                });
+            }
+        }
+    }
+
+    let fields = parse_fields(msg)?;
+    let mut out = Vec::new();
+    collect_files(&fields, &mut out);
+    if out.is_empty() {
+        for alt in fields.iter().filter(|f| f.num == 13 && f.wire == 2) {
+            if let Ok(alt_fields) = parse_fields(alt.bytes) {
+                collect_files(&alt_fields, &mut out);
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn gid_hex_from_uri(uri: &str) -> Option<(&'static str, String)> {
+    let (kind, id) = if let Some(id) = uri.strip_prefix("spotify:track:") {
+        ("track", id)
+    } else if let Some(id) = uri.strip_prefix("spotify:episode:") {
+        ("episode", id)
+    } else {
+        return None;
+    };
+    if id.len() != 22 {
+        return None;
+    }
+    const DIGITS: &[u8; 62] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    let mut n = 0u128;
+    for &b in id.as_bytes() {
+        let pos = DIGITS.iter().position(|&d| d == b)? as u128;
+        n = n.checked_mul(62)?.checked_add(pos)?;
+    }
+    Some((kind, format!("{n:032x}")))
 }
 
 fn parse_alternatives(track: &[u8]) -> Result<Vec<String>, SpotifyError> {
@@ -1806,5 +2060,85 @@ mod tests {
         let formats: Vec<u32> = ordered.iter().map(|f| f.format).collect();
         assert_eq!(formats[0], 1, "free accounts must try Ogg 160 first");
         assert_eq!(formats[1], 0, "then Ogg 96 before Premium formats");
+    }
+
+    #[test]
+    fn gid_hex_from_uri_roundtrips_with_track_uri_from_gid() {
+        let uri = "spotify:track:4UgQtwlW2Kd6fyv3y6DQ3e";
+        let (kind, hex) = gid_hex_from_uri(uri).expect("valid track uri");
+        assert_eq!(kind, "track");
+        assert_eq!(hex.len(), 32);
+        let bytes: Vec<u8> = (0..16)
+            .map(|i| u8::from_str_radix(&hex[i * 2..i * 2 + 2], 16).unwrap())
+            .collect();
+        assert_eq!(track_uri_from_gid(&bytes).as_deref(), Some(uri));
+        assert_eq!(
+            gid_hex_from_uri("spotify:episode:0000000000000000000000"),
+            Some(("episode", "0".repeat(32)))
+        );
+        assert!(gid_hex_from_uri("spotify:local:a:b:c:10").is_none());
+        assert!(gid_hex_from_uri("spotify:track:short").is_none());
+    }
+
+    #[test]
+    fn extension_value_skips_other_kinds_and_surfaces_inner_status_codes() {
+        // Two arrays: first has kind 10 (wrong), second has kind 5 with valid payload.
+        let mut wrong_arr = Vec::new();
+        field_varint(&mut wrong_arr, 2, 10);
+        let mut good_any = Vec::new();
+        field_bytes(&mut good_any, 2, b"payload-ok");
+        let mut good_data = Vec::new();
+        field_bytes(&mut good_data, 3, &good_any);
+        let mut good_arr = Vec::new();
+        field_varint(&mut good_arr, 2, 5);
+        field_bytes(&mut good_arr, 3, &good_data);
+        let mut raw = Vec::new();
+        field_bytes(&mut raw, 2, &wrong_arr);
+        field_bytes(&mut raw, 2, &good_arr);
+        assert_eq!(extension_value_for(&raw, Some(5)).unwrap(), b"payload-ok");
+
+        // Empty payload with inner EntityExtensionDataHeader.status_code = 403 surfaces HTTP 403.
+        let mut data_hdr = Vec::new();
+        field_varint(&mut data_hdr, 4, 403);
+        let mut err_data = Vec::new();
+        field_bytes(&mut err_data, 1, &data_hdr);
+        let mut err_arr = Vec::new();
+        field_varint(&mut err_arr, 2, 5);
+        field_bytes(&mut err_arr, 3, &err_data);
+        let mut err_raw = Vec::new();
+        field_bytes(&mut err_raw, 2, &err_arr);
+        match extension_value_for(&err_raw, Some(5)) {
+            Err(SpotifyError::Status { status: 403, .. }) => {}
+            other => panic!("expected inner status 403, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn parses_metadata_v4_audio_files_and_alternative_files() {
+        let make_af = |id: &[u8], fmt: u64| {
+            let mut af = Vec::new();
+            field_bytes(&mut af, 1, id);
+            field_varint(&mut af, 2, fmt);
+            af
+        };
+        let mut track = Vec::new();
+        field_bytes(&mut track, 12, &make_af(&[0xaa, 0xbb], 1));
+        field_bytes(&mut track, 12, &make_af(&[0xcc, 0xdd], 0));
+        let direct = parse_metadata_v4_audio_files(&track).unwrap();
+        assert_eq!(direct.len(), 2);
+        assert_eq!(direct[0].file_id, "aabb");
+        assert_eq!(direct[0].format, 1);
+        assert_eq!(direct[1].file_id, "ccdd");
+        assert_eq!(direct[1].format, 0);
+
+        // Track with no direct files falls back to alternative track's files (field 13 -> field 12).
+        let mut alt = Vec::new();
+        field_bytes(&mut alt, 12, &make_af(&[0x11, 0x22], 1));
+        let mut relinked = Vec::new();
+        field_bytes(&mut relinked, 13, &alt);
+        let from_alt = parse_metadata_v4_audio_files(&relinked).unwrap();
+        assert_eq!(from_alt.len(), 1);
+        assert_eq!(from_alt[0].file_id, "1122");
+        assert_eq!(from_alt[0].format, 1);
     }
 }

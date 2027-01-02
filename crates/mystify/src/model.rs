@@ -2317,13 +2317,14 @@ pub fn playback_reason(e: &str) -> String {
     let reason = [
         ("output", "output"), ("local file", "local-file"), ("decode error", "decoder"),
         ("no supported audio format", "format"), ("no playable", "format"),
+        ("timeout", "timeout"), ("timed out", "timeout"), ("http error", "network"),
         ("metadata", "metadata"), ("audio authorization", "authorization"), ("xmeta", "metadata"), ("clienttoken", "client-session"),
         ("storage-resolve", "storage"), ("cdn", "audio-server"),
         ("playplay", "authorization"), ("token refresh", "session"),
         ("no access token", "session"), ("denied", "access-denied"),
-        ("cache", "cache"), ("timeout", "timeout"), ("timed out", "timeout"),
+        ("cache", "cache"),
         ("download cancelled", "cancelled"), ("cannot be played", "unavailable"),
-        ("http error", "network"), ("json error", "response"),
+        ("json error", "response"),
         ("io error", "io"),
     ].into_iter().find(|(needle, _)| lower.contains(needle)).map(|(_, code)| code).unwrap_or("playback");
     match status {
@@ -2337,6 +2338,14 @@ fn diagnostics_do_not_echo_the_server_body() {
     assert_eq!(playback_reason("Playback error: http status 500: metadata /secret"), "metadata HTTP 500");
     assert_eq!(playback_reason("Decode error: C:/personal/secret"), "decoder");
     assert_eq!(playback_reason("Playback error: http status 500: audio authorization"), "authorization HTTP 500");
+    assert_eq!(
+        playback_reason("Playback error: http error: error sending request for url (https://spclient.wg.spotify.com/extended-metadata/v0/extended-metadata)"),
+        "network"
+    );
+    assert_eq!(
+        playback_reason("Playback error: http error: operation timed out on /extended-metadata/v0/extended-metadata"),
+        "timeout"
+    );
 }
 
 pub fn friendly(e: &str) -> &'static str {

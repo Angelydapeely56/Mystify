@@ -34,6 +34,8 @@ pub const PATH_SEARCHVIEW_V3: &str = "/searchview/v3/search";
 pub const PATH_EXTENDED_METADATA_V3_BATCH: &str = "/extended-metadata/v3/extensions/batch-get";
 pub const PATH_EXTENDED_METADATA_V3_CONFIGS: &str = "/extended-metadata/v3/configs/get-all";
 pub const PATH_EXTENDED_METADATA_V0: &str = "/extended-metadata/v0/extended-metadata";
+/// Legacy protobuf track/episode metadata fallback (`/metadata/4/track/{gid_hex}`).
+pub const PATH_METADATA_V4: &str = "/metadata/4/";
 
 /// xpui web-player playback endpoints (host resolved as `@webgate`, usually spclient).
 pub const PATH_TRACK_PLAYBACK_MEDIA: &str = "/track-playback/v1/media/";
