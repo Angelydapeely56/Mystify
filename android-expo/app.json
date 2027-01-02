@@ -1,0 +1,41 @@
+{
+  "expo": {
+    "name": "Mystify",
+    "slug": "mystify-mobile",
+    "scheme": "com.pushpak.mystify.login",
+    "version": "0.1.0",
+    "platforms": [
+      "android"
+    ],
+    "orientation": "portrait",
+    "icon": "./assets/logo.png",
+    "backgroundColor": "#100d19",
+    "android": {
+      "package": "com.pushpak.mystify",
+      "allowBackup": false,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/logo.png",
+        "backgroundColor": "#171122"
+      },
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true,
+          "recordAudioAndroid": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-asset"
+    ]
+  }
+}
